@@ -54,8 +54,11 @@ export function PaperclipOffice({ hosts, go }: { hosts: OfficeHost[]; go(path: s
   }, [hosts, aspect]);
   const entries = useMemo(() => decisionsOf(hosts), [hosts]);
   const served = useMemo(() => ({ ...data, settings: { ...data.settings, ...prefs } }), [data, prefs]);
-  const current = useRef({ data: served, entries, go });
-  current.current = { data: served, entries, go };
+  // The floor rebuilds whenever its layout inputs change; hold it back until the size is measured and every host
+  // has answered (or timed out), so the page builds it once instead of flickering through each partial state.
+  const ready = (aspect !== undefined || typeof ResizeObserver === "undefined") && hosts.every((h) => h.state || h.offline);
+  const current = useRef({ data: served, entries, go, ready });
+  current.current = { data: served, entries, go, ready };
   // The host identity stays fixed while its getters read the current state snapshot.
   const host = useMemo<HostValue>(
     () => ({
@@ -96,11 +99,11 @@ export function PaperclipOffice({ hosts, go }: { hosts: OfficeHost[]; go(path: s
 }
 
 function officeGet(
-  { data, entries }: { data: ReturnType<typeof officeDataOf>; entries: ReturnType<typeof decisionsOf> },
+  { data, entries, ready }: { data: ReturnType<typeof officeDataOf>; entries: ReturnType<typeof decisionsOf>; ready: boolean },
   key: string,
   params?: Record<string, unknown>,
 ) {
-  if (key === "office") return data;
+  if (key === "office") return ready ? data : undefined;
   if (key === "decisions") return { items: entries.map(decisionItemOf) };
   if (key === "activity") return { events: [] };
   if (key === "recognition")

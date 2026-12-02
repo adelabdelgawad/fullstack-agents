@@ -9,3 +9,14 @@ it("resolves the vendor monitor import to the dashboard fork", () => {
     expect(resolve(source, importer)).toMatch(/src\/views\/paperclip\/AgentMonitor.tsx$/);
   }
 });
+
+it("resolves the floor's Character import to the dashboard layer", () => {
+  const resolve = paperclip().resolveId as (source: string, importer: string) => string;
+  const importer = new URL(
+    "../../../vendor/paperclip-office/vendor/munder-difflin/src/renderer/src/scene/office/OfficeFloor.tsx",
+    import.meta.url,
+  ).pathname;
+  for (const source of ["./Character", "./Character.js"]) {
+    expect(resolve(source, importer)).toMatch(/src\/views\/paperclip\/Character.ts$/);
+  }
+});

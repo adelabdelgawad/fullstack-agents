@@ -27,7 +27,9 @@ export function paperclip(): Plugin {
       if (adapters[source]) return resolve(root, "src/adapters", adapters[source]);
       if (source === "@paperclipai/plugin-sdk" || source === "@paperclipai/plugin-sdk/ui")
         return resolve(root, "sdk/index.tsx");
-      if (importer?.startsWith(renderer) && /^\.\/(themeLoader|Camera|Character|cafeteriaLines)(\.js)?$/.test(source))
+      if (importer?.startsWith(renderer) && /^\.\/Character(\.js)?$/.test(source))
+        return resolve(root, "../../src/views/paperclip/Character.ts");
+      if (importer?.startsWith(renderer) && /^\.\/(themeLoader|Camera|cafeteriaLines)(\.js)?$/.test(source))
         return resolve(root, "src/overrides", source.slice(2).replace(/\.js$/, "") + ".ts");
       if (source.startsWith("@/")) {
         for (const ext of [".ts", ".tsx", "/index.ts"]) {
