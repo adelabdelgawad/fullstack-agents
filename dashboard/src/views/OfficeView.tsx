@@ -22,6 +22,7 @@ import { AgentSettings } from "./office/AgentSettings";
 import { UsagePanel } from "./office/UsagePanel";
 import { DecisionBox } from "./office/DecisionBox";
 import type { Decision } from "./office/decisions";
+import { Envelopes } from "./office/envelopes";
 import { Walks } from "./office/walk";
 import {
   CTO_ID,
@@ -44,6 +45,7 @@ function redraw(
   placed: MutableRefObject<OfficeLayout>,
   zoomed: boolean,
   walks: Walks,
+  envelopes: Envelopes,
   animate: boolean,
   cache: { key: string },
 ): boolean {
@@ -60,6 +62,8 @@ function redraw(
   const view = `${zoomed ? office.teams.map((team) => team.key).join("+") : "floor"}:${Math.round(initialBounds.width)}`;
   walks.update(placed.current, view, now, animate);
   const walkers = walks.walkers(now);
+  envelopes.update(placed.current, view, now, animate, (id) => walks.arrivesAt(id));
+  const flight = envelopes.inFlight(now);
   canvas.style.height = `${Math.max(available, placed.current.height)}px`;
   const bounds = canvas.getBoundingClientRect();
   const ratio = window.devicePixelRatio || 1;
@@ -70,10 +74,11 @@ function redraw(
     canvas.height = height;
   }
   const context = canvas.getContext("2d");
-  if (!context) return walkers.size > 0;
+  const moving = walkers.size > 0 || flight.active;
+  if (!context) return moving;
   context.setTransform(ratio, 0, 0, ratio, 0, 0);
-  drawOffice(context, placed.current, now, selectedId, walkers);
-  return walkers.size > 0;
+  drawOffice(context, placed.current, now, selectedId, walkers, flight.envelopes);
+  return moving;
 }
 
 function useOfficeCanvas(
@@ -84,6 +89,7 @@ function useOfficeCanvas(
   zoomed: boolean,
 ): void {
   const walks = useRef(new Walks());
+  const envelopes = useRef(new Envelopes());
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -93,7 +99,7 @@ function useOfficeCanvas(
     let walking = false;
     const cache = { key: "" };
     const paint = () => {
-      walking = redraw(canvas, office, selectedId, placed, zoomed, walks.current, !reduced, cache);
+      walking = redraw(canvas, office, selectedId, placed, zoomed, walks.current, envelopes.current, !reduced, cache);
     };
     const tick = (now: number) => {
       // Smooth frames while someone walks between rooms; the pixel-art idle loop needs only 8 a second.

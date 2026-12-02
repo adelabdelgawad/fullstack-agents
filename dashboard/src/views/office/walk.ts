@@ -223,6 +223,12 @@ export class Walks {
     }
   }
 
+  /** When an agent on its way in sets its desk down (ms, the clock given to update); null when it is not arriving. */
+  arrivesAt(id: string): number | null {
+    const walk = this.walks.get(id);
+    return walk?.arriving ? walk.start + walk.duration : null;
+  }
+
   /** Agents walking right now, with their position; finished walks are dropped. */
   walkers(now: number): Map<string, Walker> {
     const out = new Map<string, Walker>();

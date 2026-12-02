@@ -1,3 +1,4 @@
+import type { Envelope } from "./envelopes";
 import type { Walker } from "./walk";
 import { drawDoor, drawExecutiveRoom, drawGlassWall, drawLobby } from "./floorplan";
 import { drawWalking } from "./sprites";
@@ -372,6 +373,7 @@ export function drawOffice(
   tMs: number,
   selectedId: string | null,
   walkers: Map<string, Walker> = new Map(),
+  envelopes: Envelope[] = [],
 ): void {
   ctx.imageSmoothingEnabled = false;
   drawOutside(ctx);
@@ -404,6 +406,7 @@ export function drawOffice(
   drawLightsOut(ctx, layout);
   for (const desk of layout.desks) if (!walkers.has(desk.employee.id)) drawLabel(ctx, desk);
   drawWalkers(ctx, walkers);
+  for (const envelope of envelopes) drawEnvelope(ctx, envelope);
   for (const desk of layout.desks) {
     if (desk.employee.pose === "done" && !walkers.has(desk.employee.id)) drawAnswer(ctx, desk);
   }
@@ -437,6 +440,21 @@ function drawWalkers(ctx: CanvasRenderingContext2D, walkers: Map<string, Walker>
     drawWalking(ctx, walker.x, walker.y, s, walker.employee.colour, walker.step, walker.carrying);
     drawLabel(ctx, { x: walker.x - 28 * s, y: walker.y - 42 * s, scale: s, employee: walker.employee });
   }
+}
+
+/** A sealed envelope with its flap, a task handed from a leader to a worker. */
+function drawEnvelope(ctx: CanvasRenderingContext2D, envelope: Envelope): void {
+  const { scale: s } = envelope;
+  const x = Math.round(envelope.x - 6 * s);
+  const y = Math.round(envelope.y - 4 * s);
+  rect(ctx, x + s, y + s, 12 * s, 8 * s, "rgba(0, 0, 0, 0.35)");
+  rect(ctx, x, y, 12 * s, 8 * s, C.pc);
+  rect(ctx, x, y + 7 * s, 12 * s, s, C.pcShade);
+  for (let i = 0; i < 6; i += 1) {
+    rect(ctx, x + i * s, y + (i * 2 * s) / 3, s, s, C.pcShade);
+    rect(ctx, x + (11 - i) * s, y + (i * 2 * s) / 3, s, s, C.pcShade);
+  }
+  rect(ctx, x + 5 * s, y + 3 * s, 2 * s, 2 * s, "#c0392b");
 }
 
 /** The running computer of an agent at its desk, for opening that agent's session console. */
