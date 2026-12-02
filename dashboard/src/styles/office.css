@@ -46,6 +46,20 @@
   border-radius: 0 !important;
 }
 
+/* Agent window (paperclip/AgentMonitor.tsx): our tabs get a visible scrollbar, and a
+   console gets a fixed-height flex column so the terminal fits the window. */
+.am-window-body.am-dashboard {
+  scrollbar-width: auto;
+  scrollbar-color: #4b5a73 #0b0f17;
+}
+.am-window-body.am-dashboard:has(> .herdr-detail) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+}
+
 .office-canvas-wrap {
   min-width: 0;
   min-height: 440px;

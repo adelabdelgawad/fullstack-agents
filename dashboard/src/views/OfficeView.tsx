@@ -320,7 +320,10 @@ function agentTab(model: BuildingModel, state: DashState | null, tab: AgentTab, 
           </button>
         )}
       </div>
-      <InfoTab card={card} state={state} openRun={agent.role === "worker" && !RUN_ID.test(id) ? id : null} />
+      {/* InfoTab's layout rules are scoped to the side panel's .retro-panel root. */}
+      <div className="retro-panel">
+        <InfoTab card={card} state={state} openRun={agent.role === "worker" && !RUN_ID.test(id) ? id : null} />
+      </div>
     </>
   );
 }
