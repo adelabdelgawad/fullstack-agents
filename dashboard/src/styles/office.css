@@ -158,32 +158,65 @@
   list-style: none;
 }
 
-.office-decisions li button {
+.office-decision {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  width: 100%;
+  gap: 4px;
   padding: 8px 10px;
-  border: none;
   border-top: 1px solid var(--line);
-  background: transparent;
+  font-size: 0.85rem;
+}
+
+.office-decision-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.office-decision-kind {
+  padding: 0 4px;
+  border: 1px solid #f87171;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+}
+
+.office-decision-age {
+  margin-left: auto;
+  color: var(--muted, inherit);
+}
+
+.office-decision-question {
+  margin: 0;
+  max-height: 9em;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.office-decision-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.office-decision-actions button {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  background: var(--card);
   color: inherit;
   font: inherit;
-  font-size: 0.85rem;
-  text-align: left;
   cursor: pointer;
 }
 
-.office-decisions li button:hover,
-.office-decisions li button:focus-visible {
-  background: var(--card);
+.office-decision-actions button.armed {
+  border-color: #f87171;
+  background: #7f1d1d;
+  color: #fff;
 }
 
-.office-decisions li span {
-  color: var(--muted, inherit);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.office-decision-actions button:focus-visible {
+  outline: 2px solid #f87171;
+  outline-offset: 1px;
 }
 
 .office-view {

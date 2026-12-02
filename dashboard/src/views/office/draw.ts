@@ -7,6 +7,7 @@ import {
   finished,
   plateColours,
   SESSIONS_HALL,
+  stuckOf,
   type OfficeLayout,
   type PlacedBuilding,
   type PlacedDesk,
@@ -212,6 +213,15 @@ function drawRing(ctx: CanvasRenderingContext2D, desk: PlacedDesk, tMs: number):
   ctx.restore();
 }
 
+/** A red flag on a pole at the desk's right corner: this agent is stuck (stuckOf) and needs a look. */
+function drawFlag(ctx: CanvasRenderingContext2D, desk: PlacedDesk, tMs: number): void {
+  const { x, y, scale: s } = desk;
+  const wave = Math.round(Math.sin(tMs / 300)) * 0.5 * s;
+  rect(ctx, x + 50 * s, y - 4 * s, Math.max(1, s), 20 * s, "#3b3f47");
+  rect(ctx, x + 51 * s, y - 4 * s + wave, 9 * s, 6 * s, "#dc2626");
+  rect(ctx, x + 51 * s, y + 2 * s + wave, 6 * s, s, "#991b1b");
+}
+
 /** A session leader's desk lamp: lit while the session works, switched off when it has finished. */
 function drawLamp(ctx: CanvasRenderingContext2D, desk: PlacedDesk): void {
   const { x, y, scale: s, employee } = desk;
@@ -377,6 +387,7 @@ export function drawOffice(
   // Sessions share one open floor, so only the CTO office carries a magnifier; the team bar zooms to a session.
   for (const room of layout.rooms) if (room.key === CTO_TEAM) drawZoomIcon(ctx, room, layout.rooms.length === 1);
   const frame = Math.floor(tMs / 375) % 2;
+  const now = Date.now() / 1000;
   for (const desk of layout.desks) {
     const walker = walkers.get(desk.employee.id);
     // An agent still on its way in is carrying its desk; it appears here when it arrives.
@@ -386,6 +397,7 @@ export function drawOffice(
     drawChair(ctx, desk);
     if (walker) continue;
     drawRing(ctx, desk, tMs);
+    if (stuckOf(desk.employee, now)) drawFlag(ctx, desk, tMs);
     drawPerson(ctx, desk, frame);
     if (desk.employee.id === selectedId) drawSelection(ctx, desk);
   }

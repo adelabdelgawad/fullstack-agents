@@ -5,6 +5,8 @@ import {
   CTO_ID,
   finished,
   officeStats,
+  stuckOf,
+  STUCK_S,
   CTO_TEAM,
   type OfficeEmployee,
   type OfficePose,
@@ -474,12 +476,55 @@ describe("officeStats", () => {
       tasksDone: 3,
       tasksTotal: 7,
       blocked: 1,
+      stuck: 0,
       cost: 2,
     });
+  });
+  it("flags a session stuck when its work stops with tasks open", () => {
+    const office: Office = {
+      name: "",
+      teams: [
+        { key: "a", label: "a", employees: [person("a", "idle", { progress: { done: 1, total: 3, blocked: false } })] },
+      ],
+    };
+    expect(officeStats(office).stuck).toBe(1);
   });
   it("reports no spend when no session reports one", () => {
     expect(
       officeStats({ name: "", teams: [{ key: "a", label: "a", employees: [person("a", "idle")] }] }).cost,
     ).toBeNull();
+  });
+});
+
+describe("stuckOf", () => {
+  const base = (pose: OfficePose, extra: Partial<OfficeEmployee> = {}): OfficeEmployee => ({
+    id: "x",
+    name: "x",
+    role: "lead",
+    cardKey: "x",
+    pose,
+    bubble: "",
+    cost: null,
+    tokens: 0,
+    pane: null,
+    colour: 0,
+    sessions: 1,
+    total: 1,
+    ...extra,
+  });
+  it("flags work with no output for ten minutes, not before", () => {
+    expect(stuckOf(base("typing", { since: 1000 }), 1000 + STUCK_S - 1)).toBeNull();
+    expect(stuckOf(base("typing", { since: 1000 }), 1000 + 12 * 60)).toBe("No output for 12m");
+  });
+  it("never flags a question, the CTO, or a finished task list", () => {
+    expect(stuckOf(base("waiting", { since: 0.5 }), 1e9)).toBeNull();
+    expect(stuckOf(base("typing", { since: 1, fixed: true }), 1e9)).toBeNull();
+    expect(stuckOf(base("idle", { progress: { done: 2, total: 2, blocked: false } }), 1e9)).toBeNull();
+  });
+  it("flags a session that stopped with tasks open, unless they are blocked", () => {
+    expect(stuckOf(base("done", { progress: { done: 1, total: 2, blocked: false } }), 0)).toBe(
+      "Stopped with 1 task open",
+    );
+    expect(stuckOf(base("idle", { progress: { done: 1, total: 3, blocked: true } }), 0)).toBeNull();
   });
 });

@@ -20,6 +20,8 @@ import { ChatConsole, endSession, renameSession, RUN_ID } from "./office/ChatCon
 import { HistoryView } from "./HistoryView";
 import { AgentSettings } from "./office/AgentSettings";
 import { UsagePanel } from "./office/UsagePanel";
+import { DecisionBox } from "./office/DecisionBox";
+import type { Decision } from "./office/decisions";
 import { Walks } from "./office/walk";
 import {
   CTO_ID,
@@ -29,7 +31,6 @@ import {
   officeStats,
   officeOfHosts,
   unhost,
-  hostKey,
   type OfficeHost,
   Seating,
   type Office,
@@ -44,12 +45,18 @@ function redraw(
   zoomed: boolean,
   walks: Walks,
   animate: boolean,
+  cache: { key: string },
 ): boolean {
   const available = canvas.parentElement?.clientHeight || canvas.getBoundingClientRect().height;
   const initialBounds = canvas.getBoundingClientRect();
   const scale = initialBounds.width < 520 ? 1 : 2;
   const now = performance.now();
-  placed.current = layoutOffice(office, initialBounds.width, available, scale);
+  // The floor plan changes only with the data (a new effect, a new cache) or the canvas size, not every frame.
+  const key = `${initialBounds.width}:${available}:${scale}`;
+  if (cache.key !== key) {
+    placed.current = layoutOffice(office, initialBounds.width, available, scale);
+    cache.key = key;
+  }
   const view = `${zoomed ? office.teams.map((team) => team.key).join("+") : "floor"}:${Math.round(initialBounds.width)}`;
   walks.update(placed.current, view, now, animate);
   const walkers = walks.walkers(now);
@@ -84,8 +91,9 @@ function useOfficeCanvas(
     let frame = 0;
     let lastPaint = -Infinity;
     let walking = false;
+    const cache = { key: "" };
     const paint = () => {
-      walking = redraw(canvas, office, selectedId, placed, zoomed, walks.current, !reduced);
+      walking = redraw(canvas, office, selectedId, placed, zoomed, walks.current, !reduced, cache);
     };
     const tick = (now: number) => {
       // Smooth frames while someone walks between rooms; the pixel-art idle loop needs only 8 a second.
@@ -161,6 +169,7 @@ function OfficeBoard({ office, waiting }: { office: Office; waiting: number }) {
       tone: stats.blocked ? "alert" : undefined,
     },
     { label: "Blocked", value: String(stats.blocked), tone: stats.blocked ? "alert" : undefined },
+    { label: "Stuck", value: String(stats.stuck), tone: stats.stuck ? "alert" : undefined },
     { label: "Spend", value: fmtCost(stats.cost) },
   ];
   return (
@@ -175,31 +184,6 @@ function OfficeBoard({ office, waiting }: { office: Office; waiting: number }) {
         ))}
       </dl>
     </section>
-  );
-}
-
-/** Everything waiting on the user, in one box: each entry opens its card. */
-function DecisionBox({ waiting }: { waiting: HostWaiting[] }) {
-  const [open, setOpen] = useState(false);
-  if (!waiting.length) return null;
-  return (
-    <aside className="office-decisions" aria-label="Decisions waiting on you">
-      <button type="button" className="office-decisions-head" aria-expanded={open} onClick={() => setOpen(!open)}>
-        Decision box · {waiting.length} waiting on you
-      </button>
-      {open && (
-        <ul>
-          {waiting.map((entry) => (
-            <li key={hostKey(entry.host, entry.key)}>
-              <button type="button" onClick={() => (focusNode(entry.host), entry.card && openCard(entry.card))}>
-                <strong>{entry.name}</strong>
-                <span>{entry.snippet || "Waiting for your answer"}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </aside>
   );
 }
 
@@ -397,7 +381,6 @@ function OfficeMenu({
   );
 }
 
-type HostWaiting = WaitingEntry & { host: string };
 
 /** The Office: one building and one CTO for every host. With linked hosts, each host's sessions sit in that host's own
  * sessions office beside the CTO's ("Local host", then each linked host); with none it is the one office it always was. */
@@ -445,8 +428,15 @@ function OfficeBuilding({ hosts }: { hosts: OfficeHost[] }) {
   const [agentSettings, setAgentSettings] = useState<string | null>(null);
   const [chatWorker, setChatWorker] = useState<string | undefined>(undefined);
   const [menu, setMenu] = useState<{ key: string; x: number; y: number } | null>(null);
-  const waiting = useMemo<HostWaiting[]>(
-    () => hosts.flatMap((host) => (host.state?.waiting || NO_WAITING).map((entry) => ({ ...entry, host: host.id }))),
+  const waiting = useMemo<Decision[]>(
+    () =>
+      hosts.flatMap((host) =>
+        (host.state?.waiting || NO_WAITING).map((entry) => ({
+          ...entry,
+          host: host.id,
+          pane: typeof entry.id === "string" ? host.state?.session_panes?.[entry.id] : null,
+        })),
+      ),
     [hosts],
   );
   const menuSession = menu && menu.key !== CTO_TEAM ? sessionAt(menu.key) : null;

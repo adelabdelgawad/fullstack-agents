@@ -32,6 +32,8 @@ export interface OfficeEmployee {
   progress?: { done: number; total: number; blocked: boolean };
   /** The linked host this agent runs on ("" or absent: this host). Its id then carries the host prefix (hostKey). */
   host?: string;
+  /** When this agent last did something (epoch seconds): its transcript, action or answer, whichever is latest. */
+  since?: number;
 }
 
 /** A leader's task-list progress from its session's ledger; undefined when the session tracks no tasks. */
@@ -167,7 +169,32 @@ function baseEmployee(card: Card, item: Record<string, unknown>, role: OfficeRol
     answer: answerLines(item),
     pane: null as string | null,
     colour: colourOf(id),
+    since: lastActive(item),
   };
+}
+
+function lastActive(item: Record<string, unknown>): number | undefined {
+  const times = [item.updated, item.action_at, item.said_at].filter(
+    (value): value is number => typeof value === "number" && value > 0,
+  );
+  return times.length ? Math.max(...times) : undefined;
+}
+
+/** A working agent with no output for this long is stuck. */
+export const STUCK_S = 10 * 60;
+
+/** Why an agent needs a look although it is not asking anything: it works without output for STUCK_S, or its
+ * session stopped with tasks still open. Null when it is fine. The red flag over its desk shows this. */
+export function stuckOf(employee: OfficeEmployee, now: number): string | null {
+  if (employee.fixed) return null;
+  if (WORKING.includes(employee.pose) && employee.pose !== "waiting" && employee.since) {
+    const quiet = now - employee.since;
+    if (quiet >= STUCK_S) return `No output for ${Math.round(quiet / 60)}m`;
+  }
+  const p = employee.progress;
+  if (employee.role === "lead" && p && !p.blocked && p.done < p.total && (employee.pose === "idle" || employee.pose === "done"))
+    return `Stopped with ${p.total - p.done} task${p.total - p.done === 1 ? "" : "s"} open`;
+  return null;
 }
 
 /** A context handoff starts a new session id in the same herdr pane; the leader is the pane, so it stays the same
@@ -255,6 +282,8 @@ function sessionOffice(card: Card, panes: Record<string, string>): OfficeTeam | 
     sessions: (WORKING.includes(pose) ? 1 : 0) + workers.filter((member) => WORKING.includes(member.pose)).length,
     total: 1 + workers.length,
     reports: workers,
+    // The session is as fresh as its busiest member: a leader waiting on its subagents is not stuck.
+    since: Math.max(0, ...[lead, ...workers].map((member) => member.since || 0)) || undefined,
   };
   return { key: card.key, place: lead.pane ? lead.id : card.key, label, employees: [leader, ...workers] };
 }
@@ -729,11 +758,13 @@ export interface OfficeStats {
   tasksDone: number;
   tasksTotal: number;
   blocked: number;
+  /** Sessions with a red flag (stuckOf). */
+  stuck: number;
   /** Spend across the sessions that report one; null when none does. */
   cost: number | null;
 }
 
-export function officeStats(office: Office): OfficeStats {
+export function officeStats(office: Office, now = Date.now() / 1000): OfficeStats {
   const teams = office.teams.filter((team) => team.key !== CTO_TEAM && team.employees.length);
   const leaders = teams.map((team) => team.employees[0]);
   const costs = leaders.map((leader) => leader.cost).filter((cost): cost is number => typeof cost === "number");
@@ -749,6 +780,7 @@ export function officeStats(office: Office): OfficeStats {
     tasksDone: leaders.reduce((sum, leader) => sum + (leader.progress?.done ?? 0), 0),
     tasksTotal: leaders.reduce((sum, leader) => sum + (leader.progress?.total ?? 0), 0),
     blocked: leaders.filter((leader) => leader.progress?.blocked).length,
+    stuck: teams.filter((team) => team.employees.some((member) => stuckOf(member, now))).length,
     cost: costs.length ? costs.reduce((sum, cost) => sum + cost, 0) : null,
   };
 }
