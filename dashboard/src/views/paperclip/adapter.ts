@@ -2,6 +2,7 @@ import type { OfficeAgent, OfficeData, Handoff, OfficeState } from "../../../ven
 import type { DecisionItem } from "../../../vendor/paperclip-office/src/shared/decisions";
 import type { AgentDetail } from "../../../vendor/paperclip-office/src/worker/agent-detail";
 import { DEFAULTS } from "../../../vendor/paperclip-office/src/shared/settings";
+import { DEFAULT_SPEC } from "../../../vendor/paperclip-office/src/layout/spec";
 import {
   CTO_ID,
   hostKey,
@@ -41,7 +42,7 @@ export function officeAgentOf(
     department,
     isChief: employee.id === CTO_ID,
     state: poses[employee.pose],
-    needsApproval: employee.pose === "waiting",
+    needsApproval: false,
     stuck: Boolean(reason),
     stuckReason: reason,
     since: employee.since ? new Date(employee.since * 1000).toISOString() : null,
@@ -70,7 +71,12 @@ export function officeAgentOf(
   };
 }
 
-export function officeDataOf(hosts: OfficeHost[], handoffs: Handoff[] = [], now = Date.now()): OfficeData {
+export function officeDataOf(
+  hosts: OfficeHost[],
+  handoffs: Handoff[] = [],
+  now = Date.now(),
+  aspect?: number,
+): OfficeData {
   const office = officeOfHosts(hosts);
   const agents = office.teams.flatMap((team) =>
     team.employees.map((employee) => {
@@ -88,7 +94,28 @@ export function officeDataOf(hosts: OfficeHost[], handoffs: Handoff[] = [], now 
     handoffs,
     approvals: [],
     budgetIncidents: [],
-    settings: { ...DEFAULTS, theme: "free" },
+    settings: {
+      ...DEFAULTS,
+      theme: "free",
+      idleRoaming: "off",
+      activityFeed: false,
+      scoreboard: false,
+      showOrgPanel: false,
+      showStateBoard: false,
+      layoutPicker: false,
+    },
+    ...(aspect === undefined
+      ? {}
+      : {
+          layout: {
+            theme: "free" as const,
+            preset: "fit",
+            spec: { ...DEFAULT_SPEC, aspect },
+            presets: [],
+            agent: null,
+            request: null,
+          },
+        }),
   };
 }
 

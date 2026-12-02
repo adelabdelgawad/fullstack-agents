@@ -21,6 +21,8 @@ export function paperclip(): Plugin {
     name: "paperclip-office",
     enforce: "pre",
     resolveId(source, importer) {
+      if (importer === resolve(root, "src/ui/index.tsx") && /^\.\/AgentMonitor(\.js)?$/.test(source))
+        return resolve(root, "../../src/views/paperclip/AgentMonitor.tsx");
       if (source.startsWith("@/assets/")) return stub;
       if (adapters[source]) return resolve(root, "src/adapters", adapters[source]);
       if (source === "@paperclipai/plugin-sdk" || source === "@paperclipai/plugin-sdk/ui")

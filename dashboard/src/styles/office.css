@@ -21,11 +21,29 @@
 }
 
 .office-view {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-  min-height: calc(100vh - 92px);
-  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: calc(100vh - 49px);
+  min-height: 0;
+  padding: 8px;
+  box-sizing: border-box;
+}
+
+.office-paperclip {
+  flex: 1;
+  min-height: 0;
+}
+.office-paperclip > div {
+  padding: 0 !important;
+  gap: 8px !important;
+  height: 100% !important;
+}
+.office-paperclip > div > div[style*="position: relative"] {
+  flex: 1 1 auto !important;
+  height: auto !important;
+  min-height: 0;
+  border-radius: 0 !important;
 }
 
 .office-canvas-wrap {

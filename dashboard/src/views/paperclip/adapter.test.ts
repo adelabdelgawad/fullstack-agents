@@ -43,6 +43,27 @@ function host(id = "", label = "Local host"): OfficeHost {
 }
 
 describe("Paperclip adapter", () => {
+  it("uses a seated, uncluttered floor and accepts the measured aspect", () => {
+    const data = officeDataOf([host()], [], 1000, 2.4);
+    expect(data.settings).toMatchObject({
+      theme: "free",
+      idleRoaming: "off",
+      activityFeed: false,
+      scoreboard: false,
+      showOrgPanel: false,
+      showStateBoard: false,
+      layoutPicker: false,
+    });
+    expect(data.layout).toMatchObject({
+      theme: "free",
+      preset: "fit",
+      spec: { aspect: 2.4 },
+      presets: [],
+      agent: null,
+      request: null,
+    });
+    expect(officeDataOf([host()]).layout).toBeUndefined();
+  });
   it("fills the complete upstream agent contract", () => {
     const agent = officeAgentOf(employee, "Team", "Local host", "lead", 200);
     expect(Object.keys(agent).sort()).toEqual(
@@ -89,7 +110,7 @@ describe("Paperclip adapter", () => {
   it.each<[OfficePose, string, boolean, boolean]>([
     ["typing", "working", false, false],
     ["reading", "thinking", false, false],
-    ["waiting", "blocked", true, false],
+    ["waiting", "blocked", false, false],
     ["done", "idle", false, true],
     ["idle", "idle", false, false],
     ["asleep", "idle", false, false],

@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { Card } from "../lib/types";
-import { openRunLog } from "../panel/Panel";
-import { focusNode, openCard, setView, store, useStore } from "../store";
+import type { Card, DashState } from "../lib/types";
+import { InfoTab, prepareRunLog } from "../panel/InfoTab";
+import { CardTerminal } from "../terminal/CardTerminal";
+import { closePanel, focusNode, openCard, setView, store, useStore } from "../store";
+import { AgentTabsProvider, type AgentTab } from "./paperclip/AgentTabs";
 import { openNewSession } from "../terminal/HerdrOverlay";
 import "../styles/office.css";
 import { ChatConsole, endSession, renameSession, RUN_ID } from "./office/ChatConsole";
@@ -194,7 +196,7 @@ export function OfficeView() {
   return <OfficeBuilding hosts={hosts} />;
 }
 
-function OfficeBuilding({ hosts }: { hosts: OfficeHost[] }) {
+function useOfficeBuilding(hosts: OfficeHost[]) {
   const office = useMemo(() => officeOfHosts(hosts), [hosts]);
   const selectedId = useOfficeStore((s) => s.selectedId);
   const selected = office.teams.flatMap((team) => team.employees).find((agent) => agent.id === selectedId);
@@ -212,16 +214,16 @@ function OfficeBuilding({ hosts }: { hosts: OfficeHost[] }) {
     return card ? { host, card, panes: state?.session_panes || NO_PANES } : null;
   };
   const menuSession = menu ? sessionAt(menu.key) : null;
-  const focusSelected = () => focusNode(selected?.host || "");
-  const openSelected = () => {
+  useEffect(() => {
     if (!selected) return;
-    if (selected.id === CTO_ID) return setChat({});
-    focusSelected();
+    focusNode(selected.host || "");
+    closePanel();
     const id = unhost(selected.host, selected.id);
-    if (selected.role === "worker" && !RUN_ID.test(id)) openRunLog(selected.cardKey, id);
-    else if (selected.role !== "lead") setChat({ key: selected.cardKey, worker: id });
-    else openConsole(selected.cardKey);
-  };
+    if (selected.role === "worker" && !RUN_ID.test(id)) {
+      prepareRunLog(id, selected.cardKey);
+      store.set({ openRun: id });
+    }
+  }, [selectedId]);
   const go = (path: string) => {
     const key = path.match(/^\/issues\/(.+)$/)?.[1];
     if (!key) return;
@@ -231,6 +233,29 @@ function OfficeBuilding({ hosts }: { hosts: OfficeHost[] }) {
       openCard(session.card.key);
     }
   };
+  return {
+    office,
+    selected,
+    chat,
+    setChat,
+    usage,
+    setUsage,
+    history,
+    setHistory,
+    agentSettings,
+    setAgentSettings,
+    menu,
+    setMenu,
+    menuSession,
+    go,
+  };
+}
+
+function OfficeBuilding({ hosts }: { hosts: OfficeHost[] }) {
+  const model = useOfficeBuilding(hosts);
+  const { menu, setMenu, go } = model;
+  const state = useStore((s) => s.state);
+  const render = (tab: AgentTab, agentId: string, close: () => void) => agentTab(model, state, tab, agentId, close);
   return (
     <section className="office-view" aria-label="Live session office">
       <div className="office-toolbar">
@@ -245,55 +270,65 @@ function OfficeBuilding({ hosts }: { hosts: OfficeHost[] }) {
         >
           Office menu
         </button>
-        {selected && (
-          <div className="office-agent-actions" aria-label="Selected agent actions">
-            <strong>{selected.name}</strong>
-            <button type="button" onClick={openSelected}>
-              {selected.role === "worker" && !RUN_ID.test(unhost(selected.host, selected.id))
-                ? "Open run log"
-                : "Open console / chat"}
-            </button>
-            {selected.id !== CTO_ID && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    focusSelected();
-                    openCard(selected.cardKey);
-                  }}
-                >
-                  Open card
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    focusSelected();
-                    setChat({
-                      key: selected.cardKey,
-                      worker: selected.role === "lead" ? undefined : unhost(selected.host, selected.id),
-                    });
-                  }}
-                >
-                  Open chat
-                </button>
-                <button
-                  type="button"
-                  aria-haspopup="menu"
-                  onClick={(event) => {
-                    focusSelected();
-                    const team = office.teams.find((item) => item.employees.some((agent) => agent.id === selected.id));
-                    const box = event.currentTarget.getBoundingClientRect();
-                    if (team) setMenu({ key: team.key, x: box.left, y: box.bottom });
-                  }}
-                >
-                  Session actions
-                </button>
-              </>
-            )}
-          </div>
+      </div>
+      <AgentTabsProvider value={{ render }}>
+        <PaperclipOffice hosts={hosts} go={go} />
+      </AgentTabsProvider>
+      <OfficeMenus model={model} />
+      <OfficeDialogs model={model} />
+    </section>
+  );
+}
+
+type BuildingModel = ReturnType<typeof useOfficeBuilding>;
+function agentTab(model: BuildingModel, state: DashState | null, tab: AgentTab, agentId: string, close: () => void) {
+  const agent = model.office.teams.flatMap((team) => team.employees).find((item) => item.id === agentId);
+  if (!agent) return null;
+  const then = (action: () => void) => () => {
+    close();
+    action();
+  };
+  if (agent.id === CTO_ID)
+    return tab === "Information" ? (
+      <UsagePanel />
+    ) : (
+      <button type="button" onClick={then(() => model.setChat({}))}>
+        Open CTO chat
+      </button>
+    );
+  const card = state?.cards.find((item) => item.key === agent.cardKey);
+  if (!card || !state) return null;
+  if (tab === "Console") return <CardTerminal card={card} />;
+  const id = unhost(agent.host, agent.id);
+  const team = model.office.teams.find((item) => item.employees.some((employee) => employee.id === agent.id));
+  return (
+    <>
+      <div className="office-agent-actions" aria-label="Session actions">
+        <button
+          type="button"
+          onClick={then(() => model.setChat({ key: agent.cardKey, worker: agent.role === "lead" ? undefined : id }))}
+        >
+          Open chat
+        </button>
+        {team && (
+          <button
+            type="button"
+            aria-haspopup="menu"
+            onClick={then(() => model.setMenu({ key: team.key, x: 16, y: 56 }))}
+          >
+            Session actions
+          </button>
         )}
       </div>
-      <PaperclipOffice hosts={hosts} go={go} />
+      <InfoTab card={card} state={state} openRun={agent.role === "worker" && !RUN_ID.test(id) ? id : null} />
+    </>
+  );
+}
+
+function OfficeMenus({ model }: { model: BuildingModel }) {
+  const { menu, setMenu, setChat, setUsage, setHistory, setAgentSettings, menuSession } = model;
+  return (
+    <>
       {menu?.key === CTO_TEAM && (
         <CtoMenu
           at={menu}
@@ -314,6 +349,14 @@ function OfficeBuilding({ hosts }: { hosts: OfficeHost[] }) {
           settings={setAgentSettings}
         />
       )}
+    </>
+  );
+}
+
+function OfficeDialogs({ model }: { model: BuildingModel }) {
+  const { chat, setChat, office, usage, setUsage, history, setHistory, agentSettings, setAgentSettings } = model;
+  return (
+    <>
       {chat && (
         <ChatConsole
           key={`${chat.key || "all"}:${chat.worker || ""}`}
@@ -341,6 +384,6 @@ function OfficeBuilding({ hosts }: { hosts: OfficeHost[] }) {
           <AgentSettings key={agentSettings} sid={agentSettings || undefined} close={() => setAgentSettings(null)} />
         </OfficeModal>
       )}
-    </section>
+    </>
   );
 }
