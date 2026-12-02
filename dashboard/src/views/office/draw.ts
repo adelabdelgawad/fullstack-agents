@@ -66,14 +66,20 @@ export function text(
   ctx.textBaseline = "alphabetic";
 }
 
+/** Around the building: the colour of the panel the canvas sits in, so the office and the bar above it match. */
 function drawOutside(ctx: CanvasRenderingContext2D): void {
   const ratio = ctx.getTransform().a || 1;
-  rect(ctx, 0, 0, ctx.canvas.width / ratio, ctx.canvas.height / ratio, C.outside);
+  const host = ctx.canvas.parentElement;
+  const panel = host ? getComputedStyle(host).backgroundColor : "";
+  const colour = panel && panel !== "rgba(0, 0, 0, 0)" && panel !== "transparent" ? panel : C.outside;
+  rect(ctx, 0, 0, ctx.canvas.width / ratio, ctx.canvas.height / ratio, colour);
 }
 
 function drawBuilding(ctx: CanvasRenderingContext2D, building: PlacedBuilding): void {
   const { x, y, width, height, scale: s } = building;
   const sign = BUILDING.sign * s;
+  // A dark frame keeps the building's walls apart from the panel around it, which is nearly the wall's colour.
+  rect(ctx, x - 2 * s, y - 2 * s, width + 4 * s, height + 4 * s, C.wallTrim);
   rect(ctx, x, y, width, height, C.wall);
   rect(ctx, x, y, width, sign, C.wallTrim);
   const plate = Math.min(width - 16 * s, Math.max(80 * s, building.label.length * 4.5 * s + 24 * s));
