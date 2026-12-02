@@ -241,7 +241,9 @@
   margin-bottom: 8px;
 }
 
-.office-zoom button {
+.office-zoom button,
+.office-magnify button,
+.office-find-results button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -254,7 +256,8 @@
   cursor: pointer;
 }
 
-.office-zoom button[aria-pressed="true"] {
+.office-zoom button[aria-pressed="true"],
+.office-magnify button[aria-pressed="true"] {
   border-color: var(--blue);
   background: var(--blue-bg);
 }
@@ -1253,4 +1256,69 @@ html.office-page aside#panel {
 
 .office-board-done dd {
   color: #2f8a52;
+}
+
+/* Find an agent, magnify the floor; the floor pans by dragging. */
+.office-camera {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.office-find {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+}
+
+.office-find input {
+  width: 180px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+}
+
+.office-find-results {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 20;
+  display: grid;
+  min-width: 260px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.office-find-results button {
+  width: 100%;
+  justify-content: space-between;
+  border: none;
+}
+
+.office-find-results button:hover,
+.office-find-results button:focus-visible {
+  background: var(--blue-bg);
+}
+
+.office-find-results button span {
+  opacity: 0.7;
+  font-size: 0.7rem;
+}
+
+.office-magnify {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.office-canvas:active {
+  cursor: grabbing;
 }

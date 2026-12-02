@@ -22,7 +22,9 @@ import { AgentSettings } from "./office/AgentSettings";
 import { UsagePanel } from "./office/UsagePanel";
 import { DecisionBox } from "./office/DecisionBox";
 import type { Decision } from "./office/decisions";
+import { scrollTarget, teamOf, usePan } from "./office/camera";
 import { Envelopes } from "./office/envelopes";
+import { OfficeCamera } from "./office/OfficeCamera";
 import { Walks } from "./office/walk";
 import {
   CTO_ID,
@@ -48,10 +50,13 @@ function redraw(
   envelopes: Envelopes,
   animate: boolean,
   cache: { key: string },
+  magnify: number,
 ): boolean {
-  const available = canvas.parentElement?.clientHeight || canvas.getBoundingClientRect().height;
+  // Magnified, the floor is laid out that many times the viewport and the scroller pans over it.
+  canvas.style.width = `${magnify * 100}%`;
+  const available = (canvas.parentElement?.clientHeight || canvas.getBoundingClientRect().height) * magnify;
   const initialBounds = canvas.getBoundingClientRect();
-  const scale = initialBounds.width < 520 ? 1 : 2;
+  const scale = initialBounds.width / magnify < 520 ? 1 : 2;
   const now = performance.now();
   // The floor plan changes only with the data (a new effect, a new cache) or the canvas size, not every frame.
   const key = `${initialBounds.width}:${available}:${scale}`;
@@ -87,6 +92,7 @@ function useOfficeCanvas(
   selectedId: string | null,
   placed: MutableRefObject<OfficeLayout>,
   zoomed: boolean,
+  magnify: number,
 ): void {
   const walks = useRef(new Walks());
   const envelopes = useRef(new Envelopes());
@@ -99,7 +105,7 @@ function useOfficeCanvas(
     let walking = false;
     const cache = { key: "" };
     const paint = () => {
-      walking = redraw(canvas, office, selectedId, placed, zoomed, walks.current, envelopes.current, !reduced, cache);
+      walking = redraw(canvas, office, selectedId, placed, zoomed, walks.current, envelopes.current, !reduced, cache, magnify);
     };
     const tick = (now: number) => {
       // Smooth frames while someone walks between rooms; the pixel-art idle loop needs only 8 a second.
@@ -127,7 +133,33 @@ function useOfficeCanvas(
       window.removeEventListener("resize", syncAnimation);
       cancelAnimationFrame(frame);
     };
-  }, [canvasRef, office, placed, selectedId, zoomed]);
+  }, [canvasRef, office, placed, selectedId, zoomed, magnify]);
+}
+
+/** Glides the scroller to a found agent's desk after the next paint (the layout is ready then). */
+function useFlyTo(
+  id: string | null,
+  wrapRef: RefObject<HTMLDivElement>,
+  canvasRef: RefObject<HTMLCanvasElement>,
+  placed: MutableRefObject<OfficeLayout>,
+  view: string,
+): void {
+  useEffect(() => {
+    if (!id) return;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        const wrap = wrapRef.current;
+        const canvas = canvasRef.current;
+        const desk = placed.current.desks.find((item) => item.employee.id === id);
+        if (!wrap || !canvas || !desk) return;
+        const [box, sheet] = [wrap.getBoundingClientRect(), canvas.getBoundingClientRect()];
+        const offset = { left: wrap.scrollLeft + sheet.left - box.left, top: wrap.scrollTop + sheet.top - box.top };
+        const target = scrollTarget(desk, offset, { width: wrap.clientWidth, height: wrap.clientHeight });
+        wrap.scrollTo?.({ ...target, behavior: "smooth" });
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [id, wrapRef, canvasRef, placed, view]);
 }
 
 /** One button per team: zoom the floor to that team's office (shared with a related team); "Whole floor" goes back. */
@@ -462,7 +494,17 @@ function OfficeBuilding({ hosts }: { hosts: OfficeHost[] }) {
   const shown = useMemo(() => (zoomTeams.length ? { ...office, teams: zoomTeams } : office), [office, zoomTeams]);
   const employees = useMemo(() => office.teams.flatMap((team) => team.employees), [office]);
   const ctoName = employees.find((employee) => employee.id === CTO_ID)?.person || "CTO";
-  useOfficeCanvas(canvasRef, shown, null, placed, Boolean(zoomTeam));
+  const [found, setFound] = useState<string | null>(null);
+  const [magnify, setMagnify] = useState(1);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const pan = usePan(wrapRef);
+  useOfficeCanvas(canvasRef, shown, found, placed, Boolean(zoomTeam), magnify);
+  /** A found agent: zoom to its team, ring its desk and glide the view to it once the floor is drawn. */
+  const find = (id: string | null) => {
+    setFound(id);
+    if (id) setZoom(teamOf(office, id));
+  };
+  useFlyTo(found, wrapRef, canvasRef, placed, `${zoomTeam}:${magnify}`);
   /** An agent, or its screen, opens what that screen shows: the agent's card, or every session for the CTO. Named
    * staff with no session have nothing to open. */
   const open = (id: string | null): boolean => {
@@ -489,6 +531,7 @@ function OfficeBuilding({ hosts }: { hosts: OfficeHost[] }) {
     const x = event.clientX - bounds.left;
     const y = event.clientY - bounds.top;
     // The magnifier zooms into that office (or back out); anywhere else in a session's office opens its console.
+    if (pan.dragged()) return;
     const icon = zoomIconHit(placed.current, x, y);
     if (icon) return setZoom(zoomTeam ? null : icon);
     if (open(pcHit(placed.current, x, y)) || open(hitTest(placed.current, x, y))) return;
@@ -502,15 +545,17 @@ function OfficeBuilding({ hosts }: { hosts: OfficeHost[] }) {
     return <div className="office-empty">{anyState ? "No live sessions" : "Not reachable yet"}</div>;
   return (
     <section className="office-view" aria-label="Live session office">
-      <div className="office-canvas-wrap">
+      <div className="office-canvas-wrap" ref={wrapRef}>
         <OfficeBoard office={office} waiting={waiting.length} />
         <DecisionBox waiting={waiting} />
         <TeamZoom teams={office.teams} zoom={zoomTeam} setZoom={setZoom} />
+        <OfficeCamera employees={employees} magnify={magnify} setMagnify={setMagnify} find={find} />
         <canvas
           ref={canvasRef}
           className="office-canvas"
           onClick={clickCanvas}
           onContextMenu={contextCanvas}
+          {...pan.handlers}
           aria-hidden="true"
         />
         {menu?.key === CTO_TEAM && (
