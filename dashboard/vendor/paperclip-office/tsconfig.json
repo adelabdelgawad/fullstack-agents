@@ -1,0 +1,26 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "skipLibCheck": true,
+    "composite": true,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "outDir": "../../node_modules/.cache/paperclip-dts",
+    "types": ["vite/client"],
+    "baseUrl": ".",
+    "paths": {
+      "@/store/store": ["src/adapters/store.ts"],
+      "@/design/tokens": ["src/adapters/tokens.ts"],
+      "react-i18next": ["src/adapters/i18n.ts"],
+      "@/*": ["vendor/munder-difflin/src/renderer/src/*"],
+      "@paperclipai/plugin-sdk": ["sdk/index.tsx"],
+      "@paperclipai/plugin-sdk/ui": ["sdk/index.tsx"]
+    }
+  },
+  "include": ["src", "vendor", "sdk"]
+}

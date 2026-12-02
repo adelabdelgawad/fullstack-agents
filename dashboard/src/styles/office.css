@@ -1,3 +1,25 @@
+:root {
+  --background: var(--bg);
+  --foreground: var(--ink);
+  --card-foreground: var(--ink);
+  --popover: var(--panel);
+  --primary: var(--blue);
+  --accent: var(--blue-bg);
+  --muted-foreground: var(--muted);
+  --border: var(--line);
+  --input: var(--line);
+  --ring: var(--blue);
+  --destructive: var(--red);
+  --radius: 8px;
+}
+
+.office-agent-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 .office-view {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -790,8 +812,8 @@ html.office-page aside#panel {
 }
 
 .office-menu {
-  position: absolute;
-  z-index: 5;
+  position: fixed;
+  z-index: 45;
   display: flex;
   flex-direction: column;
   min-width: 210px;

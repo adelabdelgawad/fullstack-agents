@@ -1,9 +1,11 @@
 /// <reference types="vitest" />
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { paperclip } from "./vite/paperclip";
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [paperclip(), react()],
+  define: { __LIMEZU__: "false" },
   base: "/next/",
   server: {
     proxy: {
@@ -19,7 +21,12 @@ export default defineConfig({
     cssCodeSplit: false,
     modulePreload: false,
     rollupOptions: {
-      output: { entryFileNames: "app.js", chunkFileNames: "app-[name].js", assetFileNames: "app.[ext]" },
+      output: {
+        inlineDynamicImports: true,
+        entryFileNames: "app.js",
+        chunkFileNames: "app-[name].js",
+        assetFileNames: "app.[ext]",
+      },
     },
   },
   test: { environment: "jsdom", include: ["src/**/*.test.ts", "src/**/*.test.tsx"] },

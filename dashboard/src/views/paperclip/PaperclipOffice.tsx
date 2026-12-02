@@ -1,0 +1,89 @@
+import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { PaperclipHost, type HostValue } from "../../../vendor/paperclip-office/sdk";
+import { OfficePage } from "../../../vendor/paperclip-office/src/ui";
+import { useStore as useOfficeStore } from "../../../vendor/paperclip-office/src/adapters/store";
+import type { Handoff } from "../../../vendor/paperclip-office/src/shared/office";
+import type { OfficeHost } from "../office/model";
+import { agentDetailOf, decisionItemOf, decisionsOf, handoffsOf, officeDataOf, respondDecision } from "./adapter";
+import { DEFAULTS } from "../../../vendor/paperclip-office/src/shared/settings";
+import { PREF_KEYS, type Prefs } from "../../../vendor/paperclip-office/src/shared/prefs";
+
+class OfficeBoundary extends Component<{ children: ReactNode }, { error: string | null }> {
+  state = { error: null as string | null };
+  static getDerivedStateFromError(error: Error) {
+    return { error: error.message };
+  }
+  render() {
+    return this.state.error ? <div role="alert">Office could not load: {this.state.error}</div> : this.props.children;
+  }
+}
+
+const initialStore = { ...useOfficeStore.getState() };
+
+export function PaperclipOffice({ hosts, go }: { hosts: OfficeHost[]; go(path: string): void }) {
+  const previous = useRef<Set<string> | null>(null);
+  const history = useRef<Handoff[]>([]);
+  const [prefs, setPrefs] = useState<Prefs>({});
+  const data = useMemo(() => {
+    const next = officeDataOf(hosts);
+    history.current = handoffsOf(next.agents, previous.current, history.current, next.generatedAt);
+    previous.current = new Set(next.agents.map((agent) => agent.id));
+    return { ...next, handoffs: history.current };
+  }, [hosts]);
+  const entries = useMemo(() => decisionsOf(hosts), [hosts]);
+  const served = useMemo(() => ({ ...data, settings: { ...data.settings, ...prefs } }), [data, prefs]);
+  const current = useRef({ data: served, entries, go });
+  current.current = { data: served, entries, go };
+  // The host identity stays fixed while its getters read the current state snapshot.
+  const host = useMemo<HostValue>(
+    () => ({
+      get(key, params) {
+        const { data, entries } = current.current;
+        if (key === "office") return data;
+        if (key === "decisions") return { items: entries.map(decisionItemOf) };
+        if (key === "activity") return { events: [] };
+        if (key === "recognition")
+          return {
+            generatedAt: data.generatedAt,
+            employeeOfWeek: null,
+            employeeOfMonth: null,
+            leaderboard: [],
+            mostReliable: null,
+            byDepartment: [],
+          };
+        if (key === "agent") {
+          const agent = data.agents.find((item) => item.id === params?.agentId);
+          return agent ? agentDetailOf(agent, data.agents) : undefined;
+        }
+        throw new Error(`Unsupported Office data: ${key}`);
+      },
+      // Dashboard state is already refreshed by its live connection.
+      refresh: async () => {},
+      async act(key, params) {
+        if (key === "respondDecision") return respondDecision(current.current.entries, params);
+        if (key === "setPrefs") {
+          const patch = Object.fromEntries(
+            PREF_KEYS.filter((key) => key in params).map((key) => [key, params[key]]),
+          ) as Prefs;
+          setPrefs((previous) => ({ ...previous, ...patch }));
+          return { ...current.current.data.settings, ...patch };
+        }
+        if (key === "resetPrefs") {
+          setPrefs({});
+          return { ...DEFAULTS };
+        }
+        throw new Error(`This host does not support ${key}`);
+      },
+      go: (path) => current.current.go(path),
+    }),
+    [],
+  );
+  useEffect(() => () => useOfficeStore.setState(initialStore), []);
+  return (
+    <OfficeBoundary>
+      <PaperclipHost value={host}>
+        <OfficePage context={{ companyId: "fullstack-agents" }} />
+      </PaperclipHost>
+    </OfficeBoundary>
+  );
+}

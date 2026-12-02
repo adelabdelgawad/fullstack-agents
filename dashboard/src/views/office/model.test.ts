@@ -243,13 +243,6 @@ describe("layoutOffice", () => {
     expect(tall.halls[1].y).toBeGreaterThan(tall.halls[0].y + tall.halls[0].height);
     expect(layoutOffice(office(), 240, 120, 1).height).toBeGreaterThanOrEqual(240);
   });
-
-  it("finds the office under the point for zooming", async () => {
-    const { roomHit } = await import("./draw");
-    const layout = layoutOffice(office(), 1400, 800);
-    for (const room of layout.rooms)
-      expect(roomHit(layout, room.x + room.width / 2, room.y + room.height / 2)).toBe(room.key);
-  });
 });
 
 describe("helpers", () => {

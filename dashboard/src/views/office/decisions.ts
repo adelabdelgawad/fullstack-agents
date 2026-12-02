@@ -1,4 +1,15 @@
 import type { WaitingEntry } from "../../lib/types";
+import { nodeUrl, postJson } from "../../lib/api";
+
+/** Send an answer to the waiting session on its own host. */
+export async function sendAnswer(entry: Decision, answer: string): Promise<void> {
+  const result = await postJson<{ ok?: boolean; error?: string }>(nodeUrl("/api/herdr/send", entry.host), {
+    pane: entry.pane,
+    kind: "prompt",
+    text: answer,
+  });
+  if (!result?.ok) throw new Error(result?.error || "not sent");
+}
 
 /** A waiting entry with the host it lives on and, when herdr runs it, the pane a quick answer goes to. */
 export type Decision = WaitingEntry & { host: string; pane?: string | null };
@@ -30,5 +41,7 @@ export function questionOf(entry: WaitingEntry): string {
 /** The kind of decision, from the session's own words: an approval, a question, or a handed-back review. */
 export function kindOf(entry: WaitingEntry): "Approval" | "Review" | "Question" {
   if (entry.phase === "review") return "Review";
-  return /\b(approve|approval|permission|allow|proceed|go ahead|confirm)\b/i.test(questionOf(entry)) ? "Approval" : "Question";
+  return /\b(approve|approval|permission|allow|proceed|go ahead|confirm)\b/i.test(questionOf(entry))
+    ? "Approval"
+    : "Question";
 }
