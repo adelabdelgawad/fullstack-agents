@@ -56,7 +56,14 @@ function redraw(
 ): boolean {
   // Magnified, the floor is laid out that many times the viewport and the scroller pans over it.
   canvas.style.width = `${magnify * 100}%`;
-  const available = (canvas.parentElement?.clientHeight || canvas.getBoundingClientRect().height) * magnify;
+  // The floor fills the height left under the board and toolbar, not the whole scroller.
+  const wrap = canvas.parentElement;
+  const top = wrap ? canvas.getBoundingClientRect().top - wrap.getBoundingClientRect().top + wrap.scrollTop : 0;
+  // A short screen still gets a readable floor: at least 60% of the scroller, the rest scrolls.
+  const room = wrap
+    ? Math.max(240, wrap.clientHeight * 0.6, wrap.clientHeight - top)
+    : canvas.getBoundingClientRect().height;
+  const available = room * magnify;
   const initialBounds = canvas.getBoundingClientRect();
   const scale = initialBounds.width / magnify < 520 ? 1 : 2;
   const now = performance.now();
@@ -558,8 +565,10 @@ function OfficeBuilding({ hosts }: { hosts: OfficeHost[] }) {
       <div className="office-canvas-wrap" ref={wrapRef}>
         <OfficeBoard office={office} waiting={waiting.length} find={find} />
         <DecisionBox waiting={waiting} />
-        <TeamZoom teams={office.teams} zoom={zoomTeam} setZoom={setZoom} />
-        <OfficeCamera employees={employees} magnify={magnify} setMagnify={setMagnify} find={find} />
+        <div className="office-toolbar">
+          <OfficeCamera employees={employees} magnify={magnify} setMagnify={setMagnify} find={find} />
+          <TeamZoom teams={office.teams} zoom={zoomTeam} setZoom={setZoom} />
+        </div>
         <canvas
           ref={canvasRef}
           className="office-canvas"
