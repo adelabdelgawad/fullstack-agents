@@ -1154,3 +1154,70 @@ html.office-page aside#panel {
   font-weight: 600;
   opacity: 0.75;
 }
+
+/* The whiteboard over the floor: a few headline numbers, marker-on-board style. */
+.office-board {
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  border: 4px solid #9aa3ad;
+  border-radius: 4px;
+  background: #f4f6f2;
+  color: #1f2a44;
+  box-shadow: 0 2px 0 #5d6670;
+}
+
+.office-board h2 {
+  margin: 0 0 6px;
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #2f63a6;
+}
+
+.office-board dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 6px 12px;
+  margin: 0;
+}
+
+.office-board dl > div {
+  border-left: 3px solid #c9d1d9;
+  padding-left: 8px;
+}
+
+.office-board dt {
+  font-size: 0.72rem;
+  color: #4a5568;
+}
+
+.office-board dd {
+  margin: 0;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+
+.office-board-busy {
+  border-left-color: #2f63a6 !important;
+}
+
+.office-board-busy dd {
+  color: #2f63a6;
+}
+
+.office-board-alert {
+  border-left-color: #c0392b !important;
+}
+
+.office-board-alert dd {
+  color: #c0392b;
+}
+
+.office-board-done {
+  border-left-color: #2f8a52 !important;
+}
+
+.office-board-done dd {
+  color: #2f8a52;
+}

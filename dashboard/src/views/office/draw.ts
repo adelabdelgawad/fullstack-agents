@@ -1,5 +1,5 @@
 import type { Walker } from "./walk";
-import { drawDoor, drawExecutiveRoom, drawLobby } from "./floorplan";
+import { drawDoor, drawExecutiveRoom, drawGlassWall, drawLobby } from "./floorplan";
 import { drawWalking } from "./sprites";
 import {
   BUILDING,
@@ -368,8 +368,10 @@ export function drawOffice(
   if (layout.building) drawBuilding(ctx, layout.building);
   if (layout.lobby && layout.building) drawLobby(ctx, layout.lobby, layout.building);
   for (const hall of layout.halls) {
-    if (hall.key === CTO_TEAM) drawExecutiveRoom(ctx, hall);
-    else drawHall(ctx, hall);
+    if (hall.key === CTO_TEAM) {
+      drawExecutiveRoom(ctx, hall);
+      drawGlassWall(ctx, hall, layout.halls);
+    } else drawHall(ctx, hall);
     drawDoor(ctx, hall);
   }
   // Sessions share one open floor, so only the CTO office carries a magnifier; the team bar zooms to a session.

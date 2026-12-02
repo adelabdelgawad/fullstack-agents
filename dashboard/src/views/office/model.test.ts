@@ -4,6 +4,10 @@ import {
   cardMembers,
   CTO_ID,
   finished,
+  officeStats,
+  CTO_TEAM,
+  type OfficeEmployee,
+  type OfficePose,
   layoutOffice,
   officeOf,
   officeOfHosts,
@@ -373,7 +377,11 @@ describe("leader name plate", () => {
 describe("one office for every host", () => {
   const hosts = () =>
     officeOfHosts([
-      { id: "", label: "Local host", state: dash([card({ key: "a", sessions: [session({ id: "p1", name: "alpha" })] })]) },
+      {
+        id: "",
+        label: "Local host",
+        state: dash([card({ key: "a", sessions: [session({ id: "p1", name: "alpha" })] })]),
+      },
       {
         id: "gpu",
         label: "GPU box",
@@ -416,5 +424,62 @@ describe("one office for every host", () => {
       "Local host",
       "GPU box · offline",
     ]);
+  });
+});
+
+describe("officeStats", () => {
+  const person = (id: string, pose: OfficePose, extra: Partial<OfficeEmployee> = {}): OfficeEmployee => ({
+    id,
+    name: id,
+    role: "lead",
+    cardKey: id,
+    pose,
+    bubble: "",
+    cost: null,
+    tokens: 0,
+    pane: null,
+    colour: 0,
+    sessions: 0,
+    total: 1,
+    ...extra,
+  });
+  it("counts session leaders, busy helpers, tasks and spend, never the CTO", () => {
+    const office: Office = {
+      name: "acme",
+      teams: [
+        { key: CTO_TEAM, label: CTO_TEAM, employees: [person(CTO_ID, "typing", { fixed: true, cost: 9 })] },
+        {
+          key: "a",
+          label: "a",
+          employees: [
+            person("a", "typing", { cost: 1.5, progress: { done: 2, total: 4, blocked: false } }),
+            person("a-sub", "reading", { role: "helper" }),
+            person("a-shell", "idle", { role: "worker" }),
+          ],
+        },
+        {
+          key: "b",
+          label: "b",
+          employees: [person("b", "waiting", { progress: { done: 1, total: 3, blocked: true } })],
+        },
+        { key: "c", label: "c", employees: [person("c", "done", { cost: 0.5 })] },
+      ],
+    };
+    expect(officeStats(office)).toEqual({
+      sessions: 3,
+      working: 1,
+      waiting: 1,
+      finished: 1,
+      helpers: 1,
+      tasksDone: 3,
+      tasksTotal: 7,
+      blocked: 1,
+      cost: 2,
+    });
+  });
+  it("reports no spend when no session reports one", () => {
+    expect(
+      officeStats({ name: "", teams: [{ key: "a", label: "a", employees: [person("a", "idle")] }] }).cost,
+    ).toBeNull();
   });
 });

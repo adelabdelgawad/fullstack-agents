@@ -9,6 +9,7 @@ import {
   type RefObject,
 } from "react";
 import { STATE_TEXT } from "../lib/cards";
+import { fmtCost } from "../lib/format";
 import type { Card, WaitingEntry } from "../lib/types";
 import { openRunLog } from "../panel/Panel";
 import { focusNode, openCard, setView, store, useStore } from "../store";
@@ -25,6 +26,7 @@ import {
   CTO_TEAM,
   EMPTY_LAYOUT,
   layoutOffice,
+  officeStats,
   officeOfHosts,
   unhost,
   hostKey,
@@ -141,6 +143,38 @@ function TeamZoom({
         </button>
       ))}
     </nav>
+  );
+}
+
+/** The whiteboard over the floor: the day's numbers at a glance. "Waiting on you" opens the Decision box's list. */
+function OfficeBoard({ office, waiting }: { office: Office; waiting: number }) {
+  const stats = useMemo(() => officeStats(office), [office]);
+  const tiles: { label: string; value: string; tone?: string }[] = [
+    { label: "Sessions", value: String(stats.sessions) },
+    { label: "Working", value: String(stats.working), tone: stats.working ? "busy" : undefined },
+    { label: "Helpers busy", value: String(stats.helpers) },
+    { label: "Waiting on you", value: String(waiting), tone: waiting ? "alert" : undefined },
+    { label: "Finished", value: String(stats.finished), tone: stats.finished ? "done" : undefined },
+    {
+      label: "Tasks done",
+      value: stats.tasksTotal ? `${stats.tasksDone}/${stats.tasksTotal}` : "—",
+      tone: stats.blocked ? "alert" : undefined,
+    },
+    { label: "Blocked", value: String(stats.blocked), tone: stats.blocked ? "alert" : undefined },
+    { label: "Spend", value: fmtCost(stats.cost) },
+  ];
+  return (
+    <section className="office-board" aria-label="Office board">
+      <h2>{office.name || "Company"} · today</h2>
+      <dl>
+        {tiles.map((tile) => (
+          <div key={tile.label} className={tile.tone ? `office-board-${tile.tone}` : undefined}>
+            <dt>{tile.label}</dt>
+            <dd>{tile.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }
 
@@ -377,7 +411,7 @@ export function OfficeView() {
       [{ id: "", label: "Local host" }, ...nodes].map((host) => ({
         id: host.id,
         label: host.label,
-        state: host.id === node ? state : nodeStates[host.id]?.state ?? null,
+        state: host.id === node ? state : (nodeStates[host.id]?.state ?? null),
         offline: host.id !== node && Boolean(nodeStates[host.id]?.offline),
       })),
     [node, nodes, nodeStates, state],
@@ -468,10 +502,12 @@ function OfficeBuilding({ hosts }: { hosts: OfficeHost[] }) {
       openConsole(session.card.key);
     }
   };
-  if (!employees.length) return <div className="office-empty">{anyState ? "No live sessions" : "Not reachable yet"}</div>;
+  if (!employees.length)
+    return <div className="office-empty">{anyState ? "No live sessions" : "Not reachable yet"}</div>;
   return (
     <section className="office-view" aria-label="Live session office">
       <div className="office-canvas-wrap">
+        <OfficeBoard office={office} waiting={waiting.length} />
         <DecisionBox waiting={waiting} />
         <TeamZoom teams={office.teams} zoom={zoomTeam} setZoom={setZoom} />
         <canvas

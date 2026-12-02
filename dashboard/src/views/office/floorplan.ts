@@ -104,3 +104,37 @@ export function drawExecutiveRoom(ctx: CanvasRenderingContext2D, room: PlacedRoo
   drawPlant(ctx, x + 2 * s, y + height - 15 * s, s);
   drawPlant(ctx, x + 14 * s, y + height - 15 * s, s);
 }
+
+/** The CTO's office is the manager's glass office: the wall it shares with the sessions floor is glass with
+ * half-drawn blinds, so the CTO looks out over the bullpen. Side by side the glass is the right wall; stacked, the
+ * bottom wall (its door stays a gap). */
+export function drawGlassWall(ctx: CanvasRenderingContext2D, cto: PlacedRoom, halls: PlacedRoom[]): void {
+  const s = cto.scale;
+  const band = BUILDING.header * s;
+  const right = halls.find((hall) => hall !== cto && hall.x > cto.x + cto.width - 1 && hall.y < cto.y + cto.height);
+  const below = halls.find((hall) => hall !== cto && hall.y > cto.y + cto.height - 1);
+  const glass = (x: number, y: number, w: number, h: number, vertical: boolean) => {
+    if (w <= 0 || h <= 0) return;
+    rect(ctx, x, y, w, h, "#9cc3d8");
+    const slat = 3 * s;
+    if (vertical) {
+      for (let at = y; at < y + h * 0.55; at += slat) rect(ctx, x, at, w, Math.max(1, s / 2), "#e3e7ea");
+      rect(ctx, x, y, Math.max(1, s / 2), h, "#5d6670");
+      rect(ctx, x + w - Math.max(1, s / 2), y, Math.max(1, s / 2), h, "#5d6670");
+    } else {
+      for (let at = x; at < x + w; at += slat) rect(ctx, at, y, Math.max(1, s / 2), h * 0.55, "#e3e7ea");
+      rect(ctx, x, y, w, Math.max(1, s / 2), "#5d6670");
+      rect(ctx, x, y + h - Math.max(1, s / 2), w, Math.max(1, s / 2), "#5d6670");
+    }
+  };
+  if (right) glass(cto.x + cto.width, cto.y + band, right.x - cto.x - cto.width, cto.height - band, true);
+  else if (below) {
+    const top = cto.y + cto.height;
+    const depth = below.y - top;
+    const door = cto.door;
+    if (door) {
+      glass(cto.x, top, door.x - cto.x, depth, false);
+      glass(door.x + door.width, top, cto.x + cto.width - door.x - door.width, depth, false);
+    } else glass(cto.x, top, cto.width, depth, false);
+  }
+}

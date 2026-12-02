@@ -350,7 +350,9 @@ export function officeOfHosts(hosts: OfficeHost[]): Office {
     ],
   };
   const office = { name: baseName(textOf(home.repo)) || "Company", teams: [cto, ...sessions] };
-  return hosts.length > 1 ? { ...office, hosts: hosts.map(({ id, label, offline }) => ({ id, label, offline })) } : office;
+  return hosts.length > 1
+    ? { ...office, hosts: hosts.map(({ id, label, offline }) => ({ id, label, offline })) }
+    : office;
 }
 
 /** This host's floor alone: the CTO's office and one office per session. */
@@ -714,4 +716,39 @@ export function layoutOffice(office: Office, width: number, height: number, chro
   );
   const { building, lobby, height: total } = shellOf(office.name, inner, halls, bw, chrome);
   return { building, halls, rooms, desks, lobby, height: total };
+}
+
+/** The headline numbers on the Office board, counted over the session leaders (the CTO is not a session). */
+export interface OfficeStats {
+  sessions: number;
+  working: number;
+  waiting: number;
+  finished: number;
+  /** Subagents, worker runs and shells working right now. */
+  helpers: number;
+  tasksDone: number;
+  tasksTotal: number;
+  blocked: number;
+  /** Spend across the sessions that report one; null when none does. */
+  cost: number | null;
+}
+
+export function officeStats(office: Office): OfficeStats {
+  const teams = office.teams.filter((team) => team.key !== CTO_TEAM && team.employees.length);
+  const leaders = teams.map((team) => team.employees[0]);
+  const costs = leaders.map((leader) => leader.cost).filter((cost): cost is number => typeof cost === "number");
+  return {
+    sessions: leaders.length,
+    working: leaders.filter((leader) => leader.pose === "typing" || leader.pose === "reading").length,
+    waiting: leaders.filter((leader) => leader.pose === "waiting").length,
+    finished: leaders.filter(finished).length,
+    helpers: teams.reduce(
+      (sum, team) => sum + team.employees.slice(1).filter((member) => WORKING.includes(member.pose)).length,
+      0,
+    ),
+    tasksDone: leaders.reduce((sum, leader) => sum + (leader.progress?.done ?? 0), 0),
+    tasksTotal: leaders.reduce((sum, leader) => sum + (leader.progress?.total ?? 0), 0),
+    blocked: leaders.filter((leader) => leader.progress?.blocked).length,
+    cost: costs.length ? costs.reduce((sum, cost) => sum + cost, 0) : null,
+  };
 }
