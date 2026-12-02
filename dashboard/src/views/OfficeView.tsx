@@ -24,7 +24,9 @@ import { DecisionBox } from "./office/DecisionBox";
 import type { Decision } from "./office/decisions";
 import { scrollTarget, teamOf, usePan } from "./office/camera";
 import { Envelopes } from "./office/envelopes";
+import { Bottlenecks } from "./office/Bottlenecks";
 import { OfficeCamera } from "./office/OfficeCamera";
+import { bottlenecksOf, PoseClock } from "./office/timing";
 import { Walks } from "./office/walk";
 import {
   CTO_ID,
@@ -193,8 +195,15 @@ function TeamZoom({
 }
 
 /** The whiteboard over the floor: the day's numbers at a glance. "Waiting on you" opens the Decision box's list. */
-function OfficeBoard({ office, waiting }: { office: Office; waiting: number }) {
+function OfficeBoard({ office, waiting, find }: { office: Office; waiting: number; find: (id: string) => void }) {
   const stats = useMemo(() => officeStats(office), [office]);
+  // Time in state needs the agents' history across updates, so the clock lives as long as the board.
+  const clock = useRef(new PoseClock());
+  const held = useMemo(() => {
+    const now = Date.now() / 1000;
+    const employees = office.teams.flatMap((team) => team.employees);
+    return { now, items: bottlenecksOf(employees, clock.current.stamp(employees, now), now) };
+  }, [office]);
   const tiles: { label: string; value: string; tone?: string }[] = [
     { label: "Sessions", value: String(stats.sessions) },
     { label: "Working", value: String(stats.working), tone: stats.working ? "busy" : undefined },
@@ -221,6 +230,7 @@ function OfficeBoard({ office, waiting }: { office: Office; waiting: number }) {
           </div>
         ))}
       </dl>
+      <Bottlenecks items={held.items} now={held.now} find={find} />
     </section>
   );
 }
@@ -546,7 +556,7 @@ function OfficeBuilding({ hosts }: { hosts: OfficeHost[] }) {
   return (
     <section className="office-view" aria-label="Live session office">
       <div className="office-canvas-wrap" ref={wrapRef}>
-        <OfficeBoard office={office} waiting={waiting.length} />
+        <OfficeBoard office={office} waiting={waiting.length} find={find} />
         <DecisionBox waiting={waiting} />
         <TeamZoom teams={office.teams} zoom={zoomTeam} setZoom={setZoom} />
         <OfficeCamera employees={employees} magnify={magnify} setMagnify={setMagnify} find={find} />

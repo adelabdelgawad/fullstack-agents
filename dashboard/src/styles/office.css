@@ -1322,3 +1322,67 @@ html.office-page aside#panel {
 .office-canvas:active {
   cursor: grabbing;
 }
+
+/* The whiteboard's bottlenecks: who has been held up longest, with how long. */
+.office-bottlenecks {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed #9aa3ad;
+}
+
+.office-bottlenecks h3 {
+  margin: 0 0 4px;
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #b23a3a;
+}
+
+.office-bottlenecks ol {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.office-bottlenecks button {
+  display: grid;
+  grid-template-columns: 3.5em minmax(0, 1fr) auto;
+  gap: 8px;
+  width: 100%;
+  padding: 2px 4px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.8rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.office-bottlenecks button:hover,
+.office-bottlenecks button:focus-visible {
+  background: #e3e8f0;
+}
+
+.office-bottleneck-time {
+  font-weight: 700;
+  color: #b23a3a;
+}
+
+.office-bottleneck-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.office-bottleneck-reason {
+  color: #4a5568;
+}
+
+.office-bottlenecks p {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #2f8a52;
+}
