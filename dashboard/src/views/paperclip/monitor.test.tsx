@@ -14,7 +14,7 @@ vi.mock("../../../vendor/paperclip-office/sdk", () => ({
 }));
 
 afterEach(() => {
-  useStore.setState({ selectedId: null });
+  useStore.setState({ selectedId: null, fullscreenAgentId: null });
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -40,6 +40,7 @@ it("renders dashboard tabs first and clears selection on Escape", () => {
         </AgentTabsProvider>,
       ),
     );
+    expect(useStore.getState().fullscreenAgentId).toBe("worker");
     const tabs = element.querySelectorAll<HTMLButtonElement>('[role="tab"]');
     expect(
       Array.from(tabs)
@@ -54,6 +55,7 @@ it("renders dashboard tabs first and clears selection on Escape", () => {
     expect(useStore.getState().selectedId).toBeNull();
   } finally {
     act(() => root.unmount());
+    expect(useStore.getState().fullscreenAgentId).toBeNull();
     element.remove();
   }
 });

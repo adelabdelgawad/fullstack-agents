@@ -1,5 +1,5 @@
 // Fork of Paperclip Office AgentMonitor.tsx, upstream 9ef9f29.
-// Adds per-agent dashboard Information/Console/Chat/Herdr tabs and a full-screen shell.
+// Adds per-agent dashboard Information/Console/Chat/Herdr tabs and a full-screen shell that pauses the floor.
 import { useEffect, useState } from "react";
 import { usePluginData, useHostNavigation } from "../../../vendor/paperclip-office/sdk";
 import { useAgentTabs } from "./AgentTabs";
@@ -226,6 +226,11 @@ function MonitorScreen({ companyId, agentId, onClose }: { companyId: string; age
   const { data, refresh } = usePluginData<AgentDetail>("agent", { companyId, agentId });
   const [tab, setTab] = useState<Tab>("Information");
   const clock = useClock();
+
+  useEffect(() => {
+    useStore.setState({ fullscreenAgentId: agentId });
+    return () => useStore.setState({ fullscreenAgentId: null });
+  }, [agentId]);
 
   useEffect(() => {
     const timer = setInterval(refresh, POLL_MS);
