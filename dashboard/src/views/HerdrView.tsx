@@ -9,7 +9,7 @@ function HerdrClient({
   hidden,
   data,
 }: {
-  rootRef: React.RefObject<HTMLDivElement>;
+  rootRef: React.RefObject<HTMLDivElement | null>;
   hidden: boolean;
   data: HerdrState;
 }) {

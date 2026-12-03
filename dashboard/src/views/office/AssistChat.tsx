@@ -1,0 +1,77 @@
+import { useEffect, useState } from "react";
+import { ChatView } from "../../../vendor/andalusia-assist/upstream/components/chat/chat-view";
+import { Sidebar } from "../../../vendor/andalusia-assist/upstream/components/sidebar/sidebar";
+import { LanguageProvider } from "../../../vendor/andalusia-assist/upstream/hooks/use-language";
+import { AssistDataProvider, type AssistSession } from "../../../vendor/andalusia-assist/glue/chat-provider";
+import type { ConversationDto, MessageDto, UserDto } from "../../../vendor/andalusia-assist/upstream/lib/types/api";
+import { focusNode, useStore } from "../../store";
+import { postJson } from "../../lib/api";
+import { needsHuman } from "../../lib/cards";
+import { useConversation, useSessionGroups, workersOf } from "./ChatConsole";
+import "../../../vendor/andalusia-assist/glue/assist.css";
+
+const epoch = new Date(0).toISOString();
+const user: UserDto = { id: "dashboard", username: "dashboard", email: null, title: null, displayName: "Dashboard", role: "user", status: "active", createdAt: epoch, lastLoginAt: null };
+
+export function sessionsToAssist(groups: ReturnType<typeof useSessionGroups>, panesFor: (host: string) => Record<string, string>): AssistSession[] {
+  return groups.flatMap((group) => group.cards.flatMap((card) => {
+    const sid = card.sessions[0]?.id || "";
+    const at = new Date(card.updated * 1000).toISOString();
+    const pinned = needsHuman(card);
+    const conversation: ConversationDto = {
+      id: `${group.id}::${card.key}`, title: card.sessions[0]?.name || card.title || card.label || card.key,
+      incognito: false, model: "session", createdAt: at, updatedAt: at,
+      groupId: groups.length > 1 ? group.id || "local" : null, projectId: null, pinned, pinnedAt: pinned ? at : null,
+    };
+    const lead: AssistSession = { conversation, host: group.id, cardKey: card.key, sid, pane: panesFor(group.id)[sid] };
+    return [lead, ...workersOf(card).filter((worker) => !worker.shell).map((worker) => ({
+      ...lead, sid: worker.sid || sid, workerId: worker.id, run: worker.run,
+      pane: panesFor(group.id)[worker.sid || sid],
+      conversation: { ...conversation, id: `${conversation.id}::${worker.id}`, title: worker.label },
+    }))];
+  }));
+}
+
+export function messagesToAssist(messages: ReturnType<typeof useConversation>, id: string): MessageDto[] {
+  return messages.filter((message) => message.role !== "tool").map((message, index) => ({
+    id: `${id}:${index}`, role: message.role as "user" | "assistant", content: message.text,
+    model: message.role === "assistant" ? "session" : null, createdAt: new Date(message.at * 1000).toISOString(),
+    attachments: [], parentId: index ? `${id}:${index - 1}` : null, siblingIds: [], sources: [],
+  }));
+}
+
+function Conversation({ session }: { session: AssistSession }) {
+  const messages = useConversation(session.sid || undefined, session.workerId, session.run);
+  return <ChatView conversation={session.conversation} initialMessages={messagesToAssist(messages, session.conversation.id)} />;
+}
+
+export function AssistChat({ mode, host = "", cardKey, workerId }: { mode: "cto" | "lead" | "worker"; host?: string; cardKey?: string; workerId?: string }) {
+  const groups = useSessionGroups();
+  const node = useStore((s) => s.node);
+  const state = useStore((s) => s.state);
+  const nodeStates = useStore((s) => s.nodeStates);
+  const sessions = sessionsToAssist(groups, (id) => (id === node ? state : nodeStates[id]?.state)?.session_panes || {});
+  const [picked, setPicked] = useState("");
+  const wanted = mode === "cto" ? picked : `${host}::${cardKey}${workerId ? `::${workerId}` : ""}`;
+  const selected = sessions.find((session) => session.conversation.id === wanted) || (mode === "cto" ? sessions[0] : undefined);
+  useEffect(() => {
+    if (selected) focusNode(selected.host);
+  }, [selected?.host]);
+  const select = (id: string) => {
+    const session = sessions.find((item) => item.conversation.id === id);
+    if (!session) return;
+    focusNode(session.host);
+    setPicked(id);
+  };
+  return <div className="assist-chat" dir="ltr">
+    <LanguageProvider language="en">
+      <AssistDataProvider sessions={sessions} groups={groups.length > 1 ? groups.map((group) => ({ id: group.id || "local", name: group.label, createdAt: epoch })) : []}
+        selected={selected?.conversation.id || ""} select={select} focusNode={focusNode} post={postJson}>
+        {mode === "cto" && <Sidebar user={user} />}
+        <div className="assist-conversation">
+          {selected && selected.host === node ? <Conversation key={selected.conversation.id} session={selected} /> : <p>{selected ? "Loading session…" : "No session available"}</p>}
+        </div>
+      </AssistDataProvider>
+    </LanguageProvider>
+  </div>;
+}

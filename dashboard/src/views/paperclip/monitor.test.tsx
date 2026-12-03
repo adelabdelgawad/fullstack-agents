@@ -57,3 +57,27 @@ it("renders dashboard tabs first and clears selection on Escape", () => {
     element.remove();
   }
 });
+
+it("shows the CTO dock and renders Chat and Herdr inside the dashboard body", () => {
+  vi.useFakeTimers();
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => setTimeout(callback, 0));
+  vi.stubGlobal("cancelAnimationFrame", clearTimeout);
+  const element = document.createElement("div");
+  document.body.append(element);
+  const root = createRoot(element);
+  const render = vi.fn(() => <span>Dashboard view</span>);
+  try {
+    useStore.setState({ selectedId: "cto" });
+    act(() => root.render(<AgentTabsProvider value={{ render, tabsFor: () => ["Information", "Chat", "Herdr", "Team", "Scores"] }}><AgentMonitor companyId="test" /></AgentTabsProvider>));
+    const tabs = Array.from(element.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    expect(tabs.map((tab) => tab.querySelector(".am-dock-label")?.textContent)).toEqual(["Information", "Chat", "Herdr", "Team", "Scores"]);
+    for (const [index, name] of [[1, "Chat"], [2, "Herdr"]] as const) {
+      act(() => tabs[index].click());
+      expect(render).toHaveBeenLastCalledWith(name, "cto", expect.any(Function));
+      expect(element.querySelector(".am-window-body.am-dashboard")?.textContent).toBe("Dashboard view");
+    }
+  } finally {
+    act(() => root.unmount());
+    element.remove();
+  }
+});

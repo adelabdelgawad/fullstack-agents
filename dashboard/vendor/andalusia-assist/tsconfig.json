@@ -1,0 +1,31 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "skipLibCheck": true,
+    "composite": true,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "outDir": "../../node_modules/.cache/assist-dts",
+    "types": ["vite/client"],
+    "baseUrl": ".",
+    "paths": {
+      "@/components/chat/chat-provider": ["glue/chat-provider.tsx"],
+      "@/app/(app)/chat/actions": ["glue/actions-chat.ts"],
+      "@/app/(app)/settings/actions": ["glue/actions-settings.ts"],
+      "@/app/(app)/artifacts/actions": ["glue/actions-artifacts.ts"],
+      "@/components/usage/daily-usage": ["glue/daily-usage.tsx"],
+      "@/components/user-menu": ["glue/user-menu.tsx"],
+      "@/lib/directory/use-directory-search": ["glue/use-directory-search.ts"],
+      "next/link": ["glue/next-link.tsx"],
+      "next/navigation": ["glue/next-navigation.ts"],
+      "@/*": ["upstream/*"]
+    }
+  },
+  "include": ["upstream", "glue"],
+  "exclude": ["reference", "upstream/**/*.test.ts", "upstream/**/*.test.tsx"]
+}

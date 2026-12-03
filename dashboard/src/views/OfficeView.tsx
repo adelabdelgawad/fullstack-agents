@@ -4,6 +4,8 @@ import { InfoTab, prepareRunLog } from "../panel/InfoTab";
 import { CardTerminal } from "../terminal/CardTerminal";
 import { closePanel, focusNode, openCard, setView, store, useStore } from "../store";
 import { AgentTabsProvider, type AgentTab } from "./paperclip/AgentTabs";
+import { AssistChat } from "./office/AssistChat";
+import { HostHerdr } from "./paperclip/HostHerdr";
 import { openNewSession } from "../terminal/HerdrOverlay";
 import "../styles/office.css";
 import { ChatConsole, endSession, renameSession, RUN_ID } from "./office/ChatConsole";
@@ -271,7 +273,9 @@ function OfficeBuilding({ hosts }: { hosts: OfficeHost[] }) {
           Office menu
         </button>
       </div>
-      <AgentTabsProvider value={{ render }}>
+      <AgentTabsProvider value={{ render, tabsFor: (id) => id === CTO_ID
+        ? ["Information", "Chat", "Herdr", "Team", "Scores"]
+        : ["Information", "Console", "Chat", "Status", "Issues", "Runs", "Terminal", "Team", "Scores"] }}>
         <PaperclipOffice hosts={hosts} go={go} />
       </AgentTabsProvider>
       <OfficeMenus model={model} />
@@ -288,28 +292,20 @@ function agentTab(model: BuildingModel, state: DashState | null, tab: AgentTab, 
     close();
     action();
   };
-  if (agent.id === CTO_ID)
-    return tab === "Information" ? (
-      <UsagePanel />
-    ) : (
-      <button type="button" onClick={then(() => model.setChat({}))}>
-        Open CTO chat
-      </button>
-    );
+  if (agent.id === CTO_ID) {
+    if (tab === "Chat") return <AssistChat mode="cto" />;
+    if (tab === "Herdr") return <HostHerdr />;
+    return <UsagePanel />;
+  }
   const card = state?.cards.find((item) => item.key === agent.cardKey);
   if (!card || !state) return null;
   if (tab === "Console") return <CardTerminal card={card} />;
   const id = unhost(agent.host, agent.id);
+  if (tab === "Chat") return <AssistChat mode={agent.role === "lead" ? "lead" : "worker"} host={agent.host} cardKey={agent.cardKey} workerId={agent.role === "lead" ? undefined : id} />;
   const team = model.office.teams.find((item) => item.employees.some((employee) => employee.id === agent.id));
   return (
     <>
       <div className="office-agent-actions" aria-label="Session actions">
-        <button
-          type="button"
-          onClick={then(() => model.setChat({ key: agent.cardKey, worker: agent.role === "lead" ? undefined : id }))}
-        >
-          Open chat
-        </button>
         {team && (
           <button
             type="button"

@@ -52,12 +52,29 @@
   scrollbar-width: auto;
   scrollbar-color: #4b5a73 #0b0f17;
 }
-.am-window-body.am-dashboard:has(> .herdr-detail) {
+.am-window-body.am-dashboard:has(> .herdr-detail),
+.am-window-body.am-dashboard:has(> .assist-chat),
+.am-window-body.am-dashboard:has(> .host-herdr) {
   display: flex;
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
   padding: 0;
+}
+
+.assist-chat,
+.host-herdr {
+  flex: 1;
+  min-height: 0;
+}
+.host-herdr {
+  display: flex;
+  flex-direction: column;
+}
+.host-herdr > .herdr-client {
+  flex: 1;
+  min-height: 0;
+  height: auto;
 }
 
 .office-canvas-wrap {

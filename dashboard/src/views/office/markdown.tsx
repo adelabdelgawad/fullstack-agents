@@ -8,7 +8,7 @@ export type Block =
   | { kind: "table"; head: string[]; rows: string[][] };
 
 /** Bold and inline code as React nodes; everything else stays plain text. */
-export function inline(text: string): Array<string | JSX.Element> {
+export function inline(text: string): Array<string | React.JSX.Element> {
   return text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g).map((part, index) => {
     if (part.startsWith("**") && part.endsWith("**") && part.length > 4)
       return <strong key={index}>{part.slice(2, -2)}</strong>;

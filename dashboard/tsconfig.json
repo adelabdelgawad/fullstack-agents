@@ -15,5 +15,5 @@
     "types": ["vitest/globals"]
   },
   "include": ["src", "vite.config.ts"],
-  "references": [{ "path": "vendor/paperclip-office" }]
+  "references": [{ "path": "vendor/paperclip-office" }, { "path": "vendor/andalusia-assist" }]
 }

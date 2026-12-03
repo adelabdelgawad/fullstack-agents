@@ -32,7 +32,7 @@ function sessionTitle(card: Card): string {
 }
 
 /** A session's chat (or, with workerId, one of its subagents' or implementer runs'), refreshed while open. */
-function useConversation(sid: string | undefined, workerId?: string, run = false): Message[] {
+export function useConversation(sid: string | undefined, workerId?: string, run = false): Message[] {
   const [messages, setMessages] = useState<Message[]>([]);
   useEffect(() => {
     setMessages([]);
@@ -198,7 +198,7 @@ interface SessionGroup {
 }
 
 /** The sessions of every host: this host alone, or with linked hosts one group per host ("Local host" first). */
-function useSessionGroups(): SessionGroup[] {
+export function useSessionGroups(): SessionGroup[] {
   const node = useStore((s) => s.node);
   const nodes = useStore((s) => s.nodes);
   const nodeStates = useStore((s) => s.nodeStates);

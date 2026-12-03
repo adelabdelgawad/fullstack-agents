@@ -1,5 +1,5 @@
 // Fork of Paperclip Office AgentMonitor.tsx, upstream 9ef9f29.
-// Adds dashboard Information/Console tabs and a full-screen shell; selection and close behavior retained.
+// Adds per-agent dashboard Information/Console/Chat/Herdr tabs and a full-screen shell.
 import { useEffect, useState } from "react";
 import { usePluginData, useHostNavigation } from "../../../vendor/paperclip-office/sdk";
 import { useAgentTabs } from "./AgentTabs";
@@ -19,11 +19,13 @@ const LED_COLOR: Record<OfficeState | "stuck", string> = {
   stuck: "oklch(58% 0.22 25)",
 };
 
-const TABS = ["Information", "Console", "Status", "Issues", "Runs", "Terminal", "Team", "Scores"] as const;
+const TABS = ["Information", "Console", "Chat", "Herdr", "Status", "Issues", "Runs", "Terminal", "Team", "Scores"] as const;
 type Tab = (typeof TABS)[number];
 const TAB_ICON: Record<Tab, string> = {
   Information: "ⓘ",
   Console: "⌨",
+  Chat: "✉",
+  Herdr: "▦",
   Status: "▣",
   Issues: "≡",
   Runs: "▶",
@@ -250,7 +252,7 @@ function MonitorDesktop({
   agentId: string;
   onClose(): void;
 }) {
-  const { render } = useAgentTabs();
+  const { render, tabsFor } = useAgentTabs();
   const { agent, office } = data;
   const led = office.stuck ? LED_COLOR.stuck : LED_COLOR[office.state];
 
@@ -265,7 +267,7 @@ function MonitorDesktop({
       </div>
       <div className="am-body">
         <div className="am-dock" role="tablist" aria-label="Agent views">
-          {TABS.map((t) => (
+          {TABS.filter((t) => !tabsFor || tabsFor(agentId).includes(t)).map((t) => (
             <button
               key={t}
               role="tab"
@@ -292,8 +294,8 @@ function MonitorDesktop({
               x
             </button>
           </div>
-          <div className={`am-window-body${tab === "Information" || tab === "Console" ? " am-dashboard" : ""}`}>
-            {(tab === "Information" || tab === "Console") && render(tab, agentId, onClose)}
+          <div className={`am-window-body${tab === "Information" || tab === "Console" || tab === "Chat" || tab === "Herdr" ? " am-dashboard" : ""}`}>
+            {(tab === "Information" || tab === "Console" || tab === "Chat" || tab === "Herdr") && render(tab, agentId, onClose)}
             <UpstreamTab tab={tab} data={data} />
           </div>
         </div>
