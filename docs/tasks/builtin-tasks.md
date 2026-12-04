@@ -51,6 +51,115 @@ change; report, do not delete.
 | B5 | pending | Retire replaced ledger modules |  |  |  |  |  |
 <!-- fsa:tasks:end -->
 
+<!-- fsa:checkpoint:start -->
+```json
+{
+  "approvals": [
+    {
+      "at": "2026-12-04T13:40:00Z",
+      "clarity": "explicit",
+      "kind": "task",
+      "quote": "yes run phase 0, keep codex on markdown",
+      "scope": "phase 0 spike; Codex stays on Markdown",
+      "used": true
+    },
+    {
+      "at": "2026-12-04T13:52:00Z",
+      "clarity": "ambiguous",
+      "kind": "task",
+      "quote": "finish it all",
+      "scope": "implement phases 1-5 of docs/BUILTIN_TASKS_PLAN.md",
+      "used": false
+    }
+  ],
+  "blockers": [],
+  "constraints": [
+    "Commit and push directly on main, linear history (AGENTS.md)",
+    "Never read/write ~/.claude/tasks files in product code",
+    "Stage explicit paths only",
+    "Dispatch from live tree needs FSA_ACCEPT_PLUGIN_CHANGE=1 (deliberate plugin development)"
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "source": "~/.claude/settings.json env",
+      "text": "Implementer is Codex (user env FSA_IMPLEMENTER=codex); lifecycle/new-module code delegated; lead wires hooks and writes docs"
+    },
+    {
+      "id": "D2",
+      "source": "plugins/fullstack-agents/scripts/lib/task_evidence.py:1-30",
+      "text": "Phase 5 deletion not done: evidence/blockers/checkpoints live in ledger Markdown, so park/adopt/ownership still needed; report to user"
+    },
+    {
+      "id": "D3",
+      "source": "docs/BUILTIN_TASKS_PLAN.md section 2a",
+      "text": "Mirror fed only by PostToolUse on TaskCreate|TaskUpdate|TaskList; TaskCompleted is the done gate only"
+    },
+    {
+      "id": "D4",
+      "source": "team-coordination rule",
+      "text": "Release + dashboard 8766 restart need team-coordination; confirm the shared restart with the user"
+    }
+  ],
+  "done": [
+    {
+      "evidence": "commit 4957510",
+      "text": "Dashboard placeholder-card bug fixed"
+    },
+    {
+      "evidence": "commit f75f7f8",
+      "text": "Plan written"
+    },
+    {
+      "evidence": "commit f95d8d3",
+      "text": "Phase 0 spike GO"
+    },
+    {
+      "evidence": "docs/tasks/builtin-tasks.md ## Plan, commit 04ef031",
+      "text": "Implementation plan with fixed mirror API"
+    }
+  ],
+  "evidence": [
+    "docs/BUILTIN_TASKS_PLAN.md",
+    "docs/tasks/builtin-tasks.md"
+  ],
+  "goal": "Build fullstack-agents task tracking on Claude Code's built-in task list (phases 1-4 of docs/BUILTIN_TASKS_PLAN.md); Codex stays on the Markdown ledger",
+  "identity": {
+    "branch": "main",
+    "checkout": "/home/adel/workspace/fullstack-agents",
+    "detached": false,
+    "head": "04ef031d6f87966e8532652172a9504e435da969",
+    "root": "/home/adel/workspace/fullstack-agents",
+    "schema": 1,
+    "session_id": "8aff672f-03a4-401d-ae9b-bf6c149fa9d2",
+    "task_id": "builtin-tasks",
+    "written_at": "2026-12-04T13:55:55.895422Z"
+  },
+  "next": {
+    "action": "diff-reviewer LENS: plan pass on docs/tasks/builtin-tasks.md ## Plan; then U1 brief, fsa-task accept --from-brief, dispatch U1 to Codex",
+    "owner": "lead"
+  },
+  "scope": {
+    "in": [
+      "scripts/lib/task_mirror.py (new)",
+      "stop_guard.py and fsa-dashboard consumers",
+      "dashboard TaskList.tsx + app.js rebuild",
+      "hooks.json, hooks/session-end, hooks/session-task wiring",
+      "docs: task-tracking.md, task-flow SKILL, BUILTIN_TASKS_PLAN.md, TASK_LIFECYCLE_DESIGN.md",
+      "CLAUDE_CODE_ENABLE_TODO_TOOLS=1 in ~/.claude/settings.json env",
+      "release"
+    ],
+    "out": [
+      "Codex plugin (plugins/fullstack-agents-codex) and its tasks.py",
+      "deleting park/adopt/recovery/candidates/ownership modules (ledgers still hold evidence)"
+    ]
+  },
+  "status": "active",
+  "verification": []
+}
+```
+<!-- fsa:checkpoint:end -->
+
 ## Task log
 <!-- fsa:log:start -->
 - 2026-12-04T13:53:32Z - init
