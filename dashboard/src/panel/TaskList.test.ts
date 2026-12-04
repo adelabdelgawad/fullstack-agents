@@ -29,6 +29,26 @@ function card(items: any[], counts: Record<string, number>): Card {
   } as unknown as Card;
 }
 
+describe("built-in task lists", () => {
+  it("renders tasks without a document link and falls back to a title", () => {
+    const c = card([{ id: "1", status: "pending", title: "Mirror work" }], { pending: 1 });
+    const tracking = c.sessions[0].task_tracking as any;
+    delete tracking.file;
+    delete tracking.relative_file;
+    delete tracking.title;
+    tracking.format = "builtin";
+    const html = taskListHtml(c);
+    expect(html).toContain("<b>Tasks</b>");
+    expect(html).toContain('<span class="tp-file">Built-in tasks</span>');
+    expect(html).toContain("Mirror work");
+    expect(html).not.toContain("/api/doc");
+  });
+
+  it("keeps the document link for bound ledgers", () => {
+    expect(taskListHtml(card([], {}))).toContain('/api/doc?sid=lead&amp;path=%2Fr%2Ft.md');
+  });
+});
+
 describe("task status tiles show the ledger behind each count on hover", () => {
   it("lists tasks in ledger order, capped at 12, with 'and N more'", () => {
     const items = Array.from({ length: 13 }, (_, i) => ({

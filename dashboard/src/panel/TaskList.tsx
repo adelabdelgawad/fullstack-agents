@@ -194,11 +194,13 @@ export function taskListHtml(c: Card): string {
       const sorted = [...t.items].sort(
         (a, b) => Number(taskIsActive(b)) - Number(taskIsActive(a)) || order[a.status] - order[b.status],
       );
-      const source = `/api/doc?sid=${encodeURIComponent(s.id)}&path=${encodeURIComponent(t.file)}`,
-        percent = t.total ? Math.round((t.completed / t.total) * 100) : 0;
+      const source = t.file
+        ? `<a class="tp-file" href="${esc(`/api/doc?sid=${encodeURIComponent(s.id)}&path=${encodeURIComponent(t.file)}`)}" target="_blank" rel="noopener">${esc(t.relative_file)}</a>`
+        : `<span class="tp-file">Built-in tasks</span>`;
+      const percent = t.total ? Math.round((t.completed / t.total) * 100) : 0;
       return retroCardHtml(
-        `<article class="tracked-plan"><div class="tp-head"><div class="tp-title"><b>${esc(t.title)}</b>` +
-          `<a class="tp-file" href="${esc(source)}" target="_blank" rel="noopener">${esc(t.relative_file)}</a></div>` +
+        `<article class="tracked-plan"><div class="tp-head"><div class="tp-title"><b>${esc(t.title || "Tasks")}</b>` +
+          `${source}</div>` +
           `<div class="tp-done"><b>${esc(t.completed)}/${esc(t.total)} done</b><span>${percent}%</span></div></div>` +
           `${t.format === "v2" ? sessionStateHtml(t.session_state) : ""}\n      ` +
           `<progress max="${esc(Math.max(t.total, 1))}" value="${esc(t.completed)}" aria-label="Completed tasks"></progress>` +

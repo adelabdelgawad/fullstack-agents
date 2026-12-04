@@ -34,6 +34,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "lib"))
 import agent_config
 import task_rules
+import task_mirror
 from task_tracking import load_tasks
 from usage import models_cost, new_tally, redact, session_usage, tally_line, transcript_usage, window_of
 from activity import ActivityFeed, card_usage, history_rows, run_cause, totals
@@ -2728,7 +2729,7 @@ def apply_waiting_worker(t, repo):
 def _ledger_open(sessions):
     for s in sessions:
         t = s.get("task_tracking") or {}
-        if t.get("error") or not t.get("file"):
+        if t.get("error") or not (t.get("file") or t.get("format") == "builtin"):
             continue
         state = t.get("session_state")
         if state is not None:
@@ -2832,7 +2833,8 @@ def build_state(repo, gc, only=None, extra=(), pane_bindings=None):
     for session in sessions:
         # A herdr placeholder card (no transcript) has no harness session, so it cannot own a task ledger.
         placeholder = session["id"] == f"herdr-{session.get('pane')}"
-        session["task_tracking"] = {} if placeholder else load_tasks(session["id"], session.get("cwd"))
+        session["task_tracking"] = {} if placeholder else (
+            load_tasks(session["id"], session.get("cwd")) or task_mirror.as_ledger(session["id"]))
         apply_waiting_worker(session["task_tracking"], repo)
         apply_session_state_need(session)
     judge_turns(repo, sessions, now)

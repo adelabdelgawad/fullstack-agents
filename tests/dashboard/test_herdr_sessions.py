@@ -56,6 +56,36 @@ class HerdrSessionTests(unittest.TestCase):
         # A pane id carries ":", so the card id is no ledger session id; it has no task list, not an error.
         self.assertEqual(card["sessions"][0]["task_tracking"], {})
 
+    def test_builtin_tasks_supply_unbound_session_tracking(self):
+        snap = snapshot(("x9:p1", "claude", "working", self.home))
+        snap["panes"][0]["agent_session"] = {"agent": "claude", "kind": "id", "value": "lead"}
+        session = dash.pane_session(snap["panes"][0], str(self.home), time.time())
+        session.update(id="lead")
+        mirror = {"format": "builtin", "items": [], "counts": {"pending": 1}, "total": 1, "completed": 0}
+        for bound in ({}, {"file": "/r/tasks.md", "counts": {}}, {"error": "unreadable"}):
+            with self.subTest(bound=bound), \
+                    mock.patch.object(dash, "collect_sessions", return_value=[session]), \
+                    mock.patch.object(dash, "collect_codex_sessions", return_value=[]), \
+                    mock.patch.object(dash, "fresh_sessions", return_value=[]), \
+                    mock.patch.object(dash, "collect_runs", return_value=[]), \
+                    mock.patch.object(dash, "judge_turns"), \
+                    mock.patch.object(dash, "load_tasks", return_value=bound), \
+                    mock.patch.object(dash.task_mirror, "as_ledger", return_value=mirror) as fallback:
+                tracking = self.build(snap)["cards"][0]["sessions"][0]["task_tracking"]
+                self.assertEqual(tracking, bound or mirror)
+                if bound:
+                    fallback.assert_not_called()
+                else:
+                    fallback.assert_called_once_with("lead")
+
+    def test_ledger_open_counts_builtin_tasks_without_a_file(self):
+        for status in ("pending", "in_progress", "done"):
+            with self.subTest(status=status):
+                tracking = {"format": "builtin", "counts": {status: 1}}
+                self.assertEqual(dash._ledger_open([{"task_tracking": tracking}]), status != "done")
+        self.assertFalse(dash._ledger_open([{"task_tracking": {
+            "format": "builtin", "counts": {"pending": 1}, "error": "unreadable"}}]))
+
     def test_pane_outside_any_repository_is_ignored(self):
         st = self.build(snapshot(("x9:p1", "gemini", "working", Path(self.scratch.name))))
         self.assertEqual(st["cards"], [])

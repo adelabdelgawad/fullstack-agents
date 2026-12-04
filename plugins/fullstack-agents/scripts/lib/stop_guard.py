@@ -155,10 +155,16 @@ def _legacy_continuation(ledger, message, engine, approved, excluded_rows=()):
     ids = ", ".join(f"{item['id']} ({item['status']})" for item in open_items[:8])
     wait = ("wait for running workers inside this turn (wait_agent with a long timeout), never end the turn on them"
             if engine == "codex" else "a running background task may be named in 'Waiting on: <task>'")
-    return (f"Open ledger tasks remain in {ledger.get('relative_file', 'the task ledger')}: {ids}. "
+    builtin = ledger.get("format") == "builtin"
+    source = ("Open built-in tasks remain" if builtin
+              else f"Open ledger tasks remain in {ledger.get('relative_file', 'the task ledger')}")
+    done = "tasks are" if builtin else "ledger is"
+    finish = ("Mark finished or abandoned tasks completed with TaskUpdate" if builtin
+              else "Mark finished or abandoned tasks in the ledger")
+    return (f"{source}: {ids}. "
             "Answering a question or reporting progress does not end the work: continue with the next step now. "
-            f"End the turn only when the ledger is done, or with a final line 'Waiting on: you - <decision>', "
-            f"'Paused: <user instruction>' or 'Blocked: <cause>'; {wait}. Mark finished or abandoned tasks in the ledger.")
+            f"End the turn only when the {done} done, or with a final line 'Waiting on: you - <decision>', "
+            f"'Paused: <user instruction>' or 'Blocked: <cause>'; {wait}. {finish}.")
 
 
 def _names_blocker(message, question):
@@ -268,6 +274,14 @@ def _pause_and_approval(session_id, cwd, state):
     return excluded_rows, approved
 
 
+def _mirror_ledger(session_id):
+    try:
+        import task_mirror
+    except ImportError:
+        return {}
+    return task_mirror.as_ledger(session_id)
+
+
 def decide(session_id, cwd, message, engine, stop_hook_active=False):
     """Return a block reason, a release report mapping, or None."""
     if os.environ.get("FSA_STOP_GUARD", "on") == "off":
@@ -299,7 +313,9 @@ def decide(session_id, cwd, message, engine, stop_hook_active=False):
         excluded_rows, approved = set(), bool(state.get("approved"))
     if excluded_rows is None:
         return None
-    ledger = load_tasks(session_id, cwd)
+    ledger = load_tasks(session_id, cwd) or {}
+    if not ledger and engine != "codex":
+        ledger = _mirror_ledger(session_id)
     if ledger.get("format") == "v2" and "session_state" in ledger:
         continuation = _v2_continuation(ledger, message, excluded_rows)
     else:

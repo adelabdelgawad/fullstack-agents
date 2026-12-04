@@ -330,6 +330,26 @@ The offer is a convenience, not a requirement. To continue a task later, or afte
 
 **Finishing:** `scripts/fsa-task close` marks the checkpoint completed and releases ownership. It is refused while rows are open. `release` gives up ownership without closing.
 
+## Built-in task list (Claude Code)
+
+Claude Code's own task tools (`TaskCreate`, `TaskUpdate`, `TaskList`; enabled for current models with
+`CLAUDE_CODE_ENABLE_TODO_TOOLS=1` in the user settings `env`) are the light way to track a multi-step turn. Only the lead
+has them; implementer subagents never do. The plugin observes them through hooks and never reads Claude Code's task files.
+
+- **Mirror.** A PostToolUse hook on `TaskCreate|TaskUpdate|TaskList` records successful results per session
+  (`scripts/lib/task_mirror.py`; state under `FSA_TASKS_DIR`/`mirror/`). A `TaskList` result replaces the mirror, so
+  calling it repairs any missed event.
+- **Dashboard and stop-guard.** With no ledger bound, the session's Tasks section and the stop-guard read the mirror:
+  open built-in tasks hold the turn the same way open ledger rows do. A bound ledger always wins.
+- **`/clear`.** Claude Code keeps the list across `/clear` under a new session id; the SessionEnd and SessionStart hooks
+  copy the mirror to the new id so the dashboard and stop-guard keep seeing it.
+- **Done gate.** Name a task after its ledger deliverable (`B1: mirror module`). When that row has an accepted
+  evidence spec (`fsa-task accept`), the `TaskCompleted` hook runs the same report as `fsa-task verify` and refuses the
+  completion with the blocking lines until the evidence passes. Rows without a spec, steps and unrelated tasks are
+  never gated.
+- **What stays in the ledger.** Evidence specs, blockers, checkpoints, approvals and ownership live only in the
+  Markdown ledger; a full-path task keeps one, and Codex sessions use the ledger alone.
+
 ## Codex edition limits
 
 The Codex bundle has no SessionEnd or compaction-recovery hook. In Codex:

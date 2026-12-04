@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# task-mirror — PostToolUse TaskCreate|TaskUpdate|TaskList records the built-in task list per session;
+# TaskCompleted runs the ledger evidence gate (exit 2 blocks completion, stderr says why).
+set -uo pipefail
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
+source "${SCRIPT_DIR}/lib.sh"
+PYTHON_BIN=$(find_python || true)
+[ -n "$PYTHON_BIN" ] || exit 0
+mode="${1:-record}"
+case "$mode" in
+    record) exec "$PYTHON_BIN" -I "${SCRIPT_DIR}/../scripts/lib/task_mirror.py" record >/dev/null 2>&1 ;;
+    completed) exec "$PYTHON_BIN" -I "${SCRIPT_DIR}/../scripts/lib/task_mirror.py" completed ;;
+esac
+exit 0

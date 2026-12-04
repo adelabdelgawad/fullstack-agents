@@ -13,6 +13,7 @@ session_id=$(printf '%s' "$hook_input" | sed -n 's/.*"session_id"[[:space:]]*:[[
 PYTHON_BIN=$(find_python || true)
 [ -n "$PYTHON_BIN" ] || exit 0
 
+printf '%s' "$hook_input" | "$PYTHON_BIN" -I "${PLUGIN_ROOT}/scripts/lib/task_mirror.py" session-start >/dev/null 2>&1 || true
 text=$(printf '%s' "$hook_input" | "$PYTHON_BIN" -I "${PLUGIN_ROOT}/scripts/lib/task_lifecycle.py" session-start)
 
 if [ -n "$text" ]; then

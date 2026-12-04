@@ -1071,3 +1071,16 @@ A running session keeps the release it started with. New release: export it, poi
 `/reload-plugins` or a new session. After activation in a session that has a hold: record it as a control (§15.4 recovery or
 `control migrate`) and confirm with a harmless command matching `deploy_regex` (e.g. an `echo` of the pattern) that it is
 blocked. Rollback: point the marketplace back at the previous release; mirror and legacy files keep the hold enforced there.
+
+## 16. Built-in task list mirror (implemented 2026-12-04)
+
+Claude Code's `TaskCreate`/`TaskUpdate`/`TaskList` are observed by a PostToolUse hook into a per-session mirror
+(`scripts/lib/task_mirror.py`, `FSA_TASKS_DIR/mirror/<session>.json`); Claude Code's own task files are never read.
+Precedence: a bound ledger (or its load error) wins; otherwise the stop-guard and dashboard use `task_mirror.as_ledger`
+(`format: "builtin"`, legacy rules: `pending`/`in_progress` hold the turn). `/clear`: SessionEnd `reason=clear` records
+the old session id under the Claude process identity (`_own_identity`), SessionStart `source=clear` copies the mirror
+to the new id once (records older than 300 s are pruned). Done gate: `TaskCompleted` blocks (exit 2) a task whose
+subject starts with `<ROW-ID>:` or `<ROW-ID> ` when that v2 deliverable has an accepted evidence spec and
+`build_report` is not ok; everything else, and the hook's own errors, pass. Ledgers keep evidence, blockers,
+checkpoints and ownership unchanged. Design and outcome: `docs/BUILTIN_TASKS_PLAN.md`.
+

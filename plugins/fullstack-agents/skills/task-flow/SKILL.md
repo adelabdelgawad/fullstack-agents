@@ -146,6 +146,9 @@ update task statuses as work changes, and verify the live session Tasks section.
 [task tracking](references/task-tracking.md) for the helper, format and completion rules.
 Keep one row per deliverable; repairs and checks stay in that row until its checks and audit pass,
 never a follow-up row and never one row per phase (its "Granularity and update cadence"). A brief's `TASK: <ledger.md>#<ROW-ID>` line lets the dispatcher update that row.
+Claude Code's built-in task tools (`TaskCreate`/`TaskUpdate`) also show on the dashboard and hold the turn when no
+ledger is bound; name a task `<ROW-ID>: …` and its completion is gated on that row's evidence (task-tracking,
+"Built-in task list").
 
 ## Keep work moving
 

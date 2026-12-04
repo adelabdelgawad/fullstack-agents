@@ -22,6 +22,7 @@ import request_inbox
 import stop_guard
 import task_controls
 import task_lifecycle
+import task_mirror
 
 SPEC = importlib.util.spec_from_file_location("task_tracking_control_regression_test", LIB / "task_tracking.py")
 tasks = importlib.util.module_from_spec(SPEC)
@@ -81,6 +82,46 @@ class RegressionTestCase(unittest.TestCase):
 
     def classify(self, rid, as_class, session=SESSION):
         self.call("request", "classify", "--id", rid, "--as", as_class, session=session)
+
+
+class BuiltinTaskTests(RegressionTestCase):
+    def mirror(self, status):
+        task_mirror.record({
+            "session_id": SESSION, "tool_name": "TaskList",
+            "tool_response": {"tasks": [{"id": "1", "subject": "Mirror work", "status": status,
+                                         "blockedBy": []}]}})
+
+    def test_open_mirror_holds_unbound_session(self):
+        self.mirror("pending")
+        result = stop_guard.decide(SESSION, str(self.root), "Progress update.", "claude")
+        self.assertIn("Open built-in tasks remain: 1 (pending)", result)
+        self.assertIn("Mark finished or abandoned tasks completed with TaskUpdate", result)
+        self.assertNotIn("ledger", result)
+
+    def test_completed_mirror_releases_unbound_session(self):
+        self.mirror("completed")
+        self.assertIsNone(stop_guard.decide(SESSION, str(self.root), "Progress update.", "claude"))
+
+    def test_codex_ignores_open_mirror_without_ledger(self):
+        self.mirror("pending")
+        with patch.object(task_mirror, "as_ledger") as fallback:
+            self.assertIsNone(stop_guard.decide(SESSION, str(self.root), "Progress update.", "codex"))
+        fallback.assert_not_called()
+
+    def test_bound_ledger_wins_over_mirror(self):
+        self.ledger()
+        self.mirror("pending")
+        with patch.object(task_mirror, "as_ledger") as fallback:
+            result = stop_guard.decide(SESSION, str(self.root), "Progress update.", "claude")
+        fallback.assert_not_called()
+        self.assertIn("T1", result)
+
+    def test_ledger_error_wins_over_mirror(self):
+        self.mirror("pending")
+        with patch.object(stop_guard, "load_tasks", return_value={"error": "unreadable"}), \
+                patch.object(task_mirror, "as_ledger") as fallback:
+            self.assertIsNone(stop_guard.decide(SESSION, str(self.root), "Progress update.", "claude"))
+        fallback.assert_not_called()
 
 
 class DefectATests(RegressionTestCase):

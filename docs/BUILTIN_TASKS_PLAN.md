@@ -1,6 +1,6 @@
 # Plan: build task tracking on Claude Code's built-in task list
 
-Status: proposed, 2026-12-04. Owner document for the change once approved: `docs/TASK_LIFECYCLE_DESIGN.md`
+Status: phases 1-3 implemented 2026-12-04 (mirror, stop-guard, done gate, `/clear` carry-over); phase 4 named lists and phase 5 deletion not done — see §8. Owner document for the change once approved: `docs/TASK_LIFECYCLE_DESIGN.md`
 (this plan amends it; nothing here is implemented yet).
 
 ## 1. Why
@@ -116,3 +116,16 @@ spending a Bash call per status change.
 1. ~~Approve phase 0~~ — approved and run 2026-12-04; result GO.
 2. ~~Codex stays on the Markdown ledger~~ — agreed 2026-12-04.
 3. Approve phase 1 (mirror + dashboard).
+
+## 8. Outcome (2026-12-04)
+
+Built: `scripts/lib/task_mirror.py` (PostToolUse writer, `/clear` carry-over, `TaskCompleted` gate), the `task-mirror`
+hook, stop-guard and dashboard fallback to the mirror when no ledger is bound, and the task-tracking reference section
+"Built-in task list". Record of the work: `docs/tasks/builtin-tasks.md`.
+
+Not built, by decision:
+- **Phase 4 named lists.** Continuity of the built-in list across `/clear` is covered by the mirror carry-over; a
+  handover across sessions still runs `fsa-task adopt`, because checkpoints, approvals and blockers live in the ledger.
+- **Phase 5 deletion.** Park/adopt/recovery/candidates/ownership still serve ledgers, and every evidence spec, blocker
+  and checkpoint lives in ledger Markdown (`task_evidence.py` EVID block). Nothing in §5 marked "delete" can go until
+  those move. Codex stays on the Markdown ledger.
