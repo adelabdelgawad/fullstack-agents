@@ -53,6 +53,8 @@ class HerdrSessionTests(unittest.TestCase):
         self.assertEqual((s["engine"], s["state"]), ("grok", "waiting"))
         self.assertIn("x9:p1", s["need"])
         self.assertEqual(st["session_panes"][s["id"]], "x9:p1")
+        # A pane id carries ":", so the card id is no ledger session id; it has no task list, not an error.
+        self.assertEqual(card["sessions"][0]["task_tracking"], {})
 
     def test_pane_outside_any_repository_is_ignored(self):
         st = self.build(snapshot(("x9:p1", "gemini", "working", Path(self.scratch.name))))

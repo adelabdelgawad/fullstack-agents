@@ -2830,7 +2830,9 @@ def build_state(repo, gc, only=None, extra=(), pane_bindings=None):
                     s["need"] = ""
         sessions = list(by_session.values())
     for session in sessions:
-        session["task_tracking"] = load_tasks(session["id"], session.get("cwd"))
+        # A herdr placeholder card (no transcript) has no harness session, so it cannot own a task ledger.
+        placeholder = session["id"] == f"herdr-{session.get('pane')}"
+        session["task_tracking"] = {} if placeholder else load_tasks(session["id"], session.get("cwd"))
         apply_waiting_worker(session["task_tracking"], repo)
         apply_session_state_need(session)
     judge_turns(repo, sessions, now)
