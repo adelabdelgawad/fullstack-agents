@@ -59,7 +59,7 @@ change; report, do not delete.
 | B1 | done | Mirror: PostToolUse writer, /clear carry-over, dashboard reads it | task_mirror.py + hook wiring; live: mirror written, /clear carried to new id, dashboard as_ledger shows it | lead |  |  |  |
 | B2 | done | Stop-guard counts open built-in tasks | stop-guard falls back to mirror (Claude only); live: 'Open built-in tasks remain' on unbound session; codex suite 254 OK | lead |  |  |  |
 | B3 | done | Done gate in TaskCompleted hook | TaskCompleted gate; unit tests + live block of G1 |  |  |  |  |
-| B4 | pending | Docs: task-tracking reference, design doc, env enablement, release |  |  |  |  |  |
+| B4 | done | Docs: task-tracking reference, design doc, env enablement, release |  |  |  |  |  |
 | B5 | skipped | Retire replaced ledger modules | not deletable in this change; reported to user (D2) |  |  |  |  |
 <!-- fsa:tasks:end -->
 
@@ -165,12 +165,12 @@ change; report, do not delete.
     "branch": "main",
     "checkout": "/home/adel/workspace/fullstack-agents",
     "detached": false,
-    "head": "017accebe8490a82581690563fca51809705356c",
+    "head": "09f3501e1573dcf80f8d60f684a0c159a825a7f9",
     "root": "/home/adel/workspace/fullstack-agents",
     "schema": 1,
-    "session_id": "e617fe69-d359-4483-be86-199290b1222a",
+    "session_id": "9faf1171-d5c9-4b99-b000-11ae1b9fc9f9",
     "task_id": "builtin-tasks",
-    "written_at": "2026-12-04T14:25:42.308534Z"
+    "written_at": "2026-12-04T14:32:09.989469Z"
   },
   "next": {
     "action": "B4: bump version 3.119.5->3.120.0 in .claude-plugin/marketplace.json, plugins/fullstack-agents/.claude-plugin/plugin.json, plugins/fullstack-agents-codex/.codex-plugin/plugin.json; commit 'release 3.120.0: ...'; push main; fsa-release export HEAD; add CLAUDE_CODE_ENABLE_TODO_TOOLS=1 to ~/.claude/settings.json env; ask user to confirm 8766 dashboard restart (D4) then team-board lock deploy/restart/note; mark B4 done; fsa-task close",
@@ -191,7 +191,7 @@ change; report, do not delete.
       "deleting park/adopt/recovery/candidates/ownership modules (ledgers still hold evidence)"
     ]
   },
-  "status": "active",
+  "status": "completed",
   "verification": []
 }
 ```
@@ -261,6 +261,15 @@ change; report, do not delete.
 - 2026-12-04T14:25:12Z B3 check_finish check="R1" run="2f37605057f79e41e51bf42c97ce0a49" result="pass" executor="attested" reason="TaskCompleted blocked G1 with 'G1: BUILD: no result recorded'"
 - 2026-12-04T14:25:12Z B3 status from="pending" to="done" reason=""
 - 2026-12-04T14:25:12Z B3 done_gate accepted="C1, R1"
+- 2026-12-04T14:31:50Z B4 accept reason="" invalidated=""
+- 2026-12-04T14:31:55Z B4 check_start check="C1" run="9b1337afe8e3cf43a18a5c5f6ba8b0ee"
+- 2026-12-04T14:31:58Z B4 check_finish check="C1" run="9b1337afe8e3cf43a18a5c5f6ba8b0ee" result="pass" executor="tool" reason=""
+- 2026-12-04T14:31:58Z B4 check_start check="C2" run="9e3b7b6629fe06ab53b0476c85385cb8"
+- 2026-12-04T14:31:58Z B4 check_finish check="C2" run="9e3b7b6629fe06ab53b0476c85385cb8" result="pass" executor="tool" reason=""
+- 2026-12-04T14:32:06Z B4 check_start check="R1" run="28b4a73a304fc6ecc545616ca854208e"
+- 2026-12-04T14:32:06Z B4 check_finish check="R1" run="28b4a73a304fc6ecc545616ca854208e" result="pass" executor="attested" reason="8766 process runs from releases/3.120.0-09f3501e1573 and answers HTTP"
+- 2026-12-04T14:32:06Z B4 status from="pending" to="done" reason="released 3.120.0, env enabled, dashboard restarted"
+- 2026-12-04T14:32:06Z B4 done_gate accepted="C1, C2, R1"
 <!-- fsa:log:end -->
 
 <!-- fsa:blockers:start -->
@@ -1084,6 +1093,160 @@ change; report, do not delete.
         "rationale": "gate module, its hook wrapper and wiring"
       },
       "spec_at": "2026-12-04T14:25:05.758198Z"
+    },
+    "B4": {
+      "automated_waiver": null,
+      "checks": {
+        "C1": {
+          "command": "git fetch -q origin && git merge-base --is-ancestor 09f3501 origin/main && grep -c '\"3.120.0\"' .claude-plugin/marketplace.json && test -d /home/adel/.local/share/fullstack-agents/releases/3.120.0-09f3501e1573 && echo RELEASED",
+          "cwd": ".",
+          "definition_digest": "1cf9883b3a89519a884ffd8d27e2012b9a4f4adcb81467e8b6152ecbd9e563f0",
+          "expect": {
+            "patterns": [
+              "RELEASED"
+            ],
+            "reject": []
+          },
+          "method": "command"
+        },
+        "C2": {
+          "command": "python3 -c \"import json,os;print('ENV', json.load(open(os.path.expanduser('~/.claude/settings.json')))['env']['CLAUDE_CODE_ENABLE_TODO_TOOLS'])\"",
+          "cwd": ".",
+          "definition_digest": "b005fabe9d3a659bb12ba894c93e7a7945662382bce87c794dde1f82c5d862d4",
+          "expect": {
+            "patterns": [
+              "ENV 1"
+            ],
+            "reject": []
+          },
+          "method": "command"
+        },
+        "R1": {
+          "definition_digest": "0b33454f15aeff290c457e1cd3dac55aa48df2c6f51646b30631c6f188530f77",
+          "method": "inspection"
+        }
+      },
+      "completed": {
+        "at": "2026-12-04T14:32:06.178910Z",
+        "with": {
+          "C1": "pass",
+          "C2": "pass",
+          "R1": "pass"
+        }
+      },
+      "criteria": [
+        {
+          "checks": [
+            "C1"
+          ],
+          "id": "1",
+          "text": "3.120.0 released on main and pushed; release exported"
+        },
+        {
+          "checks": [
+            "C2"
+          ],
+          "id": "2",
+          "text": "CLAUDE_CODE_ENABLE_TODO_TOOLS=1 in ~/.claude/settings.json env"
+        },
+        {
+          "checks": [
+            "R1"
+          ],
+          "id": "3",
+          "text": "dashboard 8766 runs the 3.120.0 release"
+        }
+      ],
+      "kind": "other",
+      "results": {
+        "C1": {
+          "definition_digest": "1cf9883b3a89519a884ffd8d27e2012b9a4f4adcb81467e8b6152ecbd9e563f0",
+          "evidence": [
+            {
+              "path": "/tmp/claude-1000/s/228874501779/scratchpad/B4-C1.log",
+              "sha256": "8aabf2876f82f709589c168da79ae62a561fffe41643a36c23f76d0bd540a6ef"
+            }
+          ],
+          "executor": "tool",
+          "exit": 0,
+          "finished_at": "2026-12-04T14:31:58.538087Z",
+          "reason": null,
+          "result": "pass",
+          "started_at": "2026-12-04T14:31:55.427577Z",
+          "state_after": {
+            "digest": "577160fd97fabc3bef7083a6ecb5716be0a971011d914dd10e45b9718ec95b35",
+            "files": 3,
+            "head": "09f3501e1573dcf80f8d60f684a0c159a825a7f9"
+          },
+          "state_before": {
+            "digest": "577160fd97fabc3bef7083a6ecb5716be0a971011d914dd10e45b9718ec95b35",
+            "files": 3,
+            "head": "09f3501e1573dcf80f8d60f684a0c159a825a7f9"
+          }
+        },
+        "C2": {
+          "definition_digest": "b005fabe9d3a659bb12ba894c93e7a7945662382bce87c794dde1f82c5d862d4",
+          "evidence": [
+            {
+              "path": "/tmp/claude-1000/s/228874501779/scratchpad/B4-C2.log",
+              "sha256": "a679cdaa8b59f0f78ef6734be0700a86af94d8866786bda77a022887d442a635"
+            }
+          ],
+          "executor": "tool",
+          "exit": 0,
+          "finished_at": "2026-12-04T14:31:58.737329Z",
+          "reason": null,
+          "result": "pass",
+          "started_at": "2026-12-04T14:31:58.646603Z",
+          "state_after": {
+            "digest": "577160fd97fabc3bef7083a6ecb5716be0a971011d914dd10e45b9718ec95b35",
+            "files": 3,
+            "head": "09f3501e1573dcf80f8d60f684a0c159a825a7f9"
+          },
+          "state_before": {
+            "digest": "577160fd97fabc3bef7083a6ecb5716be0a971011d914dd10e45b9718ec95b35",
+            "files": 3,
+            "head": "09f3501e1573dcf80f8d60f684a0c159a825a7f9"
+          }
+        },
+        "R1": {
+          "definition_digest": "0b33454f15aeff290c457e1cd3dac55aa48df2c6f51646b30631c6f188530f77",
+          "evidence": [
+            {
+              "path": "/tmp/claude-1000/s/228874501779/scratchpad/B4-R1.txt",
+              "sha256": "b6749266728964b71774a148931bdc2a61bb7e2d26a56b6dbdcabdf4cfcc316f"
+            }
+          ],
+          "executor": "attested",
+          "finished_at": "2026-12-04T14:32:06.116548Z",
+          "reason": "8766 process runs from releases/3.120.0-09f3501e1573 and answers HTTP",
+          "result": "pass",
+          "started_at": "2026-12-04T14:32:06.039832Z",
+          "state_after": {
+            "digest": "577160fd97fabc3bef7083a6ecb5716be0a971011d914dd10e45b9718ec95b35",
+            "files": 3,
+            "head": "09f3501e1573dcf80f8d60f684a0c159a825a7f9"
+          },
+          "state_before": {
+            "digest": "577160fd97fabc3bef7083a6ecb5716be0a971011d914dd10e45b9718ec95b35",
+            "files": 3,
+            "head": "09f3501e1573dcf80f8d60f684a0c159a825a7f9"
+          }
+        }
+      },
+      "scope": {
+        "dependencies": [],
+        "dependencies_none": "version bump only",
+        "env": [],
+        "inputs": [],
+        "paths": [
+          ".claude-plugin/marketplace.json",
+          "plugins/fullstack-agents/.claude-plugin/plugin.json",
+          "plugins/fullstack-agents-codex/.codex-plugin/plugin.json"
+        ],
+        "rationale": "release metadata, user settings env, shared dashboard restart"
+      },
+      "spec_at": "2026-12-04T14:31:50.885505Z"
     }
   },
   "runs": {},
@@ -1094,3 +1257,4 @@ change; report, do not delete.
 
 ## Ownership log
 - 2026-12-04T13:56:25.879571Z adopted by e617fe69-d359-4483-be86-199290b1222a from 8aff672f-03a4-401d-ae9b-bf6c149fa9d2 (free)
+- 2026-12-04T14:26:06.454887Z adopted by 9faf1171-d5c9-4b99-b000-11ae1b9fc9f9 from e617fe69-d359-4483-be86-199290b1222a (free)
