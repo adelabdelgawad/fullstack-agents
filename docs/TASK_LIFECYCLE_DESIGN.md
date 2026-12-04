@@ -1084,3 +1084,41 @@ subject starts with `<ROW-ID>:` or `<ROW-ID> ` when that v2 deliverable has an a
 `build_report` is not ok; everything else, and the hook's own errors, pass. Ledgers keep evidence, blockers,
 checkpoints and ownership unchanged. Design and outcome: `docs/BUILTIN_TASKS_PLAN.md`.
 
+## 17. Issues
+
+An Issue is a request classified `queued`: new independent work, rather than a correction or supplement to the current
+task. Its text is the user's prompt and its understanding is the lead's classification note. New queued classifications
+require a nonempty `--note` stating that understanding. Legacy queued requests remain Issues with an empty understanding;
+displays use `(no understanding recorded)`. Other classifications never become Issues.
+
+The existing coordination log is the only store. Folding `request.received`, `request.classified`, `request.linked`,
+`request.started`, `request.owner` and `request.done` derives `id`, `text`, `understanding`, `status`, `owner`,
+`received_session`, `at` and `done_at`. Status is `open`, `in_progress` (started or linked rows), `done` or `dropped`.
+The initial owner is the receiving session, including for legacy linked requests; the latest owner event wins.
+`request_inbox.issues(cwd)` exposes these fields in oldest-first order for dashboard consumers.
+
+Commands (include `request --root <root> [--session <caller>]` before the action):
+
+- `classify --id R83 --as queued --note "<understanding of the prompt>"`
+- `list --issues [--session <owner>] [--all]`: unfinished Issues by default; `--all` includes done/dropped.
+- `start --id R83`: append `request.started`; refuses a nonqueued or closed request.
+- `claim --id R83 [--to <session>]`: take ownership, defaulting to the caller.
+- `done --id R83 [--dropped --reason "..."]`: close the Issue explicitly.
+
+All ownership transfers read the current owner and append `request.owner` with `from` and `to` under the coordination
+lock. Repeated transfers to the same owner and repeated carry-over from a former owner are no-ops. `/clear` writes the
+existing mirror handoff when there is mirror data **or** an owned unfinished Issue. SessionStart transfers unfinished
+Issues from the recorded session to the new one, best effort within the existing 300-second handoff window.
+`fsa-task adopt --from <session>` also transfers that session's unfinished Issues after adopting its ledger.
+
+Once there are no open ledger rows (or Claude built-in mirror rows when no ledger is bound), the shared Claude/Codex
+stop guard holds the turn on the oldest owned unfinished Issue: start an open Issue, or finish an in-progress one.
+It names the understanding, truncated to 80 characters. Questions and explicit waiting/paused releases follow the
+existing engine-specific release rules; paused sessions and blocked/waiting-user ledger state release. The hold is capped
+at `MAX_BLOCKS` per Issue/status and a new genuine prompt resets `issue_blocks`/`issue_signature` to re-arm it.
+`FSA_STOP_GUARD=off` disables it. SessionStart briefly lists owned Issues and offers a claim command for others' Issues.
+
+Limits: no liveness inference or automatic claiming; unfinished legacy Issues remain owned by their receiving session
+until claimed. Carry-over is best effort, not a guarantee beyond the handoff window. Starting or linking work does not
+close an Issue: `request done` is required. Event history is never rewritten or deleted.
+

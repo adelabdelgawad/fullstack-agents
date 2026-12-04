@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Card, DashState } from "../lib/types";
-import { InfoTab, prepareRunLog } from "../panel/InfoTab";
+import { InfoTab, TrackedTasks, prepareRunLog } from "../panel/InfoTab";
 import { CardTerminal } from "../terminal/CardTerminal";
+import { IssuesPanel } from "./office/IssuesPanel";
 import { closePanel, focusNode, openCard, setView, store, useStore } from "../store";
 import { AgentTabsProvider, type AgentTab } from "./paperclip/AgentTabs";
 import { AssistChat } from "./office/AssistChat";
@@ -273,9 +274,17 @@ function OfficeBuilding({ hosts }: { hosts: OfficeHost[] }) {
           Office menu
         </button>
       </div>
-      <AgentTabsProvider value={{ render, tabsFor: (id) => id === CTO_ID
-        ? ["Information", "Chat", "Herdr", "Team", "Scores"]
-        : ["Information", "Console", "Chat", "Status", "Issues", "Runs", "Terminal", "Team", "Scores"] }}>
+      <AgentTabsProvider
+        value={{
+          render,
+          tabsFor: (id) =>
+            id === CTO_ID
+              ? ["Information", "Chat", "Herdr"]
+              : model.office.teams.flatMap((team) => team.employees).find((agent) => agent.id === id)?.role === "lead"
+                ? ["Information", "Console", "Chat", "Status", "Issues", "Runs", "Tasks"]
+                : ["Information", "Console", "Chat", "Status", "Runs", "Tasks"],
+        }}
+      >
         <PaperclipOffice hosts={hosts} go={go} />
       </AgentTabsProvider>
       <OfficeMenus model={model} />
@@ -300,8 +309,23 @@ function agentTab(model: BuildingModel, state: DashState | null, tab: AgentTab, 
   const card = state?.cards.find((item) => item.key === agent.cardKey);
   if (!card || !state) return null;
   if (tab === "Console") return <CardTerminal card={card} />;
+  if (tab === "Issues") return <IssuesPanel issues={card.issues} />;
+  if (tab === "Tasks")
+    return (
+      <div className="retro-panel">
+        <TrackedTasks card={card} />
+      </div>
+    );
   const id = unhost(agent.host, agent.id);
-  if (tab === "Chat") return <AssistChat mode={agent.role === "lead" ? "lead" : "worker"} host={agent.host} cardKey={agent.cardKey} workerId={agent.role === "lead" ? undefined : id} />;
+  if (tab === "Chat")
+    return (
+      <AssistChat
+        mode={agent.role === "lead" ? "lead" : "worker"}
+        host={agent.host}
+        cardKey={agent.cardKey}
+        workerId={agent.role === "lead" ? undefined : id}
+      />
+    );
   const team = model.office.teams.find((item) => item.employees.some((employee) => employee.id === agent.id));
   return (
     <>
@@ -318,7 +342,12 @@ function agentTab(model: BuildingModel, state: DashState | null, tab: AgentTab, 
       </div>
       {/* InfoTab's layout rules are scoped to the side panel's .retro-panel root. */}
       <div className="retro-panel">
-        <InfoTab card={card} state={state} openRun={agent.role === "worker" && !RUN_ID.test(id) ? id : null} />
+        <InfoTab
+          card={card}
+          state={state}
+          openRun={agent.role === "worker" && !RUN_ID.test(id) ? id : null}
+          showTasks={false}
+        />
       </div>
     </>
   );

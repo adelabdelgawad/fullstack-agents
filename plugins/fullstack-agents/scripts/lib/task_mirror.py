@@ -8,6 +8,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import request_inbox
 import task_evidence
 import task_lifecycle
 import task_rules
@@ -157,7 +158,10 @@ def session_end(payload):
         session_id = payload.get("session_id")
         _path(session_id)
         path = _handoff()
-        if path is not None and load(session_id):
+        cwd = payload.get("cwd")
+        owned = bool(cwd) and any(issue["owner"] == session_id and issue["status"] in ("open", "in_progress")
+                                  for issue in request_inbox.issues(cwd))
+        if path is not None and (load(session_id) or owned):
             with _lock(path.parent, path):
                 _atomic(path, json.dumps({"session_id": session_id}) + "\n")
     except (OSError, ValueError, TypeError, AttributeError):
@@ -182,6 +186,9 @@ def session_start(payload):
                 data["session_id"] = session_id
                 with _lock(destination.parent, destination):
                     _atomic(destination, json.dumps(data, ensure_ascii=False) + "\n")
+            # After the mirror copy, so a coordination-log failure cannot drop the task list carry-over.
+            if payload.get("cwd"):
+                request_inbox.transfer_issues(payload["cwd"], record["session_id"], session_id)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         pass
     return 0

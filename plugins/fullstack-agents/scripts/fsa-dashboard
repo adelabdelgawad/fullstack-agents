@@ -43,6 +43,7 @@ from runs_dir import read_dirs, runs_dir
 import liveness
 import herdr_web
 import goals
+import request_inbox
 import nodes
 import slash_commands
 REACT = HERE / "lib" / "dashboard-react"
@@ -2937,6 +2938,7 @@ def build_state(repo, gc, only=None, extra=(), pane_bindings=None):
         if card["phase"] == "idle" and now - card["updated"] > IDLE_DROP_S and not card["favourite"]:
             continue
         cards.append(card)
+    attach_office_issues(cards, main_root)
     shared = Counter(c["title"] for c in cards)
     for c in cards:
         if shared[c["title"]] > 1 and (c["tree"] or {}).get("branch"):
@@ -2988,6 +2990,30 @@ def session_panes(repo):
             if sid and pane:
                 out[sid] = pane
     return out
+
+
+def attach_office_issues(cards, cwd):
+    """Fold the repo inbox once, then distribute issues to live session cards."""
+    try:
+        rows = getattr(request_inbox, "issues", lambda cwd: [])(cwd)
+    except Exception:
+        rows = []
+    live = {s["id"] for card in cards for s in card["sessions"]}
+    fields = ("id", "text", "understanding", "status", "at", "done_at")
+    for card in cards:
+        owners = {s["id"] for s in card["sessions"]}
+        grouped = {key: [] for key in ("open", "in_progress", "done", "unowned")}
+        for row in rows:
+            status = row.get("status")
+            owned = row.get("owner") in owners
+            key = ("done" if status in ("done", "dropped") else status) if owned else "unowned"
+            if key not in grouped or not owned and (status not in ("open", "in_progress") or row.get("owner") in live):
+                continue
+            item = {field: row.get(field) for field in fields}
+            item["text"] = str(item["text"] or "")[:4000]
+            grouped[key].append(item)
+        grouped["done"] = sorted(grouped["done"], key=lambda item: item["done_at"] or "", reverse=True)[:10]
+        card["issues"] = grouped
 
 
 def output_sources(sessions):

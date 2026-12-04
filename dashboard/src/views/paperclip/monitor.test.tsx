@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { AgentMonitor } from "./AgentMonitor";
 import { AgentTabsProvider } from "./AgentTabs";
+import { IssuesPanel } from "../office/IssuesPanel";
 import { useStore } from "../../../vendor/paperclip-office/src/adapters/store";
 
 vi.mock("../../../vendor/paperclip-office/sdk", () => ({
@@ -26,22 +27,53 @@ it("renders dashboard tabs first and clears selection on Escape", () => {
   const element = document.createElement("div");
   document.body.append(element);
   const root = createRoot(element);
-  const render = vi.fn((tab: string, id: string) => (
-    <span>
-      {tab}:{id}
-    </span>
-  ));
+  const render = vi.fn((tab: string, id: string) =>
+    tab === "Issues" ? (
+      <IssuesPanel
+        issues={{
+          open: [
+            {
+              id: "I1",
+              text: "User prompt",
+              understanding: "Lead understanding",
+              status: "open",
+              at: null,
+              done_at: null,
+            },
+          ],
+          in_progress: [],
+          unowned: [],
+          done: [],
+        }}
+      />
+    ) : (
+      <span>
+        {tab}:{id}
+      </span>
+    ),
+  );
   try {
     useStore.setState({ selectedId: "worker" });
     act(() =>
       root.render(
-        <AgentTabsProvider value={{ render }}>
+        <AgentTabsProvider
+          value={{ render, tabsFor: () => ["Information", "Console", "Chat", "Status", "Issues", "Runs", "Tasks"] }}
+        >
           <AgentMonitor companyId="test" />
         </AgentTabsProvider>,
       ),
     );
     expect(useStore.getState().fullscreenAgentId).toBe("worker");
     const tabs = element.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    expect(Array.from(tabs).map((tab) => tab.querySelector(".am-dock-label")?.textContent)).toEqual([
+      "Information",
+      "Console",
+      "Chat",
+      "Status",
+      "Issues",
+      "Runs",
+      "Tasks",
+    ]);
     expect(
       Array.from(tabs)
         .slice(0, 2)
@@ -50,6 +82,15 @@ it("renders dashboard tabs first and clears selection on Escape", () => {
     expect(render).toHaveBeenCalledWith("Information", "worker", expect.any(Function));
     act(() => tabs[1].click());
     expect(render).toHaveBeenCalledWith("Console", "worker", expect.any(Function));
+    act(() => tabs[4].click());
+    expect(element.textContent).toContain("User prompt");
+    expect(element.textContent).toContain("Understood as: Lead understanding");
+    expect(Array.from(element.querySelectorAll("h3")).map((node) => node.textContent)).toEqual([
+      "In progress",
+      "Open",
+      "Unowned in this project",
+      "Recently done",
+    ]);
     act(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
     act(() => vi.advanceTimersByTime(250));
     expect(useStore.getState().selectedId).toBeNull();
@@ -70,10 +111,23 @@ it("shows the CTO dock and renders Chat and Herdr inside the dashboard body", ()
   const render = vi.fn(() => <span>Dashboard view</span>);
   try {
     useStore.setState({ selectedId: "cto" });
-    act(() => root.render(<AgentTabsProvider value={{ render, tabsFor: () => ["Information", "Chat", "Herdr", "Team", "Scores"] }}><AgentMonitor companyId="test" /></AgentTabsProvider>));
+    act(() =>
+      root.render(
+        <AgentTabsProvider value={{ render, tabsFor: () => ["Information", "Chat", "Herdr"] }}>
+          <AgentMonitor companyId="test" />
+        </AgentTabsProvider>,
+      ),
+    );
     const tabs = Array.from(element.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
-    expect(tabs.map((tab) => tab.querySelector(".am-dock-label")?.textContent)).toEqual(["Information", "Chat", "Herdr", "Team", "Scores"]);
-    for (const [index, name] of [[1, "Chat"], [2, "Herdr"]] as const) {
+    expect(tabs.map((tab) => tab.querySelector(".am-dock-label")?.textContent)).toEqual([
+      "Information",
+      "Chat",
+      "Herdr",
+    ]);
+    for (const [index, name] of [
+      [1, "Chat"],
+      [2, "Herdr"],
+    ] as const) {
       act(() => tabs[index].click());
       expect(render).toHaveBeenLastCalledWith(name, "cto", expect.any(Function));
       expect(element.querySelector(".am-window-body.am-dashboard")?.textContent).toBe("Dashboard view");

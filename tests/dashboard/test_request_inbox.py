@@ -238,7 +238,7 @@ class RequestCliTests(RequestInboxTestCase):
 
     def test_execution_state_queued(self):
         rid = request_inbox.capture(self.hook("also do this new work"))
-        self.call("classify", "--id", rid, "--as", "queued")
+        self.call("classify", "--id", rid, "--as", "queued", "--note", "new independent work")
         self.assertEqual(self.call("show", "--id", rid)["execution"], "queued")
 
     def test_execution_state_active_when_linked(self):
@@ -283,7 +283,7 @@ class RequestCliTests(RequestInboxTestCase):
         rid2 = request_inbox.capture(self.hook("not sure what this means", host_id="h2"))
         self.call("classify", "--id", rid2, "--as", "ambiguous", "--note", "unclear")
         rid3 = request_inbox.capture(self.hook("also do this new work", host_id="h3"))
-        self.call("classify", "--id", rid3, "--as", "queued")
+        self.call("classify", "--id", rid3, "--as", "queued", "--note", "new independent work")
         open_requests = request_inbox.open_requests(str(self.root))
         self.assertEqual([r["id"] for r in open_requests], [rid1, rid2])
 

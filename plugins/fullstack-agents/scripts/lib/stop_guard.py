@@ -123,7 +123,8 @@ def record_prompt(hook):
             print(f"stop_guard: control coordination failed: {error}", file=sys.stderr)
     state = _load(path)
     _save(path, {**state, "paused": bool(PAUSE.search(text)), "approved": _approves(text), "blocks": 0,
-                 "signature": None, "request_blocks": 0, "request_signature": None})
+                 "signature": None, "request_blocks": 0, "request_signature": None,
+                 "issue_blocks": 0, "issue_signature": None})
     prompt_history.record(session_id, text)
 
 
@@ -216,6 +217,34 @@ def _request_hold(session_id, cwd, state, path):
         return None
     _save(path, {**state, "request_blocks": blocks + 1, "request_signature": oldest})
     return f"classify {oldest} with `fsa-task request classify`"
+
+
+def _issue_hold(session_id, cwd, state, path, message, engine, approved):
+    if state.get("paused") or _releases(message, engine, approved):
+        return None
+    try:
+        ledger = load_tasks(session_id, cwd) or {}
+        if ledger.get("session_state", {}).get("state") in ("blocked", "waiting_user"):
+            return None
+        owned = [issue for issue in request_inbox.issues(cwd)
+                 if issue["owner"] == session_id and issue["status"] in ("open", "in_progress")]
+    except COORDINATION_ERRORS:
+        return None
+    if not owned:
+        _save(path, {**state, "issue_blocks": 0, "issue_signature": None})
+        return None
+    issue = owned[0]
+    signature = f"{issue['id']}:{issue['status']}"
+    blocks = state.get("issue_blocks", 0) if state.get("issue_signature") == signature else 0
+    if blocks >= MAX_BLOCKS:
+        return None
+    _save(path, {**state, "issue_blocks": blocks + 1, "issue_signature": signature})
+    rid = issue["id"]
+    understanding = (issue["understanding"] or "(no understanding recorded)")[:80]
+    if issue["status"] == "in_progress":
+        return f'finish issue {rid} ("{understanding}"): `fsa-task request done --id {rid}` when its work is done'
+    return (f'start issue {rid} ("{understanding}") with `fsa-task request start --id {rid}`, '
+            f'or close it with `fsa-task request done --id {rid} [--dropped --reason ...]`')
 
 
 def _report_hold(session_id, cwd, state, path):
@@ -316,6 +345,11 @@ def decide(session_id, cwd, message, engine, stop_hook_active=False):
     ledger = load_tasks(session_id, cwd) or {}
     if not ledger and engine != "codex":
         ledger = _mirror_ledger(session_id)
+    if not ledger.get("error") and not any(item.get("status") in task_rules.OPEN
+                                           for item in ledger.get("items") or []):
+        hold = _issue_hold(session_id, cwd, state, path, message, engine, approved)
+        if hold is not None:
+            return hold
     if ledger.get("format") == "v2" and "session_state" in ledger:
         continuation = _v2_continuation(ledger, message, excluded_rows)
     else:

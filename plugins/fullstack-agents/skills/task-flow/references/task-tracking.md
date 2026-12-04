@@ -367,9 +367,16 @@ stop guard holds the turn while one is unclassified. Classifying is the lead's j
 
 - `fsa-task request --root <root> list` shows open requests. Classify each:
   `fsa-task request --root <root> classify --id R3 --as supplementary|queued|correction|status|pause|cancel|approval|answer|other|ambiguous [--rows A,B] [--note "..."]`.
+  `queued` means new independent work: it creates a per-session Issue and requires `--note` to state your understanding
+  of the user's prompt. Fixes and amendments of the running task are `supplementary` or `correction`.
   A supplementary or queued request never replaces the current objective. `ambiguous` keeps it open: report the uncertainty to
   the user instead of guessing. Link it to rows with `request link`, close it with `request done` (`--dropped --reason` when it
   will not be done).
+- List unfinished Issues with `request list --issues [--session <owner>]` (`--all` includes closed Issues).
+  Start one with `request start --id R3`; claim one with `request claim --id R3 [--to <session>]` (default: this session).
+  Close it with `request done --id R3` when its work is done. Starting or linking it does not close it.
+  `/clear` carries owned unfinished Issues to the new session best effort within 300 seconds; ledger adoption transfers
+  them too. After current ledger/mirror work is finished, owned unfinished Issues hold the turn within the stop guard's cap.
 - Business goals (`G<n>`) live in the same log and show on the dashboard's Goals tab, with progress taken from linked
   cards. Record one only when the user names a goal: `fsa-task goal --root <root> add --title "..." [--owner CTO]`.
   Link work with `goal link --id G1 [--requests R3,R4] [--sessions <id>]` (with neither, it links the current session). Change

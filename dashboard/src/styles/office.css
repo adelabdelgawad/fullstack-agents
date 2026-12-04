@@ -1509,3 +1509,34 @@ html.office-page aside#panel {
     border-top: 1px dashed #9aa3ad;
   }
 }
+.office-issues {
+  padding: 16px;
+}
+.office-issue {
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid currentColor;
+}
+.office-issue-status {
+  font-size: 0.8em;
+  border: 1px solid currentColor;
+  padding: 2px 6px;
+}
+.office-issue-prompt {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  white-space: pre-wrap;
+  text-align: left;
+  width: 100%;
+  margin-top: 8px;
+  cursor: pointer;
+}
+.office-issue-prompt.is-expanded {
+  display: block;
+  -webkit-line-clamp: unset;
+}
+.office-issue p {
+  white-space: pre-wrap;
+}

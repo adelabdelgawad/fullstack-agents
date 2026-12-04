@@ -127,7 +127,8 @@ def _fold(events):
                               "at": event.get("at"), "text": event.get("text", ""),
                               "text_sha256": event.get("text_sha256"), "host_id": event.get("host_id"),
                               "mid_turn": bool(event.get("mid_turn")),
-                              "class": "unclassified", "note": "", "rows": [], "linked_rows": [], "_done": None}
+                              "class": "unclassified", "note": "", "rows": [], "linked_rows": [], "_done": None,
+                              "owner": event.get("session"), "started": False, "done_at": None}
             continue
         entry = requests.get(rid)
         if entry is None:
@@ -141,10 +142,50 @@ def _fold(events):
             entry["linked_rows"] = sorted(set(entry["linked_rows"]) | set(event.get("rows") or []))
         elif etype == "request.done":
             entry["_done"] = {"dropped": bool(event.get("dropped")), "reason": event.get("reason") or ""}
+            entry["done_at"] = event.get("at")
+        elif etype == "request.started":
+            entry["started"] = True
+        elif etype == "request.owner":
+            entry["owner"] = event.get("to")
     for entry in requests.values():
         entry["open"] = entry["class"] in OPEN_CLASSES
         entry["execution"] = _execution(entry)
+        if entry["class"] == "queued":
+            entry["status"] = (entry["execution"] if entry["_done"] is not None else
+                               "in_progress" if entry["started"] or entry["linked_rows"] else "open")
+            entry["understanding"] = entry["note"]
+            entry["received_session"] = entry["session"]
     return requests
+
+
+def issues(cwd):
+    """Queued prompts, derived from the append-only project log, oldest first."""
+    fields = ("id", "text", "understanding", "status", "owner", "received_session", "at", "done_at")
+    entries = sorted(_fold(coordination_log.read(cwd)["events"]).values(), key=lambda r: r["seq"])
+    return [{key: entry[key] for key in fields} for entry in entries if entry["class"] == "queued"]
+
+
+def _require_issue(requests, rid):
+    _require(requests, rid)
+    entry = requests[rid]
+    if entry["class"] != "queued" or entry["status"] not in ("open", "in_progress"):
+        raise ValueError(f"Request {rid} must be an open queued issue")
+    return entry
+
+
+def _transfer(path, actor, entry, destination):
+    if entry["owner"] != destination:
+        coordination_log.append_locked(path, actor, "request.owner",
+                                       **{"id": entry["id"], "from": entry["owner"], "to": destination})
+
+
+def transfer_issues(cwd, old_session, new_session):
+    """Transfer only still-owned unfinished Issues; repeated handoffs are no-ops."""
+    with coordination_log.locked(cwd) as path:
+        for entry in _fold(coordination_log.read_path(path)["events"]).values():
+            if (entry["class"] == "queued" and entry["owner"] == old_session
+                    and entry["status"] in ("open", "in_progress")):
+                _transfer(path, new_session, entry, new_session)
 
 
 def oldest_unclassified(cwd, session):
@@ -183,6 +224,12 @@ def _require(requests, rid):
 def cmd_list(args, root):
     if getattr(args, "ack_capture_failure", False):
         coordination_log.ack_capture_failed(root)
+    if getattr(args, "issues", False):
+        entries = [entry for entry in issues(root)
+                   if (not args.issue_session or entry["owner"] == args.issue_session)
+                   and (args.all or entry["status"] in ("open", "in_progress"))]
+        return {"issues": [{**entry, "understanding": entry["understanding"] or
+                            "(no understanding recorded)"} for entry in entries]}
     requests = _fold(coordination_log.read(root)["events"])
     ordered = sorted(requests.values(), key=lambda entry: entry["seq"])
     return {"requests": [{"id": r["id"], "class": r["class"], "execution": r["execution"], "open": r["open"],
@@ -192,12 +239,17 @@ def cmd_list(args, root):
 def cmd_show(args, root):
     requests = _fold(coordination_log.read(root)["events"])
     _require(requests, args.id)
-    return {key: value for key, value in requests[args.id].items() if key not in ("seq", "_done")}
+    shown = {key: value for key, value in requests[args.id].items() if key not in ("seq", "_done")}
+    if shown["class"] == "queued":
+        shown["understanding"] = shown["understanding"] or "(no understanding recorded)"
+    return shown
 
 
 def cmd_classify(args, root):
     if args.as_class not in AS_VALUES:
         raise ValueError(f"Unknown classification: {args.as_class}")
+    if args.as_class == "queued" and not (args.note or "").strip():
+        raise ValueError("state your understanding of the prompt with --note")
     requests = _fold(coordination_log.read(root)["events"])
     _require(requests, args.id)
     rows = _parse_rows(args.rows) if args.rows else []
@@ -224,11 +276,30 @@ def cmd_done(args, root):
     return {"id": args.id, "execution": "dropped" if args.dropped else "done"}
 
 
+def cmd_start(args, root):
+    with coordination_log.locked(root) as path:
+        entry = _require_issue(_fold(coordination_log.read_path(path)["events"]), args.id)
+        if entry["status"] == "open":
+            coordination_log.append_locked(path, args.session, "request.started", id=args.id)
+    return {"id": args.id, "status": "in_progress"}
+
+
+def cmd_claim(args, root):
+    destination = args.to or args.session
+    with coordination_log.locked(root) as path:
+        entry = _require_issue(_fold(coordination_log.read_path(path)["events"]), args.id)
+        _transfer(path, args.session, entry, destination)
+    return {"id": args.id, "owner": destination}
+
+
 def add_arguments(command, sub):
     if command != "request":
         return
     actions = sub.add_subparsers(dest="request_action", required=True)
     listing = actions.add_parser("list")
+    listing.add_argument("--issues", action="store_true")
+    listing.add_argument("--all", action="store_true")
+    listing.add_argument("--session", dest="issue_session", default=None)
     listing.add_argument("--ack-capture-failure", dest="ack_capture_failure", action="store_true")
     show = actions.add_parser("show")
     show.add_argument("--id", required=True)
@@ -244,8 +315,14 @@ def add_arguments(command, sub):
     done.add_argument("--id", required=True)
     done.add_argument("--dropped", action="store_true")
     done.add_argument("--reason")
+    start = actions.add_parser("start")
+    start.add_argument("--id", required=True)
+    claim = actions.add_parser("claim")
+    claim.add_argument("--id", required=True)
+    claim.add_argument("--to")
 
 
 def dispatch(args, root):
-    handlers = {"list": cmd_list, "show": cmd_show, "classify": cmd_classify, "link": cmd_link, "done": cmd_done}
+    handlers = {"list": cmd_list, "show": cmd_show, "classify": cmd_classify, "link": cmd_link,
+                "done": cmd_done, "start": cmd_start, "claim": cmd_claim}
     return handlers[args.request_action](args, root)

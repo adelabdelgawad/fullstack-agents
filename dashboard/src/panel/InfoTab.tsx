@@ -436,6 +436,7 @@ export function infoHtml(
   state: DashState,
   openRun: string | null,
   questions: SessionQuestion[] = questionsOf(c),
+  showTasks = true,
 ): string {
   const tasks = runTasks(c, openRun);
   const sessions: any[] = c.sessions || [],
@@ -483,7 +484,7 @@ export function infoHtml(
     `${summarySection(c, status, phase, lead, auditor, activity)}${progressSection(c, history, activity)}` +
     `${resultSection(c, lead, message, audit, leadChecks, checks, blockers)}${questionsSection(c, questions)}` +
     `${sessionDetails(c, state, now, sessions, runs)}${runsDetails(c, desc, registered, tasks, runs)}` +
-    `${taskListHtml(c)}</div>`
+    `${showTasks ? taskListHtml(c) : ""}</div>`
   );
 }
 
@@ -494,7 +495,13 @@ function fitTaskLists(root: HTMLElement): void {
   });
 }
 
-function paintInfo(root: HTMLDivElement | null, card: Card, state: DashState, openRun: string | null): void {
+function paintInfo(
+  root: HTMLDivElement | null,
+  card: Card,
+  state: DashState,
+  openRun: string | null,
+  showTasks: boolean,
+): void {
   if (!root) return;
   if (root.dataset.card === card.key)
     infoOpen.set(
@@ -507,7 +514,7 @@ function paintInfo(root: HTMLDivElement | null, card: Card, state: DashState, op
       ),
     );
   keepScroll(root, () => {
-    root.innerHTML = infoHtml(card, state, openRun);
+    root.innerHTML = infoHtml(card, state, openRun, questionsOf(card), showTasks);
   });
   root.dataset.card = card.key;
   fitTaskLists(root);
@@ -584,14 +591,33 @@ function clickInfo(event: React.MouseEvent, card: Card, state: DashState, root: 
     store.set({ openRun: button.dataset.openRun });
   } else if (button.dataset.openFlow)
     root?.querySelector<HTMLDetailsElement>('[data-info-section="runs"]')?.setAttribute("open", "");
-  else if (button.dataset.doc || button.dataset.said || button.dataset.copy !== undefined) void copyDoc(button as HTMLButtonElement, state);
+  else if (button.dataset.doc || button.dataset.said || button.dataset.copy !== undefined)
+    void copyDoc(button as HTMLButtonElement, state);
 }
 
-export function InfoTab({ card, state, openRun }: { card: Card; state: DashState; openRun: string | null }) {
+export function TrackedTasks({ card }: { card: Card }) {
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (root.current) fitTaskLists(root.current);
+  }, [card]);
+  return <div ref={root} dangerouslySetInnerHTML={{ __html: taskListHtml(card) }} />;
+}
+
+export function InfoTab({
+  card,
+  state,
+  openRun,
+  showTasks = true,
+}: {
+  card: Card;
+  state: DashState;
+  openRun: string | null;
+  showTasks?: boolean;
+}) {
   const root = useRef<HTMLDivElement>(null),
     [tick, update] = useState(0);
   repaint = () => update((n) => n + 1);
-  useEffect(() => paintInfo(root.current, card, state, openRun), [card, state, openRun, tick]);
+  useEffect(() => paintInfo(root.current, card, state, openRun, showTasks), [card, state, openRun, tick, showTasks]);
   useEffect(() => syncLog(card, openRun), [card, openRun]);
   useEffect(() => syncQuestions(card.sessions?.[0]?.id), [card.sessions?.[0]?.id]);
   useEffect(() => listenForToggles(root.current, card.key), [card.key]);

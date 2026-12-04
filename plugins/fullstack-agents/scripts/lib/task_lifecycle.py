@@ -358,12 +358,29 @@ def _capture_failed_part(cwd):
         return None
 
 
-def _coordination_notice(cwd):
+def _issues_part(cwd, session_id):
+    try:
+        entries = [issue for issue in request_inbox.issues(cwd) if issue["status"] in ("open", "in_progress")]
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError):
+        return None
+    owned = [issue for issue in entries if issue["owner"] == session_id]
+    others = len(entries) - len(owned)
+    parts = []
+    if owned:
+        parts.append(f"{len(owned)} open issue(s) for this session: " + " ".join(i["id"] for i in owned[:5]))
+    if others:
+        parts.append(f"{others} open issue(s) owned by other sessions: `fsa-task request list --issues --all`, "
+                     "take one with `fsa-task request claim`")
+    return "; ".join(parts) or None
+
+
+def _coordination_notice(cwd, session_id=None):
     """One line combining open requests, pending/uncertain reports and a capture-failure warning: no prompt hook
     fires after a handover, so SessionStart is the only carrier that offers these again without rerunning work."""
     if not isinstance(cwd, str) or not cwd:
         return None
-    parts = [part for part in (_open_requests_part(cwd), _reports_part(cwd), _capture_failed_part(cwd)) if part]
+    parts = [part for part in (_open_requests_part(cwd), _reports_part(cwd), _capture_failed_part(cwd),
+                               _issues_part(cwd, session_id)) if part]
     return "Coordination: " + "; ".join(parts) if parts else None
 
 
@@ -375,7 +392,7 @@ def _session_start(payload):
     parked = _own_parked_record()
     if not isinstance(session_id, str) or not SID.fullmatch(session_id):
         return None
-    controls = _join(_controls_notice(session_id, cwd), _coordination_notice(cwd))
+    controls = _join(_controls_notice(session_id, cwd), _coordination_notice(cwd, session_id))
     if source == "fork":
         return _join(_offer(parked, cwd, source), controls)
     if source == "clear":

@@ -62,7 +62,19 @@ export interface Run {
   [key: string]: unknown;
 }
 
+export interface OfficeIssue {
+  id: string;
+  text: string;
+  understanding: string;
+  status: "open" | "in_progress" | "done" | "dropped";
+  at: string | null;
+  done_at: string | null;
+}
+
+export type OfficeIssues = Record<"open" | "in_progress" | "done" | "unowned", OfficeIssue[]>;
+
 export interface Card {
+  issues?: OfficeIssues;
   key: string;
   title?: string;
   label?: string;

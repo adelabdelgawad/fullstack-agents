@@ -85,6 +85,8 @@ class CoordinationScenarioTests(unittest.TestCase):
         args = ["--id", rid, "--as", as_class]
         if rows:
             args += ["--rows", rows]
+        if as_class == "queued":
+            args += ["--note", f"understood {rid}"]
         self.run_command("request", "classify", *args, session=session)
 
     def ledger(self):

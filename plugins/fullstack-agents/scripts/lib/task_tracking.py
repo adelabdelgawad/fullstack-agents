@@ -466,6 +466,7 @@ def _cmd_adopt(args, root, path):
         _parse(text)
         _atomic(path, text)
     _delete_parked_matching(lambda record: record.get("old_session") == args.from_session)
+    request_inbox.transfer_issues(root, args.from_session, args.session)
     settings = _inherit_agent_settings(args.session, args.from_session)
     recovery = task_recovery.render(task_recovery.collect(args.session, str(root)))
     return {"file": str(path), "adopted_from": args.from_session, "session_id": args.session,

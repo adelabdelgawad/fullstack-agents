@@ -1,7 +1,7 @@
 import { createContext, useContext, type ReactNode } from "react";
 
-export type AgentTab = "Information" | "Console" | "Chat" | "Herdr";
-export type AgentView = AgentTab | "Status" | "Issues" | "Runs" | "Terminal" | "Team" | "Scores";
+export type AgentTab = "Information" | "Console" | "Chat" | "Herdr" | "Issues" | "Tasks";
+export type AgentView = AgentTab | "Status" | "Runs";
 export type AgentTabs = {
   render(tab: AgentTab, agentId: string, close: () => void): ReactNode;
   tabsFor?: (agentId: string) => readonly AgentView[];

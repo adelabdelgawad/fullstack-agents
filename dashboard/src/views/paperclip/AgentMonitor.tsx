@@ -19,7 +19,7 @@ const LED_COLOR: Record<OfficeState | "stuck", string> = {
   stuck: "oklch(58% 0.22 25)",
 };
 
-const TABS = ["Information", "Console", "Chat", "Herdr", "Status", "Issues", "Runs", "Terminal", "Team", "Scores"] as const;
+const TABS = ["Information", "Console", "Chat", "Herdr", "Status", "Issues", "Runs", "Tasks"] as const;
 type Tab = (typeof TABS)[number];
 const TAB_ICON: Record<Tab, string> = {
   Information: "ⓘ",
@@ -29,9 +29,7 @@ const TAB_ICON: Record<Tab, string> = {
   Status: "▣",
   Issues: "≡",
   Runs: "▶",
-  Terminal: "⌨",
-  Team: "⌥",
-  Scores: "★",
+  Tasks: "☑",
 };
 
 export function ago(iso: string | null): string {
@@ -108,25 +106,6 @@ function StatusTab({ data }: { data: AgentDetail }) {
   );
 }
 
-function IssuesTab({ data }: { data: AgentDetail }) {
-  return (
-    <div>
-      <div className="am-label">Open ({data.openIssues.length})</div>
-      {data.openIssues.length === 0 && <span className="am-dim">none</span>}
-      {data.openIssues.map((i) => (
-        <IssueLine key={i.id} issue={i} />
-      ))}
-      <div className="am-label" style={{ marginTop: 14 }}>
-        Recently done ({data.doneIssues.length})
-      </div>
-      {data.doneIssues.length === 0 && <span className="am-dim">none</span>}
-      {data.doneIssues.map((i) => (
-        <IssueLine key={i.id} issue={i} />
-      ))}
-    </div>
-  );
-}
-
 function RunsTab({ data }: { data: AgentDetail }) {
   return (
     <div>
@@ -143,72 +122,6 @@ function RunsTab({ data }: { data: AgentDetail }) {
           {r.error && <div className="am-error">{r.error}</div>}
         </div>
       ))}
-    </div>
-  );
-}
-
-function TerminalTab({ data }: { data: AgentDetail }) {
-  const text = data.runs[0]?.stdoutExcerpt;
-  return text ? <pre className="am-terminal">{text}</pre> : <span className="am-dim">no output captured</span>;
-}
-
-function TeamTab({ data }: { data: AgentDetail }) {
-  return (
-    <div>
-      <div className="am-label">Manager</div>
-      <div className="am-dim">{data.manager ? <span className="am-strong">{data.manager.name}</span> : "no one"}</div>
-      <div className="am-label" style={{ marginTop: 14 }}>
-        Reports ({data.reports.length})
-      </div>
-      {data.reports.length === 0 && <span className="am-dim">none</span>}
-      {data.reports.map((r) => (
-        <div key={r.id} className="am-dim">
-          {r.name}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function ScoreBar({ value }: { value: number }) {
-  return (
-    <div style={{ width: "100%", height: 5, background: "#1f4a2c", marginTop: 3, marginBottom: 10 }}>
-      <div style={{ width: `${Math.max(0, Math.min(100, value))}%`, height: "100%", background: "#5fdc7a" }} />
-    </div>
-  );
-}
-
-function ScoresTab({ data, rank, of }: { data: AgentDetail; rank: number | null; of: number }) {
-  const s = data.office.scores;
-  if (!s) return <span className="am-dim">scoring is off</span>;
-  return (
-    <div>
-      <div className="am-label">
-        Productivity ({s.productivity}
-        {rank !== null && ` · rank ${rank} of ${of}`})
-      </div>
-      <ScoreBar value={s.productivity} />
-      <div className="am-label">Efficiency ({s.efficiency})</div>
-      <ScoreBar value={s.efficiency} />
-      <div className="am-label" style={{ marginTop: 8 }}>
-        Feeds in
-      </div>
-      <div className="am-dim">
-        {data.openIssues.length} open, {data.doneIssues.length} recently done issues; spend and stuck minutes over the
-        score window.
-      </div>
-      {s.flag && (
-        <>
-          <div className="am-label" style={{ marginTop: 14 }}>
-            PA flag
-          </div>
-          <div style={{ color: "oklch(72% 0.19 30)" }}>{s.flag}</div>
-        </>
-      )}
-      <div className="am-label" style={{ marginTop: 14 }}>
-        PA last checked
-      </div>
-      <div className="am-dim">{s.lastCheckedAt ? ago(s.lastCheckedAt) : "not yet"}</div>
     </div>
   );
 }
@@ -272,7 +185,7 @@ function MonitorDesktop({
       </div>
       <div className="am-body">
         <div className="am-dock" role="tablist" aria-label="Agent views">
-          {TABS.filter((t) => !tabsFor || tabsFor(agentId).includes(t)).map((t) => (
+          {(tabsFor ? tabsFor(agentId) : TABS).map((t) => (
             <button
               key={t}
               role="tab"
@@ -299,8 +212,8 @@ function MonitorDesktop({
               x
             </button>
           </div>
-          <div className={`am-window-body${tab === "Information" || tab === "Console" || tab === "Chat" || tab === "Herdr" ? " am-dashboard" : ""}`}>
-            {(tab === "Information" || tab === "Console" || tab === "Chat" || tab === "Herdr") && render(tab, agentId, onClose)}
+          <div className={`am-window-body${tab !== "Status" && tab !== "Runs" ? " am-dashboard" : ""}`}>
+            {tab !== "Status" && tab !== "Runs" && render(tab, agentId, onClose)}
             <UpstreamTab tab={tab} data={data} />
           </div>
         </div>
@@ -313,11 +226,7 @@ function UpstreamTab({ tab, data }: { tab: Tab; data: AgentDetail }) {
   return (
     <>
       {tab === "Status" && <StatusTab data={data} />}
-      {tab === "Issues" && <IssuesTab data={data} />}
       {tab === "Runs" && <RunsTab data={data} />}
-      {tab === "Terminal" && <TerminalTab data={data} />}
-      {tab === "Team" && <TeamTab data={data} />}
-      {tab === "Scores" && <ScoresTab data={data} rank={null} of={0} />}
     </>
   );
 }
