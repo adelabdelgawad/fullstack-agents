@@ -34,13 +34,37 @@ PreToolUse/PostToolUse fire on TaskUpdate with its input; whether a plain subage
 owner or metadata field. Rule that follows: **we never read or write `~/.claude/tasks` files directly.** We observe
 the list only through hooks.
 
+## 2a. Phase 0 results (2026-12-04, Claude Code 2.1.336, Haiku; scratch repo, plugin hooks disabled)
+
+Verdict: **GO**, with the design changes marked ★ in §3.
+
+| Question | Observed |
+|---|---|
+| Status changes visible to hooks? | **Yes.** PreToolUse/PostToolUse fire on TaskCreate, TaskUpdate, TaskList with `tool_input`. PostToolUse of TaskUpdate carries `statusChange: {from, to}` and `success`; TaskCreate returns `{task: {id, subject, description}}`; TaskList returns the full list (`id, subject, status, blockedBy`). |
+| `TaskCompleted` block | Works: exit 2 kept the task `pending`; the model got the hook's text as the tool error. `TaskCompleted` fires **before** the update lands, and fires again for a blocked attempt — PostToolUse `success:false` is the truth, not `TaskCompleted`. |
+| Dependencies | `addBlockedBy` stored as `blocks`/`blockedBy` in the task file; TaskList hides blockers that are already completed. |
+| On-disk format | `<list>/<n>.json` = `{id, subject, description, status, blocks, blockedBy}`, plus `.lock`. No owner/metadata field. Headless runs use `<full session id>/`; interactive runs use `session-<first 8 of the original session id>/`. Still undocumented: not a supported interface. |
+| `--resume` | List intact (headless). |
+| `/compact` | List intact; SessionStart `source=compact`, same session id. |
+| `/clear` | List **carried over**: the new session (new id) gets `session-<new8>/.session-list` naming the original list. Hooks after the clear report the **new** session id; no payload carries a list id. (This is what the 186 `.session-list` files on this host are.) |
+| `CLAUDE_CODE_TASK_LIST_ID` | Two separate headless sessions shared one list (create in one, list and update in the other). |
+| Subagents | A general-purpose subagent did **not** get the task tools. Only the lead can update tasks. |
+| Tool loading | Interactive: the task tools are deferred, so the model loads them with ToolSearch once per session. |
+| Not tested | `deleted` status; teammates (agent teams); Opus/Sonnet behaviour (Haiku only); Codex (out of scope). |
+
 ## 3. Target design
 
 1. **The model tracks work with the built-in tools.** One task per deliverable, same granularity rule as today.
    Plugin `settings.json` sets `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`.
-2. **A hook mirror is our only reader.** `TaskCreated`, `TaskCompleted` (and PostToolUse on TaskUpdate if phase 0
-   shows it fires) write `~/.local/state/fullstack-agents/tasks/mirror/<session_id>.json`: id, subject,
-   description, status, updated. The dashboard and the stop-guard read this mirror instead of parsing Markdown.
+2. **A hook mirror is our only reader.** ★ PostToolUse on `TaskCreate|TaskUpdate|TaskList` is the single writer
+   (successful results only; a TaskList result replaces the whole mirror, which self-heals any missed event) into
+   `~/.local/state/fullstack-agents/tasks/mirror/<session_id>.json`: id, subject, description, status, blockedBy,
+   updated. `TaskCreated`/`TaskCompleted` are not mirror writers. The dashboard and the stop-guard read this mirror
+   instead of parsing Markdown.
+   ★ `/clear` gives a new session id over the same list: the SessionStart `source=clear` hook copies the mirror of
+   the session it replaces to the new id; the SessionEnd `reason=clear` hook (already wired in `task_lifecycle.py`)
+   records the old id keyed by the Claude process, as park does today for ledgers with open rows.
+   ★ Implementer subagents have no task tools: the lead owns every status change, as it owns ledger rows today.
 3. **The done gate moves into `TaskCompleted`.** For a task with a recorded acceptance spec, the hook runs the
    existing `task_evidence` check and blocks completion with the missing evidence as the message. This replaces the
    model calling `fsa-task accept/check/verify` by hand.
@@ -56,7 +80,7 @@ the list only through hooks.
 
 | Phase | Work | Exit check |
 |---|---|---|
-| 0. Spike (half a day, no product code) | In a scratch repo with `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`: log every hook payload for create/update/complete; test `/clear`, `--resume`, compaction, a subagent, two sessions sharing `CLAUDE_CODE_TASK_LIST_ID`; confirm a `TaskCompleted` block keeps the task open. | Written answers to every "not documented" item in §2. **Go/no-go gate:** without a reliable update signal (status changes other than completion), stop here. |
+| 0. Spike — **done 2026-12-04, GO (§2a)** | In a scratch repo with `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`: log every hook payload for create/update/complete; test `/clear`, `--resume`, compaction, a subagent, two sessions sharing `CLAUDE_CODE_TASK_LIST_ID`; confirm a `TaskCompleted` block keeps the task open. | Written answers to every "not documented" item in §2. **Go/no-go gate:** without a reliable update signal (status changes other than completion), stop here. |
 | 1. Mirror + dashboard | New `task_mirror.py` (hook writer, atomic JSON, one file per session); dashboard reads the mirror first and falls back to the ledger. | Dashboard tests for mirror cards; a live session's tasks show on 8766. |
 | 2. Stop-guard on the mirror | `stop_guard.py` counts open tasks from the mirror; ledger path kept only for v2 ledgers. | Existing stop-guard tests pass, plus mirror cases. |
 | 3. Done gate | `TaskCompleted` hook calls `task_evidence` for tasks with a spec; `task-tracking.md` rewritten to "use TaskCreate/TaskUpdate; specs via `fsa-task accept`". | Completing a task without evidence is blocked in a live session. |
@@ -89,5 +113,6 @@ spending a Bash call per status change.
 
 ## 7. Decisions needed from the user
 
-1. Approve phase 0 (spike only); later phases wait on its go/no-go result.
-2. Codex stays on the Markdown ledger for now — agree?
+1. ~~Approve phase 0~~ — approved and run 2026-12-04; result GO.
+2. ~~Codex stays on the Markdown ledger~~ — agreed 2026-12-04.
+3. Approve phase 1 (mirror + dashboard).
