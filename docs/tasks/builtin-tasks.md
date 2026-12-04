@@ -129,26 +129,51 @@ change; report, do not delete.
     {
       "evidence": "docs/tasks/builtin-tasks.md ## Plan, commit 04ef031",
       "text": "Implementation plan with fixed mirror API"
+    },
+    {
+      "evidence": "docs/tasks/builtin-tasks.md ## Plan",
+      "text": "Plan-lens review; confirmed gaps fixed in ## Plan (spec-only gate, payload shapes, updated stability, handoff prune)"
+    },
+    {
+      "evidence": "commit 017acce",
+      "text": "U1 task_mirror.py (Codex), U2 consumers (Codex), U2 repair: Claude-only lazy mirror fallback so the Codex bundle works"
+    },
+    {
+      "evidence": "commit 017acce",
+      "text": "Hook wiring: hooks/task-mirror, PostToolUse TaskCreate|TaskUpdate|TaskList, TaskCompleted, session-end/session-task lines"
+    },
+    {
+      "evidence": "commit 017acce",
+      "text": "Docs: task-tracking 'Built-in task list', task-flow SKILL line, BUILTIN_TASKS_PLAN §8, TASK_LIFECYCLE_DESIGN §16"
+    },
+    {
+      "evidence": "ledger EVID block",
+      "text": "Tests: dashboard 743 OK, codex 254 OK, vitest 252 OK; B1-B3 checks recorded pass"
+    },
+    {
+      "evidence": "/home/adel/.claude/projects/-tmp-claude-1000-s-305896541635-scratchpad-live-repo/",
+      "text": "Live interactive spike (Haiku, --plugin-dir working tree): mirror written, TaskCompleted blocked G1, /clear copied mirror to new id, stop-guard 'Open built-in tasks remain', no Agent|Task matcher misfire"
     }
   ],
   "evidence": [
     "docs/BUILTIN_TASKS_PLAN.md",
-    "docs/tasks/builtin-tasks.md"
+    "docs/tasks/builtin-tasks.md",
+    "Tests: dashboard 743 OK, codex 254 OK, vitest 252 OK (ledger EVID block holds recorded checks)"
   ],
   "goal": "Build fullstack-agents task tracking on Claude Code's built-in task list (phases 1-4 of docs/BUILTIN_TASKS_PLAN.md); Codex stays on the Markdown ledger",
   "identity": {
     "branch": "main",
     "checkout": "/home/adel/workspace/fullstack-agents",
     "detached": false,
-    "head": "899bc205478191f1f63d1b76e59712c15c6b0cd2",
+    "head": "017accebe8490a82581690563fca51809705356c",
     "root": "/home/adel/workspace/fullstack-agents",
     "schema": 1,
     "session_id": "e617fe69-d359-4483-be86-199290b1222a",
     "task_id": "builtin-tasks",
-    "written_at": "2026-12-04T14:14:25.859825Z"
+    "written_at": "2026-12-04T14:25:42.308534Z"
   },
   "next": {
-    "action": "scope_violation: see run implement-20261204-140413-2827291",
+    "action": "B4: bump version 3.119.5->3.120.0 in .claude-plugin/marketplace.json, plugins/fullstack-agents/.claude-plugin/plugin.json, plugins/fullstack-agents-codex/.codex-plugin/plugin.json; commit 'release 3.120.0: ...'; push main; fsa-release export HEAD; add CLAUDE_CODE_ENABLE_TODO_TOOLS=1 to ~/.claude/settings.json env; ask user to confirm 8766 dashboard restart (D4) then team-board lock deploy/restart/note; mark B4 done; fsa-task close",
     "owner": "lead"
   },
   "scope": {
