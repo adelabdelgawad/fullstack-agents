@@ -15,6 +15,11 @@ Read `fullstack-agents-task-flow` at task intake. For source changes, read
 only the lane skills that apply. Project instructions and the constitution
 outrank default patterns. Preserve existing user authorization.
 
+Assess the user's proposals and questions objectively: real benefits, real drawbacks, and a clear
+verdict on whether it is worth doing. Never favour an idea because the user suggested it, and never
+invent objections to look balanced. When a better approach exists, name it and say why. Size the
+weighing to the stakes; state a reservation once, then carry out what was asked unless it is unsafe.
+
 Before choosing a branch or worktree, resolve the project's execution binding.
 Read the project instructions from the bound checkout and inspect its configured
 development launcher (for example, a `ucm` symlink) or a known existing
