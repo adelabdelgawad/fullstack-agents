@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Card, DashState } from "../lib/types";
-import { InfoTab, TrackedTasks, prepareRunLog } from "../panel/InfoTab";
+import { InfoTab, RunsList, TrackedTasks, prepareRunLog } from "../panel/InfoTab";
 import { CardTerminal } from "../terminal/CardTerminal";
 import { IssuesPanel } from "./office/IssuesPanel";
 import { closePanel, focusNode, openCard, setView, store, useStore } from "../store";
@@ -310,6 +310,12 @@ function agentTab(model: BuildingModel, state: DashState | null, tab: AgentTab, 
   if (!card || !state) return null;
   if (tab === "Console") return <CardTerminal card={card} />;
   if (tab === "Issues") return <IssuesPanel issues={card.issues} />;
+  if (tab === "Runs")
+    return (
+      <div className="retro-panel">
+        <RunsList card={card} state={state} />
+      </div>
+    );
   if (tab === "Tasks")
     return (
       <div className="retro-panel">

@@ -84,13 +84,10 @@ it("renders dashboard tabs first and clears selection on Escape", () => {
     expect(render).toHaveBeenCalledWith("Console", "worker", expect.any(Function));
     act(() => tabs[4].click());
     expect(element.textContent).toContain("User prompt");
-    expect(element.textContent).toContain("Understood as: Lead understanding");
-    expect(Array.from(element.querySelectorAll("h3")).map((node) => node.textContent)).toEqual([
-      "In progress",
-      "Open",
-      "Unowned in this project",
-      "Recently done",
-    ]);
+    expect(element.querySelector(".oi-title")?.textContent).toBe("Lead understanding");
+    expect(Array.from(element.querySelectorAll("h3")).map((node) => node.textContent)).toEqual(["Open 1"]);
+    act(() => tabs[5].click());
+    expect(render).toHaveBeenCalledWith("Runs", "worker", expect.any(Function));
     act(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
     act(() => vi.advanceTimersByTime(250));
     expect(useStore.getState().selectedId).toBeNull();

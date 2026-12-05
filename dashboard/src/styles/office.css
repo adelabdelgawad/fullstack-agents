@@ -1509,34 +1509,141 @@ html.office-page aside#panel {
     border-top: 1px dashed #9aa3ad;
   }
 }
-.office-issues {
+/* Agent window Issues and Tasks tabs: always open, grouped, one column of readable cards. */
+.office-issues,
+.office-tasks {
   padding: 16px;
+  max-width: 980px;
+}
+.oi-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.oi-count {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.oi-count b {
+  color: var(--ink);
+}
+.oi-count.in_progress:not(.zero) {
+  border-color: var(--blue);
+}
+.oi-count.zero {
+  opacity: 0.55;
+}
+.oi-section > h3,
+.ot-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 18px 0 8px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.oi-section > h3 span,
+.ot-group span {
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--blue-bg);
+  color: var(--ink);
+  letter-spacing: 0;
 }
 .office-issue {
-  margin: 12px 0;
-  padding: 12px;
-  border: 1px solid currentColor;
+  margin: 0 0 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--muted);
+  border-radius: 6px;
+  background: var(--panel);
 }
-.office-issue-status {
-  font-size: 0.8em;
-  border: 1px solid currentColor;
-  padding: 2px 6px;
+.office-issue.in_progress {
+  border-left-color: var(--blue);
 }
-.office-issue-prompt {
+.office-issue.open {
+  border-left-color: var(--amber);
+}
+.office-issue.done,
+.office-issue.dropped {
+  opacity: 0.7;
+}
+.oi-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.oi-time {
+  margin-left: auto;
+  color: var(--muted);
+}
+.oi-title {
+  margin: 8px 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.oi-title.missing {
+  font-weight: 400;
+  font-style: italic;
+  color: var(--muted);
+}
+.oi-prompt {
+  margin: 0;
+  padding: 6px 10px;
+  border-left: 2px solid var(--line);
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.oi-prompt.clamped {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   overflow: hidden;
-  white-space: pre-wrap;
-  text-align: left;
-  width: 100%;
-  margin-top: 8px;
+}
+.oi-more {
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--blue);
   cursor: pointer;
+  font-size: 12px;
 }
-.office-issue-prompt.is-expanded {
+.ot-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+}
+.ot-done {
+  margin-left: auto;
+  font-weight: 600;
+}
+.office-tasks progress {
   display: block;
-  -webkit-line-clamp: unset;
+  width: 100%;
+  height: 6px;
+  margin: 8px 0 4px;
+  accent-color: var(--blue);
 }
-.office-issue p {
-  white-space: pre-wrap;
+.office-tasks .tracked-tasks {
+  max-height: none;
+  overflow: visible;
+  margin: 0;
+}
+.office-tasks .tracked-task {
+  grid-template-columns: 22px minmax(0, 1fr);
+  padding: 7px 0;
+}
+.ot-plan + .ot-plan {
+  margin-top: 24px;
 }

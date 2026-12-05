@@ -3,60 +3,60 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { IssuesPanel } from "./IssuesPanel";
 
-it("shows sections, prompts, understanding and accessible expansion", () => {
+const LONG = Array.from({ length: 6 }, (_, n) => `line ${n}`).join("\n");
+
+function mount(node: React.ReactNode) {
   const element = document.createElement("div");
   const root = createRoot(element);
+  act(() => root.render(node));
+  return { element, unmount: () => act(() => root.unmount()) };
+}
+
+it("leads with the understanding, quotes the prompt and hides empty sections", () => {
+  const { element, unmount } = mount(
+    <IssuesPanel
+      issues={{
+        in_progress: [
+          { id: "R1", text: LONG, understanding: "Build the office", status: "in_progress", at: null, done_at: null },
+        ],
+        open: [{ id: "R2", text: "Short prompt", understanding: "", status: "open", at: null, done_at: null }],
+        unowned: [],
+        done: [],
+      }}
+    />,
+  );
   try {
-    act(() =>
-      root.render(
-        <IssuesPanel
-          issues={{
-            in_progress: [
-              {
-                id: "I1",
-                text: "First line\nSecond line",
-                understanding: "Build the office",
-                status: "in_progress",
-                at: null,
-                done_at: null,
-              },
-            ],
-            open: [{ id: "I2", text: "Another prompt", understanding: "", status: "open", at: null, done_at: null }],
-            unowned: [],
-            done: [],
-          }}
-        />,
-      ),
-    );
     expect(Array.from(element.querySelectorAll("h3")).map((node) => node.textContent)).toEqual([
-      "In progress",
-      "Open",
-      "Unowned in this project",
-      "Recently done",
+      "In progress 1",
+      "Open 1",
     ]);
-    expect(element.textContent).toContain("Understood as: Build the office");
-    expect(element.textContent).toContain("Understood as: (no understanding recorded)");
-    const button = element.querySelector("button")!;
-    expect(button.textContent).toBe("First line\nSecond line");
-    expect(button.getAttribute("aria-expanded")).toBe("false");
-    act(() => button.click());
-    expect(button.getAttribute("aria-expanded")).toBe("true");
-    act(() => button.click());
-    expect(button.getAttribute("aria-expanded")).toBe("false");
+    expect(element.querySelector(".oi-summary")?.textContent).toContain("0 unowned in this project");
+    const titles = Array.from(element.querySelectorAll(".oi-title"));
+    expect(titles.map((node) => node.textContent)).toEqual(["Build the office", "(no understanding recorded)"]);
+    expect(titles[1].classList.contains("missing")).toBe(true);
+    const prompts = element.querySelectorAll(".oi-prompt");
+    expect(prompts[0].textContent).toBe(LONG);
+    expect(prompts[0].classList.contains("clamped")).toBe(true);
+    expect(prompts[1].classList.contains("clamped")).toBe(false);
+    const buttons = element.querySelectorAll("button");
+    expect(buttons.length).toBe(1);
+    expect(buttons[0].getAttribute("aria-expanded")).toBe("false");
+    act(() => buttons[0].click());
+    expect(buttons[0].getAttribute("aria-expanded")).toBe("true");
+    expect(buttons[0].textContent).toBe("Show less");
+    expect(prompts[0].classList.contains("clamped")).toBe(false);
     expect(element.querySelector("a")).toBeNull();
   } finally {
-    act(() => root.unmount());
+    unmount();
   }
 });
 
-it("renders empty sections when inbox data is unavailable", () => {
-  const element = document.createElement("div");
-  const root = createRoot(element);
+it("says so when there are no issues", () => {
+  const { element, unmount } = mount(<IssuesPanel />);
   try {
-    act(() => root.render(<IssuesPanel />));
-    expect(element.querySelectorAll("section").length).toBe(4);
-    expect(element.querySelectorAll(".am-dim").length).toBe(4);
+    expect(element.querySelectorAll("section").length).toBe(0);
+    expect(element.textContent).toContain("No issues for this session.");
   } finally {
-    act(() => root.unmount());
+    unmount();
   }
 });

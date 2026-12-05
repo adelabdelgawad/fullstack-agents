@@ -6,11 +6,11 @@ import { cardAgents, FLAG_TEXT, STATE_TEXT } from "../lib/cards";
 import { ago, esc, fmtCost, fmtTokens, modelFamily, modelShort } from "../lib/format";
 import { lastPara, mdHtml, saidHtml } from "../lib/markup";
 import type { Card, DashState, Session, SessionQuestion } from "../lib/types";
-import { store } from "../store";
+import { store, useStore } from "../store";
 import { openAgent } from "../components/OutDialog";
 import { COPY_ICON, copyDoc, resumeHtml } from "./docs";
 import { allLiveItems, liveHtml, liveSets, liveTotal } from "./RunCards";
-import { taskListHtml, taskProgressHtml } from "./TaskList";
+import { taskListHtml, taskProgressHtml, taskTabHtml } from "./TaskList";
 import {
   dismiss,
   duration,
@@ -595,12 +595,24 @@ function clickInfo(event: React.MouseEvent, card: Card, state: DashState, root: 
     void copyDoc(button as HTMLButtonElement, state);
 }
 
+// The agent window's Runs tab: the card's worker and audit runs, always listed; a click opens result and log.
+export function RunsList({ card, state }: { card: Card; state: DashState }) {
+  const root = useRef<HTMLDivElement>(null),
+    openRun = useStore((s) => s.openRun);
+  useEffect(() => syncLog(card, openRun), [card, openRun]);
+  if (!card.runs.length) return <p className="am-dim office-tasks-empty">No worker or audit runs for this session.</p>;
+  return (
+    <div
+      ref={root}
+      className="office-runs"
+      onClick={(event) => clickInfo(event, card, state, root.current)}
+      dangerouslySetInnerHTML={{ __html: `<ul class="tasks">${runTasks(card, openRun)}</ul>` }}
+    />
+  );
+}
+
 export function TrackedTasks({ card }: { card: Card }) {
-  const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (root.current) fitTaskLists(root.current);
-  }, [card]);
-  return <div ref={root} dangerouslySetInnerHTML={{ __html: taskListHtml(card) }} />;
+  return <div className="office-tasks" dangerouslySetInnerHTML={{ __html: taskTabHtml(card) }} />;
 }
 
 export function InfoTab({

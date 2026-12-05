@@ -162,8 +162,34 @@ function tileHoverText(key: string, items: any[]): string {
   return lines.join("\n");
 }
 
+const trackedSessions = (c: Card) => c.sessions.filter((s) => s.task_tracking && Object.keys(s.task_tracking).length);
+
+const STATUS_ORDER: Record<string, number> = {
+  in_progress: 0,
+  running: 0,
+  verifying: 1,
+  blocked: 2,
+  pending: 3,
+  done: 4,
+  skipped: 5,
+  canceled: 6,
+};
+
+const sortedItems = (t: any): any[] =>
+  [...t.items].sort(
+    (a, b) => Number(taskIsActive(b)) - Number(taskIsActive(a)) || STATUS_ORDER[a.status] - STATUS_ORDER[b.status],
+  );
+
+function planSource(s: any, t: any): string {
+  return t.file
+    ? `<a class="tp-file" href="${esc(`/api/doc?sid=${encodeURIComponent(s.id)}&path=${encodeURIComponent(t.file)}`)}" target="_blank" rel="noopener">${esc(t.relative_file)}</a>`
+    : `<span class="tp-file">Built-in tasks</span>`;
+}
+
+const percentDone = (t: any): number => (t.total ? Math.round((t.completed / t.total) * 100) : 0);
+
 export function taskListHtml(c: Card): string {
-  const sessions = c.sessions.filter((s) => s.task_tracking && Object.keys(s.task_tracking).length);
+  const sessions = trackedSessions(c);
   if (!sessions.length) return "";
   const body = sessions
     .map((s) => {
@@ -181,31 +207,14 @@ export function taskListHtml(c: Card): string {
           );
         })
         .join("");
-      const order: Record<string, number> = {
-        in_progress: 0,
-        running: 0,
-        verifying: 1,
-        blocked: 2,
-        pending: 3,
-        done: 4,
-        skipped: 5,
-        canceled: 6,
-      };
-      const sorted = [...t.items].sort(
-        (a, b) => Number(taskIsActive(b)) - Number(taskIsActive(a)) || order[a.status] - order[b.status],
-      );
-      const source = t.file
-        ? `<a class="tp-file" href="${esc(`/api/doc?sid=${encodeURIComponent(s.id)}&path=${encodeURIComponent(t.file)}`)}" target="_blank" rel="noopener">${esc(t.relative_file)}</a>`
-        : `<span class="tp-file">Built-in tasks</span>`;
-      const percent = t.total ? Math.round((t.completed / t.total) * 100) : 0;
       return retroCardHtml(
         `<article class="tracked-plan"><div class="tp-head"><div class="tp-title"><b>${esc(t.title || "Tasks")}</b>` +
-          `${source}</div>` +
-          `<div class="tp-done"><b>${esc(t.completed)}/${esc(t.total)} done</b><span>${percent}%</span></div></div>` +
+          `${planSource(s, t)}</div>` +
+          `<div class="tp-done"><b>${esc(t.completed)}/${esc(t.total)} done</b><span>${percentDone(t)}%</span></div></div>` +
           `${t.format === "v2" ? sessionStateHtml(t.session_state) : ""}\n      ` +
           `<progress max="${esc(Math.max(t.total, 1))}" value="${esc(t.completed)}" aria-label="Completed tasks"></progress>` +
           `<div class="task-counts">${tiles}</div><ul class="tracked-tasks" tabindex="0" aria-label="Tasks; scroll for more">` +
-          `${sorted.map((item) => taskRow(t, item)).join("")}</ul></article>`,
+          `${sortedItems(t).map((item) => taskRow(t, item)).join("")}</ul></article>`,
         "tracked-plan-frame",
       );
     })
@@ -214,4 +223,40 @@ export function taskListHtml(c: Card): string {
     done = ok.reduce((n, t) => n + (t.completed || 0), 0),
     all = ok.reduce((n, t) => n + (t.total || 0), 0);
   return infoSection(c, "task-list", "Tasks", body, all ? `<span class="chip">${done}/${all} done</span>` : "");
+}
+
+// The agent window's Tasks tab: always open, grouped by what needs attention, no tiles and no inner scroll box.
+const TAB_GROUPS: [string, string[]][] = [
+  ["Now", ["in_progress", "running", "verifying"]],
+  ["Blocked", ["blocked"]],
+  ["Up next", ["pending"]],
+  ["Done", ["done", "skipped", "canceled"]],
+];
+
+export function taskTabHtml(c: Card): string {
+  const sessions = trackedSessions(c);
+  if (!sessions.length) return `<p class="am-dim office-tasks-empty">No tracked tasks for this session.</p>`;
+  return sessions
+    .map((s) => {
+      const t: any = s.task_tracking;
+      if (t.error) return `<div role="alert" class="snip"><b>${esc(s.name || s.id)}</b>: ${esc(t.error)}</div>`;
+      const items = sortedItems(t);
+      const groups = TAB_GROUPS.map(([label, statuses]) => {
+        const rows = items.filter((item) =>
+          statuses.includes(effectiveStatus(item) === "waiting_worker" ? "in_progress" : item.status),
+        );
+        return rows.length
+          ? `<h4 class="ot-group">${esc(label)} <span>${rows.length}</span></h4>` +
+              `<ul class="tracked-tasks" aria-label="${esc(label)}">${rows.map((item) => taskRow(t, item)).join("")}</ul>`
+          : "";
+      }).join("");
+      return (
+        `<section class="ot-plan" aria-label="${esc(t.title || "Tasks")}"><header class="ot-head">` +
+        `<b>${esc(t.title || "Tasks")}</b>${planSource(s, t)}` +
+        `<span class="ot-done">${esc(t.completed)}/${esc(t.total)} done · ${percentDone(t)}%</span></header>` +
+        `<progress max="${esc(Math.max(t.total, 1))}" value="${esc(t.completed)}" aria-label="Completed tasks"></progress>` +
+        `${t.format === "v2" ? sessionStateHtml(t.session_state) : ""}${groups}</section>`
+      );
+    })
+    .join("");
 }

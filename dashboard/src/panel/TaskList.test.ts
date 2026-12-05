@@ -130,3 +130,32 @@ describe("status count tile hover", () => {
     expect((tile.match(/title="/g) || []).length).toBe(1);
   });
 });
+
+describe("agent window Tasks tab", () => {
+  it("lists every task grouped and open, with no collapsed section or tiles", async () => {
+    const { taskTabHtml } = await import("./TaskList");
+    const c = card(
+      [
+        { id: "A", status: "done", title: "Finished" },
+        { id: "B", status: "in_progress", title: "Working" },
+        { id: "C", status: "pending", title: "Next" },
+      ],
+      { done: 1, in_progress: 1, pending: 1 },
+    );
+    const box = document.createElement("div");
+    box.innerHTML = taskTabHtml(c);
+    expect(box.querySelector("details")).toBeNull();
+    expect(box.querySelector(".tt-tile")).toBeNull();
+    expect(Array.from(box.querySelectorAll(".ot-group")).map((h) => h.textContent)).toEqual([
+      "Now 1",
+      "Up next 1",
+      "Done 1",
+    ]);
+    expect(box.querySelectorAll(".tracked-task").length).toBe(3);
+  });
+
+  it("states when there is nothing tracked", async () => {
+    const { taskTabHtml } = await import("./TaskList");
+    expect(taskTabHtml({ ...card([], {}), sessions: [] } as unknown as Card)).toContain("No tracked tasks");
+  });
+});

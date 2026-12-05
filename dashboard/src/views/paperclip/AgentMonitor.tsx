@@ -106,26 +106,6 @@ function StatusTab({ data }: { data: AgentDetail }) {
   );
 }
 
-function RunsTab({ data }: { data: AgentDetail }) {
-  return (
-    <div>
-      {data.runs.length === 0 && <span className="am-dim">none</span>}
-      {data.runs.map((r) => (
-        <div key={r.runId} className="am-run">
-          <div className="am-run-head">
-            <span>
-              {r.status}
-              {r.invocationSource ? ` · ${r.invocationSource}` : ""}
-            </span>
-            <span className="am-dim">{ago(r.startedAt)}</span>
-          </div>
-          {r.error && <div className="am-error">{r.error}</div>}
-        </div>
-      ))}
-    </div>
-  );
-}
-
 function useClock() {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -212,8 +192,8 @@ function MonitorDesktop({
               x
             </button>
           </div>
-          <div className={`am-window-body${tab !== "Status" && tab !== "Runs" ? " am-dashboard" : ""}`}>
-            {tab !== "Status" && tab !== "Runs" && render(tab, agentId, onClose)}
+          <div className={`am-window-body${tab !== "Status" ? " am-dashboard" : ""}`}>
+            {tab !== "Status" && render(tab, agentId, onClose)}
             <UpstreamTab tab={tab} data={data} />
           </div>
         </div>
@@ -226,7 +206,6 @@ function UpstreamTab({ tab, data }: { tab: Tab; data: AgentDetail }) {
   return (
     <>
       {tab === "Status" && <StatusTab data={data} />}
-      {tab === "Runs" && <RunsTab data={data} />}
     </>
   );
 }
