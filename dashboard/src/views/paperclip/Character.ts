@@ -22,7 +22,12 @@ export type AgentMenuDetail = { agentId: string; x: number; y: number };
 export class Character extends PaperclipCharacter {
   constructor(options: Options) {
     super(walksIn(options.mapRenderer) ? options : { ...options, spawnTile: undefined });
-    // Upstream only handles a left tap (open the agent window); a right-click opens the session's menu.
+    // Upstream's tap handler (added later, in show()) opens the full-screen agent window, and Pixi emits pointertap
+    // for the right button too, right after rightclick; registered first, this keeps a right-click from reaching it.
+    this.sprite.container.on("pointertap", (event) => {
+      if (event.button === 2) event.stopImmediatePropagation();
+    });
+    // A right-click opens the session's menu instead.
     this.sprite.container.on("rightclick", (event) => {
       event.stopPropagation();
       const detail: AgentMenuDetail = { agentId: this.agentId, x: event.clientX, y: event.clientY };
