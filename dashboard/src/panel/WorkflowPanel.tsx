@@ -113,7 +113,7 @@ export function WorkflowPanel({ card, state }: { card: Card; state: DashState })
     Agents: <RunsList card={card} state={state} />,
   };
   return (
-    <aside className={`wf-panel${open ? "" : " is-collapsed"}`} aria-label="Workflow">
+    <section className={`wf-panel${open ? "" : " is-collapsed"}`} aria-label="Workflow">
       <button type="button" className="wf-head" aria-expanded={open} onClick={toggle}>
         <span aria-hidden="true">{open ? "⌄" : "›"}</span>
         <b>Workflow</b>
@@ -140,7 +140,7 @@ export function WorkflowPanel({ card, state }: { card: Card; state: DashState })
           </div>
         </>
       )}
-    </aside>
+    </section>
   );
 }
 
