@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { Card, DashState } from "../lib/types";
-import { SessionSidebar } from "./SessionSidebar";
+import { SessionSidebar, WithSidebar } from "./SessionSidebar";
 
 const tracking = {
   title: "Plan",
@@ -104,4 +104,28 @@ it("lists the session's questions newest first with their answers and state", as
   expect(rows[0].textContent).toContain("No answer yet");
   expect(rows[1].querySelector(".wf-answer")?.textContent).toContain("A lint error.");
   expect(head(element, "questions").querySelector(".wf-count")?.textContent).toBe("1 open · 2");
+});
+
+it("collapses the whole sidebar column to a labelled strip right of the view, and remembers it", () => {
+  const element = document.createElement("div");
+  root = createRoot(element);
+  act(() =>
+    root!.render(
+      <WithSidebar card={card(tracking)} state={state}>
+        <p>view</p>
+      </WithSidebar>,
+    ),
+  );
+  const toggle = () => element.querySelector<HTMLButtonElement>(".wf-side > .col-toggle")!;
+  expect(element.querySelector(".wf-side .wf-panel")).not.toBeNull();
+  expect(toggle().textContent).toBe("›");
+  act(() => toggle().click());
+  expect(element.querySelector(".wf-panel")).toBeNull();
+  expect(element.querySelector(".wf-side.is-collapsed > .col-strip")?.textContent).toBe("Workflow & Questions");
+  expect(toggle().getAttribute("aria-label")).toBe("Expand workflow & questions");
+  expect(toggle().textContent).toBe("‹");
+  expect(localStorage.getItem("sidebar:column:open")).toBe("0");
+  expect(element.querySelector(".wf-main")?.textContent).toBe("view");
+  act(() => element.querySelector<HTMLButtonElement>(".col-strip")!.click());
+  expect(element.querySelector(".wf-side .wf-panel")).not.toBeNull();
 });

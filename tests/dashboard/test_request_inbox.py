@@ -297,9 +297,9 @@ class RequestCliTests(RequestInboxTestCase):
         ledger = request_inbox.session_ledgers(str(self.root))[SESSION]
         self.assertEqual(ledger["format"], "requests")
         self.assertEqual([(item["id"], item["title"], item["status"]) for item in ledger["items"]], [
-            (received, "please fix the login bug", "pending"),
+            (received, f"Understanding request {received}…", "pending"),
             (understood, "Fullscreen button beside the clock", "in_progress"),
-            (finished, "rename the tab", "done"),
+            (finished, f"Request {finished}", "done"),
         ])
         self.assertEqual((ledger["total"], ledger["completed"]), (3, 1))
 

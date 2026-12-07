@@ -1,0 +1,55 @@
+/* CollapsibleColumn: a side column with a toggle at its vertical middle that collapses it to a labelled strip. */
+.col {
+  position: relative;
+  flex: none;
+  min-height: 0;
+}
+.col.is-collapsed {
+  width: 30px;
+  border: 1px solid var(--line, #222b3a);
+  border-radius: 6px;
+  background: var(--panel, #0f1520);
+}
+.col-toggle {
+  position: absolute;
+  top: 50%;
+  z-index: 40;
+  width: 14px;
+  height: 40px;
+  padding: 0;
+  transform: translateY(-50%);
+  border: none;
+  background: none;
+  color: var(--muted, #8b95a7);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.col-left > .col-toggle {
+  right: -11px;
+}
+.col-right > .col-toggle {
+  left: -11px;
+}
+.col-toggle:hover,
+.col-toggle:focus-visible,
+.col-strip:hover,
+.col-strip:focus-visible {
+  color: var(--blue, #6aa8ff);
+}
+.col-strip {
+  width: 100%;
+  height: 100%;
+  padding: 12px 0;
+  border: none;
+  background: none;
+  color: var(--muted, #8b95a7);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  cursor: pointer;
+}

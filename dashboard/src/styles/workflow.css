@@ -38,7 +38,7 @@
 /* Wide: side by side, each column as tall as the window and scrolling on its own; a console fills its column. */
 @container (min-width: 760px) {
   .wf-inner {
-    grid-template-columns: minmax(0, 1fr) 300px;
+    grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: minmax(0, 1fr);
     align-items: stretch;
     overflow: hidden;
@@ -49,7 +49,13 @@
   .wf-main:has(> :is(.herdr-detail, .assist-chat, .host-herdr)) {
     overflow: hidden;
   }
-  .wf-inner > .wf-panel {
+  .wf-inner > .wf-side {
+    height: 100%;
+  }
+  .wf-side:not(.is-collapsed) {
+    width: 300px;
+  }
+  .wf-side > .wf-panel {
     height: 100%;
     overflow: hidden;
   }
@@ -237,4 +243,20 @@
   margin-top: 4px;
   font-size: 12px;
   word-break: break-word;
+}
+
+/* Narrow: the column sits below the view, so its toggle hides and the collapsed strip lies flat as a bar. */
+@container (max-width: 759px) {
+  .wf-side > .col-toggle {
+    display: none;
+  }
+  .wf-side.is-collapsed {
+    width: auto;
+  }
+  .wf-side > .col-strip {
+    padding: 8px 12px;
+    writing-mode: horizontal-tb;
+    transform: none;
+    text-align: left;
+  }
 }

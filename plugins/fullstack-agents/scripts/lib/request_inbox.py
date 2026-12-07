@@ -217,10 +217,11 @@ def _request_status(entry):
 
 
 def _request_title(entry):
+    """Claude's understanding (the classification note); never the prompt's raw text."""
     if entry["note"]:
         return _preview(entry["note"])
-    lines = [line.strip() for line in entry["text"].splitlines()]
-    return _preview(next((line for line in lines if line and not line.startswith("<")), entry["text"].strip()))
+    understood = entry["class"] not in OPEN_CLASSES or entry["_done"] is not None
+    return f"Request {entry['id']}" if understood else f"Understanding request {entry['id']}…"
 
 
 def session_ledgers(cwd):

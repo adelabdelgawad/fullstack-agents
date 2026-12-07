@@ -286,6 +286,16 @@ const noCanvasMenu = (event: MouseEvent) => {
   if (event.target instanceof HTMLCanvasElement) event.preventDefault();
 };
 
+const FLOOR_FULLSCREEN = '.office-paperclip button:is([aria-label="Fullscreen"], [aria-label="Exit fullscreen"])';
+
+/** The floor's own fullscreen button takes the whole Office instead, so the running sessions stay on the screen. */
+const officeFullscreen = (event: MouseEvent<HTMLElement>) => {
+  if (!(event.target instanceof Element) || !event.target.closest(FLOOR_FULLSCREEN)) return;
+  event.stopPropagation();
+  if (document.fullscreenElement) void document.exitFullscreen();
+  else void event.currentTarget.requestFullscreen?.();
+};
+
 function OfficeBuilding({ hosts }: { hosts: OfficeHost[] }) {
   const model = useOfficeBuilding(hosts);
   const { menu, setMenu, go } = model;
@@ -294,7 +304,12 @@ function OfficeBuilding({ hosts }: { hosts: OfficeHost[] }) {
   const [roster, setRoster] = useState<HTMLElement | null>(null);
   const [pane, setPane] = useState<HTMLElement | null>(null);
   return (
-    <section className="office-view" aria-label="Live session office" onContextMenu={noCanvasMenu}>
+    <section
+      className="office-view"
+      aria-label="Live session office"
+      onContextMenu={noCanvasMenu}
+      onClickCapture={officeFullscreen}
+    >
       <RunningSessions slot={setRoster} />
       <div className="office-pane" ref={setPane}>
         <div className="office-toolbar">

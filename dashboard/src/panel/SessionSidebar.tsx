@@ -2,6 +2,7 @@ import { useEffect, useReducer, useState, type ReactNode } from "react";
 import { nodeUrl } from "../lib/api";
 import { mdHtml } from "../lib/markup";
 import type { Card, DashState, SessionQuestion } from "../lib/types";
+import { CollapsibleColumn } from "../components/CollapsibleColumn";
 import { questionsOf, RunsList, syncQuestions } from "./InfoTab";
 import { effectiveStatus, taskIsActive, taskStatusIcon, taskStatusLabel } from "./TaskList";
 import "../styles/workflow.css";
@@ -221,13 +222,15 @@ export function SessionSidebar({ card, state }: { card: Card; state: DashState }
   );
 }
 
-/** A view with the session sidebar docked on its right, or below it where the space is narrow. */
+/** A view with the session sidebar docked on its right (collapsible to a strip), or below it where the space is narrow. */
 export function WithSidebar({ card, state, children }: { card: Card; state: DashState; children: ReactNode }) {
   return (
     <div className="wf-host">
       <div className="wf-inner">
         <div className="wf-main">{children}</div>
-        <SessionSidebar card={card} state={state} />
+        <CollapsibleColumn label="Workflow & Questions" side="right" storageKey="sidebar:column:open" className="wf-side">
+          <SessionSidebar card={card} state={state} />
+        </CollapsibleColumn>
       </div>
     </div>
   );

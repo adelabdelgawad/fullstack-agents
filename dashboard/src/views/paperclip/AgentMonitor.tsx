@@ -1,7 +1,7 @@
 // Fork of Paperclip Office AgentMonitor.tsx, upstream 9ef9f29.
 // Adds per-agent dashboard Information/Console/Chat/Herdr tabs and a shell that pauses the floor. In the Office view
 // the shell docks into the pane right of the running sessions (officeSlots), so the top bar and roster stay in view;
-// its fullscreen button takes the whole screen.
+// its fullscreen button puts the whole Office, roster included, on the screen.
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useOfficeSlots } from "./officeSlots";
@@ -167,6 +167,9 @@ function MonitorDesktop({
         <span className="am-topbar-spacer" />
         <span className="am-clock">{clock.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
         <FullscreenButton />
+        <button type="button" className="am-icon am-window-close" onClick={onClose} aria-label="Close monitor" title="Close">
+          ✕
+        </button>
       </div>
       <div className="am-body">
         <div className="am-dock" role="tablist" aria-label="Agent views">
@@ -193,9 +196,6 @@ function MonitorDesktop({
               <i />
             </span>
             <span className="am-window-title">{tab}</span>
-            <button className="am-window-close" onClick={onClose} aria-label="Close monitor">
-              x
-            </button>
           </div>
           <div className={`am-window-body${tab !== "Status" ? " am-dashboard" : ""}`}>
             {tab !== "Status" && render(tab, agentId, onClose)}
@@ -226,20 +226,22 @@ function useFullscreenElement(): Element | null {
   return element;
 }
 
-/** Puts the agent's window (its backdrop) in browser fullscreen, or takes it out. */
+/** Puts the whole Office (running sessions, this window and its sidebar) in browser fullscreen, or the window alone
+ * where there is no Office around it; or takes it out. */
 function FullscreenButton() {
   const ref = useRef<HTMLButtonElement>(null);
   const full = useFullscreenElement();
   const own = Boolean(full && ref.current && full.contains(ref.current));
   const toggle = () => {
     if (own) void document.exitFullscreen();
-    else void ref.current?.closest<HTMLElement>(".am-backdrop")?.requestFullscreen?.();
+    else void (ref.current?.closest<HTMLElement>(".office-view") ?? ref.current?.closest<HTMLElement>(".am-backdrop"))
+      ?.requestFullscreen?.();
   };
   return (
     <button
       ref={ref}
       type="button"
-      className="am-fullscreen"
+      className="am-icon am-fullscreen"
       aria-pressed={own}
       aria-label={own ? "Exit fullscreen" : "Fullscreen"}
       title={own ? "Exit fullscreen" : "Fullscreen"}
@@ -304,8 +306,8 @@ function MonitorShell({
 }) {
   const { pane } = useOfficeSlots();
   const full = useFullscreenElement();
-  // While the office floor itself is fullscreen, only what is inside it shows: stay there instead of the pane.
-  const docked = pane && !(full && !full.classList.contains("am-backdrop"));
+  // While something without the pane is fullscreen (the floor itself), only what is inside it shows: stay there.
+  const docked = pane && (!full || full.contains(pane));
   const shell = (
     <div className={`am-backdrop${docked ? " am-docked" : ""}`} onClick={close}>
       <style>{AM_CSS}</style>
@@ -337,8 +339,8 @@ const AM_CSS = `
 .am-backdrop.am-docked { position: absolute; z-index: 50; }
 .am-backdrop.am-docked .am-shell { width: 100%; height: 100%; }
 .am-backdrop:fullscreen .am-shell { width: 100vw; height: 100vh; }
-.am-fullscreen { background: none; border: 1px solid #1f4a2c; color: #9df0b0; cursor: pointer; font-family: inherit; font-size: 13px; line-height: 1; padding: 2px 6px; }
-.am-fullscreen:hover, .am-fullscreen:focus-visible { border-color: #5fdc7a; color: #eafff0; }
+.am-icon { background: none; border: none; color: #9df0b0; cursor: pointer; font-family: inherit; font-size: 15px; line-height: 1; padding: 2px 4px; }
+.am-icon:hover, .am-icon:focus-visible { color: #eafff0; }
 .am-bezel { display: flex; flex-direction: column; flex: 1; min-height: 0; box-sizing: border-box; width: 100%; background: #2b2d31; border: 3px solid #17181a; box-shadow: 4px 4px 0 #17181a, inset 0 0 0 2px #3c3f45; padding: 14px 14px 0; }
 .am-screen-area { position: relative; width: 100%; flex: 1; min-height: 0; background: #000; overflow: hidden; border: 2px solid #101113; }
 .am-chin { display: flex; align-items: center; gap: 8px; padding: 8px 10px; }
@@ -369,7 +371,6 @@ const AM_CSS = `
 .am-dots { display: flex; gap: 3px; }
 .am-dots i { width: 6px; height: 6px; border-radius: 50%; background: #1f4a2c; display: block; }
 .am-window-title { color: #9df0b0; flex: 1; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
-.am-window-close { background: none; border: 1px solid #1f4a2c; color: #9df0b0; cursor: pointer; font-family: inherit; padding: 1px 6px; }
 .am-window-body { flex: 1; overflow-y: auto; padding: 12px; scrollbar-width: thin; scrollbar-color: #1f4a2c #02130a; }
 .am-window-body::-webkit-scrollbar { width: 8px; }
 .am-window-body::-webkit-scrollbar-track { background: #02130a; }
