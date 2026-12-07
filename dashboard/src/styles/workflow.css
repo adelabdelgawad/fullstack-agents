@@ -1,30 +1,64 @@
 /* The Workflow panel: docked right of a session's view when there is room, below it when narrow. */
-.wf-host {
-  container-type: inline-size;
+/* The host fills its window: the session view and the panel scroll on their own, never the whole window. */
+.am-window-body.am-dashboard:has(> .wf-host) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.pbody > .wf-host,
+.am-window-body > .wf-host {
+  flex: 1;
+  min-height: 0;
 }
 
+.wf-host {
+  container-type: inline-size;
+  height: 100%;
+  min-height: 0;
+}
+
+/* Narrow: the view and the panel stack and scroll together. */
 .wf-inner {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   align-items: start;
+  height: 100%;
+  overflow-y: auto;
 }
 
+.wf-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Wide: side by side, each column as tall as the window and scrolling on its own; a console fills its column. */
 @container (min-width: 760px) {
   .wf-inner {
     grid-template-columns: minmax(0, 1fr) 300px;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+    overflow: hidden;
   }
   .wf-inner:has(> .wf-panel.is-collapsed) {
     grid-template-columns: minmax(0, 1fr) auto;
   }
-  .wf-inner > .wf-panel {
-    position: sticky;
-    top: 0;
+  .wf-main {
+    overflow-y: auto;
   }
-}
-
-.wf-main {
-  min-width: 0;
+  .wf-main:has(> :is(.herdr-detail, .assist-chat, .host-herdr)) {
+    overflow: hidden;
+  }
+  .wf-inner > .wf-panel {
+    max-height: 100%;
+    overflow: hidden;
+  }
+  .wf-inner > .wf-panel.is-collapsed {
+    align-self: start;
+  }
 }
 
 .wf-panel {
@@ -92,8 +126,9 @@
 }
 
 .wf-body {
+  flex: 1;
+  min-height: 0;
   padding: 10px 8px;
-  max-height: 70vh;
   overflow-y: auto;
 }
 
