@@ -3,6 +3,7 @@ import { nodeUrl } from "../lib/api";
 import { mdHtml } from "../lib/markup";
 import type { Card, DashState, SessionQuestion } from "../lib/types";
 import { CollapsibleColumn } from "../components/CollapsibleColumn";
+import { bucketStatus } from "../lib/taskStatus";
 import { questionsOf, RunsList, syncQuestions } from "./InfoTab";
 import { effectiveStatus, taskIsActive, taskStatusIcon, taskStatusLabel } from "./TaskList";
 import "../styles/workflow.css";
@@ -13,7 +14,7 @@ type GroupId = "workflow" | "questions";
 const GROUPS: GroupId[] = ["workflow", "questions"];
 const OPEN_KEY = "sidebar:open";
 const CLOSED = new Set(["done", "skipped", "canceled"]);
-const NOW = new Set(["in_progress", "running", "verifying", "waiting_worker"]);
+const NOW = new Set(["in_progress", "verifying"]);
 
 function readOpen(): GroupId {
   try {
@@ -33,7 +34,7 @@ function trackingOf(card: Card): { sid: string; t: any } | null {
 function TodoRow({ item }: { item: any }) {
   const status = effectiveStatus(item);
   const closed = CLOSED.has(item.status);
-  const now = NOW.has(status);
+  const now = NOW.has(bucketStatus(item));
   const hover = [`${item.id}: ${item.title}`, taskStatusLabel(status), item.note].filter(Boolean).join("\n");
   return (
     <li className={`wf-todo${closed ? " is-closed" : ""}${now ? " is-now" : ""}`} title={hover}>
@@ -48,7 +49,7 @@ function Todos({ tracking }: { tracking: { t: any } | null }) {
   const { t } = tracking;
   if (t.error) return <p role="alert" className="wf-empty">Task list needs attention: {t.error}</p>;
   const items: any[] = t.items || [];
-  const now = items.filter((item) => NOW.has(effectiveStatus(item))).length;
+  const now = items.filter((item) => NOW.has(bucketStatus(item))).length;
   const blocked = items.filter((item) => effectiveStatus(item) === "blocked").length;
   return (
     <>

@@ -591,56 +591,45 @@ class PruneTests(LifecycleTestCase):
         self.assertFalse(expired.exists())
 
 
-class WaitingWorkerTests(unittest.TestCase):
-    """FSA2 cause (b): a row whose open blockers are all live worker runs reads as waiting, not blocked."""
+class WaitingRowTests(unittest.TestCase):
+    """A row whose open blockers are all worker blockers or row dependencies reads as waiting, not blocked."""
 
-    class FakeRepo:
-        def __init__(self, runs):
-            self.runs = runs
+    def test_row_wait_blocks_only_on_user_or_external_blockers(self):
+        wait = dash.task_rules.row_wait
+        self.assertEqual(wait([{"kind": "worker", "text": "lead backend check running"}]), ("waiting_worker", "worker"))
+        self.assertEqual(wait([{"kind": "row", "text": "H1a"}]), ("waiting_row", "H1a"))
+        self.assertEqual(wait([{"kind": "row", "text": "H1a"}, {"kind": "worker", "text": "r1"}]),
+                         ("waiting_row", "H1a, worker"))
+        self.assertIsNone(wait([{"kind": "worker", "text": "r1"}, {"kind": "user", "text": ""}]))
+        self.assertIsNone(wait([{"kind": "external", "class": "capacity", "text": ""}]))
+        self.assertIsNone(wait([]))
 
-        def run_home(self, run_id):
-            return self.runs
-
-    def test_waiting_worker_row_requires_every_blocker_be_a_running_worker(self):
-        running = lambda run_id: run_id == "r1"
-        self.assertTrue(dash.task_rules.waiting_worker_row([{"kind": "worker", "text": "r1"}], running))
-        self.assertFalse(dash.task_rules.waiting_worker_row([{"kind": "worker", "text": "r2"}], running))
-        self.assertFalse(dash.task_rules.waiting_worker_row(
-            [{"kind": "worker", "text": "r1"}, {"kind": "user", "text": ""}], running))
-        self.assertFalse(dash.task_rules.waiting_worker_row([], running))
-
-    def test_worker_run_running_asks_liveness_at_the_repo_run_home(self):
-        with mock.patch.object(dash.liveness, "run_state", return_value={"state": "running"}) as run_state:
-            self.assertTrue(dash.worker_run_running(self.FakeRepo("/runs"), "r1"))
-            run_state.assert_called_once_with("/runs", "r1")
-        with mock.patch.object(dash.liveness, "run_state", return_value={"state": "stopped"}):
-            self.assertFalse(dash.worker_run_running(self.FakeRepo("/runs"), "r1"))
-
-    def test_apply_waiting_worker_reclassifies_only_rows_with_a_live_worker_blocker(self):
+    def test_apply_display_status_moves_only_waiting_rows_out_of_blocked(self):
         t = {
             "items": [
                 {"id": "S1", "status": "blocked"},
                 {"id": "S2", "status": "blocked"},
                 {"id": "S3", "status": "blocked"},
                 {"id": "S4", "status": "in_progress"},
+                {"id": "S5", "status": "blocked"},
             ],
             "blockers": {
-                "W1": {"kind": "worker", "text": "live-run", "rows": ["S1"], "status": "open"},
-                "W2": {"kind": "worker", "text": "dead-run", "rows": ["S2"], "status": "open"},
+                "W1": {"kind": "worker", "text": "lead backend check running", "rows": ["S1"], "status": "open"},
+                "R1": {"kind": "row", "text": "S4", "rows": ["S2"], "status": "open"},
                 "Q1": {"kind": "user", "text": "", "rows": ["S3"], "status": "open"},
+                "E1": {"kind": "external", "class": "capacity", "text": "", "rows": ["S5"], "status": "open"},
             },
-            "counts": {"pending": 0, "in_progress": 1, "verifying": 0, "blocked": 3, "done": 0, "skipped": 0,
+            "counts": {"pending": 0, "in_progress": 1, "verifying": 0, "blocked": 4, "done": 0, "skipped": 0,
                        "canceled": 0},
         }
-        with mock.patch.object(dash.liveness, "run_state",
-                                side_effect=lambda runs, rid: {"state": "running" if rid == "live-run" else "stopped"}):
-            dash.apply_waiting_worker(t, self.FakeRepo("/runs"))
+        dash.task_rules.apply_display_status(t)
         by_id = {item["id"]: item for item in t["items"]}
-        self.assertEqual(by_id["S1"].get("display_status"), "waiting_worker")
-        self.assertNotIn("display_status", by_id["S2"])
+        self.assertEqual((by_id["S1"]["display_status"], by_id["S1"]["waiting_on"]), ("waiting_worker", "worker"))
+        self.assertEqual((by_id["S2"]["display_status"], by_id["S2"]["waiting_on"]), ("waiting_row", "S4"))
         self.assertNotIn("display_status", by_id["S3"])
+        self.assertNotIn("display_status", by_id["S5"])
         self.assertEqual(t["counts"]["blocked"], 2)
-        self.assertEqual(t["counts"]["in_progress"], 2)
+        self.assertEqual(t["counts"]["in_progress"], 3)
 
 
 if __name__ == "__main__":

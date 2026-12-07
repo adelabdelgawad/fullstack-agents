@@ -141,8 +141,9 @@ Markdown links are relocated.
 
 ## Task list visible in the dashboard
 
-For full-path multi-step implementation, create and register a dedicated repository Markdown task file,
-update task statuses as work changes, and verify the live session Tasks section. Read
+For full-path multi-step implementation, create and register (bind) a dedicated repository Markdown task file at
+intake, as soon as the path is full and before the first investigation, brief or dispatch, so the user's work items
+show from the start; update task statuses as work changes, and verify the live session Tasks section. Read
 [task tracking](references/task-tracking.md) for the helper, format and completion rules.
 Keep one row per deliverable; repairs and checks stay in that row until its checks and audit pass,
 never a follow-up row and never one row per phase (its "Granularity and update cadence"). A brief's `TASK: <ledger.md>#<ROW-ID>` line lets the dispatcher update that row.

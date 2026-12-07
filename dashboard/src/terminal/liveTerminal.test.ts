@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { flushTerminalScroll, liveTerminalClosed, queueTerminalScroll, type ScrollState } from "./liveTerminal";
+import {
+  flushTerminalScroll,
+  liveTerminalClosed,
+  queueTerminalScroll,
+  syncLiveTerminalSize,
+  type ScrollState,
+} from "./liveTerminal";
 
 const current = (): ScrollState => ({ session: "s1", scrollLines: 0, scrollFrame: 0, scrollSending: false });
 
@@ -66,5 +72,22 @@ describe("terminal reconnect", () => {
     );
     expect(delays).toHaveLength(6);
     expect(status).toHaveBeenLastCalledWith("pane already has an attached client");
+  });
+});
+
+describe("terminal resize", () => {
+  it("tells herdr the new size after a refit changes it, once per burst, and never when unchanged", () => {
+    const term = { cols: 80, rows: 24 };
+    let next = { cols: 80, rows: 24 };
+    const state = { term, fit: { fit: () => Object.assign(term, next) }, resizeTimer: null };
+    const posts: unknown[] = [];
+    const timers: Array<() => void> = [];
+    const schedule = (fn: () => void) => (timers.push(fn), timers.length as never);
+    syncLiveTerminalSize(state, (body) => posts.push(body), schedule);
+    expect(timers).toHaveLength(0);
+    next = { cols: 120, rows: 30 };
+    syncLiveTerminalSize(state, (body) => posts.push(body), schedule);
+    timers.at(-1)?.();
+    expect(posts).toEqual([{ type: "resize", cols: 120, rows: 30 }]);
   });
 });

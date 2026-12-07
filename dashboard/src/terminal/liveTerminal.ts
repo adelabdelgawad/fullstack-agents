@@ -225,6 +225,28 @@ export function liveTerminalClosed(
   }, delay);
 }
 
+export type SizeState = {
+  term: { cols: number; rows: number } | null;
+  fit: { fit(): void } | null;
+  resizeTimer: ReturnType<typeof setTimeout> | null;
+};
+
+/** Refits the terminal to its box and, when its size changed, tells herdr after a short debounce so the pane renders
+ * at the size the browser shows; a stale server size garbles lines and misplaces the cursor until a reload. */
+export function syncLiveTerminalSize(
+  current: SizeState,
+  post: (body: unknown) => unknown = (body) => postLiveTerminal(current as TerminalState, body),
+  schedule: (fn: () => void, delay: number) => ReturnType<typeof setTimeout> = setTimeout,
+): void {
+  const term = current.term;
+  if (!term || !current.fit) return;
+  const before = `${term.cols}x${term.rows}`;
+  current.fit.fit();
+  if (`${term.cols}x${term.rows}` === before) return;
+  clearTimeout(current.resizeTimer ?? undefined);
+  current.resizeTimer = schedule(() => void post({ type: "resize", cols: term.cols, rows: term.rows }), 100);
+}
+
 function openLiveStream(current: TerminalState, takeover = false): void {
   closeLiveStream(current);
   current.postAbort = new AbortController();
@@ -243,6 +265,9 @@ function openLiveStream(current: TerminalState, takeover = false): void {
     }
     current.retries = 0;
     liveTerminalStatus(current, null);
+    // A resize before the session existed was dropped: send the size the browser shows now.
+    if (current.term && (current.term.cols !== cols || current.term.rows !== rows))
+      void postLiveTerminal(current, { type: "resize", cols: current.term.cols, rows: current.term.rows });
     flushTerminalInput(current);
   });
   stream.addEventListener("frame", (event) => {
@@ -335,7 +360,7 @@ function startLiveTerminal(current: TerminalState, restoreFocus = false): void {
     queueTerminalScroll(current, Math.sign(event.deltaY) * Math.max(1, Math.round(px / 40)));
     return false;
   });
-  current.resizeObserver = new ResizeObserver(() => current.fit?.fit());
+  current.resizeObserver = new ResizeObserver(() => syncLiveTerminalSize(current));
   current.resizeObserver.observe(box);
   box.onclick = () => current.term?.focus();
   openLiveStream(current);

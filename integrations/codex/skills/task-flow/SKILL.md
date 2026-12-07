@@ -113,8 +113,8 @@ The dashboard shows validation/audit as Review and completed Codex work as Done.
 
 ## Task list visible in the dashboard
 
-For multi-step implementation, create and register a dedicated repository Markdown task file,
-update task statuses as work changes, and verify the live session Tasks section.
+For multi-step implementation, create and register (bind) a dedicated repository Markdown task file at intake,
+before the first investigation, brief or dispatch, so the user's work items show from the start; update task statuses as work changes, and verify the live session Tasks section.
 Use canonical `in_progress` (legacy `running` normalizes to it); progress is not proof of execution.
 Four-column task tables remain supported; optional Owner, Activity and Active until columns
 report a short agent activity lease. Set owner/activity on assignment/start, renew only during

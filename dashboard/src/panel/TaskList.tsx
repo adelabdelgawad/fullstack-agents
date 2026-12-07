@@ -1,5 +1,6 @@
 import { retroCardHtml } from "../components/retroMarkup";
 import { esc } from "../lib/format";
+import { bucketStatus, effectiveStatus, isWaiting } from "../lib/taskStatus";
 import type { Card } from "../lib/types";
 import { infoSection } from "./panelLib";
 
@@ -15,14 +16,17 @@ export const taskStatusLabel = (status: string): string =>
       skipped: "Skipped",
       canceled: "Canceled",
       waiting_worker: "Waiting on worker",
+      waiting_row: "Waiting on another task",
     }) as Record<string, string>
   )[status] || "Unknown";
 export const taskIsActive = (item: any): boolean =>
   item.is_active === true && Date.parse(item.active_until) > Date.now();
 
-// A row waiting on a live worker reads with in-progress styling, never as blocked (its raw status).
-export const effectiveStatus = (item: any): string =>
-  item.display_status === "waiting_worker" ? "waiting_worker" : item.status;
+export { effectiveStatus };
+
+/** A waiting row names what it waits on (server's waiting_on, e.g. "H1a, worker"); other rows show their status. */
+const waitLabel = (item: any, status: string): string =>
+  isWaiting(status) && item.waiting_on ? `Waiting on ${item.waiting_on}` : taskStatusLabel(status);
 
 // standalone=false is for icons nested in a container that already carries the hover text (timeline items, tiles).
 export function taskStatusIcon(status: string, active = false, standalone = true): string {
@@ -35,7 +39,7 @@ export function taskStatusIcon(status: string, active = false, standalone = true
     skipped: '<path d="m5 5 9 7-9 7ZM18 5v14"/>',
     canceled: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/>',
   };
-  const canonical = status === "running" || status === "waiting_worker" ? "in_progress" : status;
+  const canonical = status === "running" || isWaiting(status) ? "in_progress" : status;
   const label = taskStatusLabel(status) + (active ? " — actively executing (agent-reported)" : "");
   const a11y = standalone ? `role="img" aria-label="${esc(label)}" title="${esc(label)}"` : `aria-hidden="true"`;
   return (
@@ -91,7 +95,7 @@ export function taskProgressHtml(c: Card, compact = false): string {
         : `<ol class="task-stage-timeline" aria-label="Task stage timeline">${t.items
             .map((item: any) => {
               const effective = effectiveStatus(item),
-                cls = item.display_status === "waiting_worker" ? "in_progress" : item.status,
+                cls = isWaiting(effective) ? "in_progress" : item.status,
                 hover = `${item.id}: ${item.title}\n${taskStatusLabel(effective)}`;
               return (
                 `<li class="${esc(cls)}" title="${esc(hover)}" aria-label="${esc(hover)}">` +
@@ -124,7 +128,7 @@ export function taskProgressHtml(c: Card, compact = false): string {
 
 function taskRow(t: any, x: any): string {
   const effective = effectiveStatus(x),
-    state = effective === "running" || effective === "waiting_worker" ? "in_progress" : effective,
+    state = bucketStatus(x),
     live = taskIsActive(x);
   const completion =
     t.format === "v2" && x.status === "done" && x.completion === "unrecorded"
@@ -140,7 +144,7 @@ function taskRow(t: any, x: any): string {
     `<span class="tt-badges">` +
     `${live ? '<span class="tt-badge live" title="Agent-reported activity expires automatically; ' : ""}` +
     `${live ? 'it is separate from process detection">Actively executing</span>' : ""}` +
-    `<span class="tt-badge ${esc(state)}">${esc(taskStatusLabel(effective))}</span>${completion}</span></div>\n        ` +
+    `<span class="tt-badge ${esc(state)}">${esc(waitLabel(x, effective))}</span>${completion}</span></div>\n        ` +
     `<div class="s task-activity"><span class="tt-owner">${esc(x.owner || "Unassigned")}</span>` +
     `${x.activity ? ` · ${esc(x.activity)}` : ""}</div>${x.note ? `<div class="s tt-note">${esc(x.note)}</div>` : ""}` +
     `</div></li>`
@@ -148,8 +152,7 @@ function taskRow(t: any, x: any): string {
 }
 
 function tileBucket(item: any): string {
-  const effective = effectiveStatus(item);
-  return effective === "running" || effective === "waiting_worker" ? "in_progress" : effective;
+  return bucketStatus(item);
 }
 
 function tileHoverText(key: string, items: any[]): string {
@@ -243,7 +246,7 @@ export function taskTabHtml(c: Card): string {
       const items = sortedItems(t);
       const groups = TAB_GROUPS.map(([label, statuses]) => {
         const rows = items.filter((item) =>
-          statuses.includes(effectiveStatus(item) === "waiting_worker" ? "in_progress" : item.status),
+          statuses.includes(bucketStatus(item)),
         );
         return rows.length
           ? `<h4 class="ot-group">${esc(label)} <span>${rows.length}</span></h4>` +

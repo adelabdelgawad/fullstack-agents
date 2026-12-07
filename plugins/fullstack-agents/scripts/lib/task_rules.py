@@ -89,10 +89,40 @@ def _external_entry(identifier, entry):
     return info
 
 
-def waiting_worker_row(open_blockers, is_running):
-    """True when a row's open blockers are every one a worker blocker naming a currently running run
-    (FSA2 cause b): such a row reads as waiting on a live worker, not blocked, in dashboard displays."""
-    return bool(open_blockers) and all(e["kind"] == "worker" and is_running(e["text"]) for e in open_blockers)
+WAITING_KINDS = frozenset(("worker", "row"))
+
+
+def row_wait(open_blockers):
+    """Display status of a `blocked` row from its open blockers, shared by every dashboard count and colour.
+
+    Only a user question or an external (capacity, infrastructure, other) condition makes a row blocked. A row
+    whose open blockers are all worker blockers (any text) or row dependencies is waiting, not blocked:
+    ("waiting_worker", "worker") or ("waiting_row", "<row ids>[, worker]"). Returns None when the row is blocked.
+    """
+    if not open_blockers or any(e["kind"] not in WAITING_KINDS for e in open_blockers):
+        return None
+    rows = sorted({e["text"] for e in open_blockers if e["kind"] == "row"})
+    worker = ["worker"] if any(e["kind"] == "worker" for e in open_blockers) else []
+    return ("waiting_row" if rows else "waiting_worker"), ", ".join(rows + worker)
+
+
+def apply_display_status(tracking):
+    """Mark each blocked row that only waits (row_wait) with display_status/waiting_on and move it from the
+    blocked count to in_progress, so no view counts or colours it as blocked."""
+    items, blockers = tracking.get("items") or [], tracking.get("blockers") or {}
+    moved = 0
+    for item in items:
+        if item["status"] != "blocked":
+            continue
+        wait = row_wait([e for e in blockers.values() if e.get("status", "open") == "open" and item["id"] in e["rows"]])
+        if wait:
+            item["display_status"], item["waiting_on"] = wait
+            moved += 1
+    if moved:
+        counts = dict(tracking["counts"])
+        counts["blocked"] = max(0, counts.get("blocked", 0) - moved)
+        counts["in_progress"] = counts.get("in_progress", 0) + moved
+        tracking["counts"] = counts
 
 
 def session_state(items, blockers, now):

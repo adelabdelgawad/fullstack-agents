@@ -1,4 +1,5 @@
 import { cardAgents, needsHuman } from "../../lib/cards";
+import { effectiveStatus } from "../../lib/taskStatus";
 import type { Card, DashState, Run, Session } from "../../lib/types";
 
 export type OfficeRole = "lead" | "worker" | "helper";
@@ -38,14 +39,14 @@ export interface OfficeEmployee {
 
 /** A leader's task-list progress from its session's ledger; undefined when the session tracks no tasks. */
 export function progressOf(lead: Session): OfficeEmployee["progress"] {
-  const items = (lead.task_tracking as { items?: { status?: string }[] } | undefined)?.items;
+  const items = (lead.task_tracking as { items?: { status?: string; display_status?: string }[] } | undefined)?.items;
   if (!Array.isArray(items)) return undefined;
   const counted = items.filter((item) => item.status !== "skipped" && item.status !== "canceled");
   if (!counted.length) return undefined;
   return {
     done: counted.filter((item) => item.status === "done").length,
     total: counted.length,
-    blocked: counted.some((item) => item.status === "blocked"),
+    blocked: counted.some((item) => effectiveStatus(item) === "blocked"),
   };
 }
 
