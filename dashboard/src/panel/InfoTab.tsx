@@ -365,20 +365,24 @@ function resultSection(
 }
 
 const QUESTIONS_REFRESH_MS = 10000;
-/** Each lead session's '#' questions, fetched from /api/session-history while its Information tab is open. */
+/** Each lead session's '#' questions, fetched from /api/session-history while its Information tab or sidebar is open. */
 const sessionQuestions = new Map<string, SessionQuestion[]>();
-const questionsOf = (c: Card): SessionQuestion[] => sessionQuestions.get(c.sessions?.[0]?.id || "") || [];
+export const questionsOf = (c: Card): SessionQuestion[] => sessionQuestions.get(c.sessions?.[0]?.id || "") || [];
 
-function syncQuestions(sid: string | undefined): (() => void) | undefined {
+/** Polls one session's questions into the shared cache; `changed` runs whenever this poller sees new data. */
+export function syncQuestions(sid: string | undefined, changed: () => void): (() => void) | undefined {
   if (!sid) return;
   let live = true;
+  let seen = JSON.stringify(sessionQuestions.get(sid) || []);
   const load = () =>
     getJson<{ questions?: SessionQuestion[] }>(`/api/session-history?sid=${encodeURIComponent(sid)}`)
       .then((data) => {
         const next = data.questions || [];
-        if (!live || JSON.stringify(next) === JSON.stringify(sessionQuestions.get(sid) || [])) return;
+        const text = JSON.stringify(next);
+        if (!live || text === seen) return;
+        seen = text;
         sessionQuestions.set(sid, next);
-        repaint?.();
+        changed();
       })
       .catch(() => {});
   void load();
@@ -631,7 +635,7 @@ export function InfoTab({
   repaint = () => update((n) => n + 1);
   useEffect(() => paintInfo(root.current, card, state, openRun, showTasks), [card, state, openRun, tick, showTasks]);
   useEffect(() => syncLog(card, openRun), [card, openRun]);
-  useEffect(() => syncQuestions(card.sessions?.[0]?.id), [card.sessions?.[0]?.id]);
+  useEffect(() => syncQuestions(card.sessions?.[0]?.id, () => repaint?.()), [card.sessions?.[0]?.id]);
   useEffect(() => listenForToggles(root.current, card.key), [card.key]);
   return (
     <RetroCard className="info-surface">

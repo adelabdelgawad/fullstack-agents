@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import type { Card, DashState } from "../lib/types";
 import { InfoTab, RunsList, prepareRunLog } from "../panel/InfoTab";
-import { WithWorkflow } from "../panel/WorkflowPanel";
+import { WithSidebar } from "../panel/SessionSidebar";
 import { CardTerminal } from "../terminal/CardTerminal";
 import { IssuesPanel } from "./office/IssuesPanel";
 import { closePanel, focusNode, openCard, setView, store, useStore } from "../store";
@@ -320,15 +320,15 @@ function OfficeBuilding({ hosts }: { hosts: OfficeHost[] }) {
 }
 
 type BuildingModel = ReturnType<typeof useOfficeBuilding>;
-/** A session's tab, with its Workflow panel (todos, plan, agents) docked beside it; the CTO's tabs have none. */
+/** A session's tab, with its sidebar (Workflow, Questions) docked beside it; the CTO's tabs have none. */
 function agentTab(model: BuildingModel, state: DashState | null, tab: AgentTab, agentId: string, close: () => void) {
   const content = agentTabBody(model, state, tab, agentId, close);
   const agent = model.office.teams.flatMap((team) => team.employees).find((item) => item.id === agentId);
   const card = agent && agent.id !== CTO_ID ? state?.cards.find((item) => item.key === agent.cardKey) : undefined;
   return card && state && content ? (
-    <WithWorkflow card={card} state={state}>
+    <WithSidebar card={card} state={state}>
       {content}
-    </WithWorkflow>
+    </WithSidebar>
   ) : (
     content
   );

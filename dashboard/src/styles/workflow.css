@@ -1,4 +1,4 @@
-/* The Workflow panel: docked right of a session's view when there is room, below it when narrow. */
+/* The session sidebar: a fixed 300px column of accordion groups right of a session's view, below it when narrow. */
 /* The host fills its window: the session view and the panel scroll on their own, never the whole window. */
 .am-window-body.am-dashboard:has(> .wf-host) {
   display: flex;
@@ -43,9 +43,6 @@
     align-items: stretch;
     overflow: hidden;
   }
-  .wf-inner:has(> .wf-panel.is-collapsed) {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
   .wf-main {
     overflow-y: auto;
   }
@@ -53,18 +50,28 @@
     overflow: hidden;
   }
   .wf-inner > .wf-panel {
-    max-height: 100%;
+    height: 100%;
     overflow: hidden;
   }
-  .wf-inner > .wf-panel.is-collapsed {
-    align-self: start;
+  /* The expanded group takes the height the collapsed headers leave and scrolls its own body. */
+  .wf-panel > .wf-group.is-open {
+    flex: 1;
   }
 }
 
 .wf-panel {
   display: flex;
   flex-direction: column;
+  gap: 8px;
   min-width: 0;
+  min-height: 0;
+}
+
+.wf-group {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-height: 0;
   border: 1px solid var(--line, #222b3a);
   border-radius: 8px;
   background: var(--panel, #0f1520);
@@ -192,4 +199,42 @@
   word-break: break-word;
   font-size: 12px;
   line-height: 1.45;
+}
+
+.wf-questions {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wf-question {
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--line, #222b3a);
+  border-radius: 6px;
+  line-height: 1.35;
+}
+
+.wf-question.is-now {
+  border-color: #e2b240;
+}
+
+.wf-question-text {
+  font-weight: 600;
+  word-break: break-word;
+}
+
+.wf-question summary {
+  cursor: pointer;
+  color: var(--muted, #8c96a8);
+  font-size: 12px;
+}
+
+.wf-answer {
+  margin-top: 4px;
+  font-size: 12px;
+  word-break: break-word;
 }

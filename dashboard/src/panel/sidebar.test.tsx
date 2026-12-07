@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { Card, DashState } from "../lib/types";
-import { WorkflowPanel } from "./WorkflowPanel";
+import { SessionSidebar } from "./SessionSidebar";
 
 const tracking = {
   title: "Plan",
@@ -24,12 +24,13 @@ let root: Root | null = null;
 afterEach(() => {
   act(() => root?.unmount());
   localStorage.clear();
+  vi.unstubAllGlobals();
 });
 
 function render(c: Card) {
   const element = document.createElement("div");
   root = createRoot(element);
-  act(() => root!.render(<WorkflowPanel card={c} state={state} />));
+  act(() => root!.render(<SessionSidebar card={c} state={state} />));
   return element;
 }
 
@@ -49,7 +50,7 @@ it("shows the todos with progress, the current one marked and done ones struck, 
   expect(element.textContent).not.toContain("%");
 });
 
-it("switches to Plan and Agents, and collapses", () => {
+it("switches to Plan and Agents", () => {
   const element = render(card({ ...tracking, file: undefined }));
   const tab = (name: string) =>
     Array.from(element.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find((b) => b.textContent === name)!;
@@ -57,11 +58,50 @@ it("switches to Plan and Agents, and collapses", () => {
   expect(element.querySelector(".wf-body")?.textContent).toContain("No plan file");
   act(() => tab("Agents").click());
   expect(element.querySelector(".wf-body")?.textContent).toContain("No worker or audit runs");
-  act(() => element.querySelector<HTMLButtonElement>(".wf-head")!.click());
-  expect(element.querySelector(".wf-tabs")).toBeNull();
-  expect(localStorage.getItem("workflow:open")).toBe("0");
 });
 
 it("says when the session has no tracked tasks", () => {
   expect(render(card()).querySelector(".wf-body")?.textContent).toContain("No tracked tasks");
+});
+
+const head = (element: HTMLElement, group: string) =>
+  element.querySelector<HTMLButtonElement>(`[data-group="${group}"] > .wf-head`)!;
+const openGroups = (element: HTMLElement) =>
+  Array.from(element.querySelectorAll(".wf-group.is-open")).map((g) => g.getAttribute("data-group"));
+
+it("keeps exactly one group expanded and remembers it", () => {
+  const element = render(card(tracking));
+  expect(openGroups(element)).toEqual(["workflow"]);
+  act(() => head(element, "questions").click());
+  expect(openGroups(element)).toEqual(["questions"]);
+  expect(element.querySelector(".wf-tabs")).toBeNull();
+  expect(head(element, "workflow").getAttribute("aria-expanded")).toBe("false");
+  expect(localStorage.getItem("sidebar:open")).toBe("questions");
+  act(() => head(element, "questions").click());
+  expect(openGroups(element)).toEqual(["questions"]);
+  act(() => root!.unmount());
+  root = null;
+  expect(openGroups(render(card(tracking)))).toEqual(["questions"]);
+});
+
+it("lists the session's questions newest first with their answers and state", async () => {
+  const questions = [
+    { question: "Why is the build red?", asked: 1, answer: "A **lint** error.", answered: 2, done: true },
+    { question: "Is the deploy safe?", asked: 3, answer: "", answered: 0, done: false },
+  ];
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ questions }), { status: 200 })));
+  localStorage.setItem("sidebar:open", "questions");
+  const element = render({ ...card(tracking), sessions: [{ id: "q1" }] } as unknown as Card);
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  const rows = Array.from(element.querySelectorAll(".wf-question"));
+  expect(rows.map((row) => row.querySelector(".wf-question-text")?.textContent)).toEqual([
+    "Is the deploy safe?",
+    "Why is the build red?",
+  ]);
+  expect(rows[0].classList.contains("is-now")).toBe(true);
+  expect(rows[0].textContent).toContain("No answer yet");
+  expect(rows[1].querySelector(".wf-answer")?.textContent).toContain("A lint error.");
+  expect(head(element, "questions").querySelector(".wf-count")?.textContent).toBe("1 open · 2");
 });
