@@ -8,6 +8,7 @@ import { GitTab, resetGit } from "./GitTab";
 import { HistoryTab } from "./HistoryTab";
 import { consumePreparedRun, InfoTab, prepareRunLog, repollLog, resetRunEffects } from "./InfoTab";
 import { PanelHead } from "./PanelHead";
+import { WithWorkflow } from "./WorkflowPanel";
 
 export function openRunLog(cardKey: string, runId: string): void {
   prepareRunLog(runId, cardKey);
@@ -87,15 +88,17 @@ function PanelContent({
       </div>
       <PanelHead card={card} state={state} />
       <div className="pbody" id="pbody">
-        {tab === "terminal" ? (
-          <CardTerminal card={card} />
-        ) : tab === "git" && card.tree ? (
-          <GitTab card={card} />
-        ) : tab === "history" && card.sessions.length ? (
-          <HistoryTab card={card} />
-        ) : (
-          <InfoTab card={card} state={state} openRun={openRun} />
-        )}
+        <WithWorkflow card={card} state={state}>
+          {tab === "terminal" ? (
+            <CardTerminal card={card} />
+          ) : tab === "git" && card.tree ? (
+            <GitTab card={card} />
+          ) : tab === "history" && card.sessions.length ? (
+            <HistoryTab card={card} />
+          ) : (
+            <InfoTab card={card} state={state} openRun={openRun} showTasks={false} />
+          )}
+        </WithWorkflow>
       </div>
     </>
   );

@@ -1,0 +1,160 @@
+/* The Workflow panel: docked right of a session's view when there is room, below it when narrow. */
+.wf-host {
+  container-type: inline-size;
+}
+
+.wf-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+@container (min-width: 760px) {
+  .wf-inner {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+  .wf-inner:has(> .wf-panel.is-collapsed) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .wf-inner > .wf-panel {
+    position: sticky;
+    top: 0;
+  }
+}
+
+.wf-main {
+  min-width: 0;
+}
+
+.wf-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--line, #222b3a);
+  border-radius: 8px;
+  background: var(--panel, #0f1520);
+  color: var(--ink, #e5e9f0);
+  font-size: 13px;
+}
+
+.wf-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wf-head b {
+  flex: 1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: 12px;
+}
+
+.wf-count {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(226, 178, 64, 0.18);
+  color: #e2b240;
+  font-size: 12px;
+}
+
+.wf-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 0 8px;
+  padding: 3px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.wf-tabs button {
+  flex: 1;
+  padding: 5px 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted, #8c96a8);
+  font: inherit;
+  cursor: pointer;
+}
+
+.wf-tabs button.is-active {
+  background: rgba(226, 178, 64, 0.16);
+  color: var(--ink, #e5e9f0);
+}
+
+.wf-body {
+  padding: 10px 8px;
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.wf-summary {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 10px;
+  border: 1px solid var(--line, #222b3a);
+  border-radius: 6px;
+}
+
+.wf-summary progress {
+  width: 100%;
+  height: 6px;
+  accent-color: #3ccf7a;
+}
+
+.wf-summary span,
+.wf-empty,
+.wf-plan-file {
+  color: var(--muted, #8c96a8);
+  font-size: 12px;
+}
+
+.wf-todos {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wf-todo {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line, #222b3a);
+  border-radius: 6px;
+  line-height: 1.35;
+}
+
+.wf-todo .task-status-icon {
+  flex: none;
+}
+
+.wf-todo.is-now {
+  border-color: #e2b240;
+  background: rgba(226, 178, 64, 0.08);
+}
+
+.wf-todo.is-closed .wf-todo-title {
+  color: var(--muted, #8c96a8);
+  text-decoration: line-through;
+}
+
+.wf-plan {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 12px;
+  line-height: 1.45;
+}

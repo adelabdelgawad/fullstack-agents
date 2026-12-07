@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import type { Card, DashState } from "../lib/types";
-import { InfoTab, RunsList, TrackedTasks, prepareRunLog } from "../panel/InfoTab";
+import { InfoTab, RunsList, prepareRunLog } from "../panel/InfoTab";
+import { WithWorkflow } from "../panel/WorkflowPanel";
 import { CardTerminal } from "../terminal/CardTerminal";
 import { IssuesPanel } from "./office/IssuesPanel";
 import { closePanel, focusNode, openCard, setView, store, useStore } from "../store";
@@ -306,8 +307,8 @@ function OfficeBuilding({ hosts }: { hosts: OfficeHost[] }) {
             id === CTO_ID
               ? ["Information", "Chat", "Herdr"]
               : model.office.teams.flatMap((team) => team.employees).find((agent) => agent.id === id)?.role === "lead"
-                ? ["Information", "Console", "Chat", "Status", "Issues", "Runs", "Tasks"]
-                : ["Information", "Console", "Chat", "Status", "Runs", "Tasks"],
+                ? ["Information", "Console", "Chat", "Status", "Issues", "Runs"]
+                : ["Information", "Console", "Chat", "Status", "Runs"],
         }}
       >
         <PaperclipOffice hosts={hosts} go={go} />
@@ -319,7 +320,21 @@ function OfficeBuilding({ hosts }: { hosts: OfficeHost[] }) {
 }
 
 type BuildingModel = ReturnType<typeof useOfficeBuilding>;
+/** A session's tab, with its Workflow panel (todos, plan, agents) docked beside it; the CTO's tabs have none. */
 function agentTab(model: BuildingModel, state: DashState | null, tab: AgentTab, agentId: string, close: () => void) {
+  const content = agentTabBody(model, state, tab, agentId, close);
+  const agent = model.office.teams.flatMap((team) => team.employees).find((item) => item.id === agentId);
+  const card = agent && agent.id !== CTO_ID ? state?.cards.find((item) => item.key === agent.cardKey) : undefined;
+  return card && state && content ? (
+    <WithWorkflow card={card} state={state}>
+      {content}
+    </WithWorkflow>
+  ) : (
+    content
+  );
+}
+
+function agentTabBody(model: BuildingModel, state: DashState | null, tab: AgentTab, agentId: string, close: () => void) {
   const agent = model.office.teams.flatMap((team) => team.employees).find((item) => item.id === agentId);
   if (!agent) return null;
   const then = (action: () => void) => () => {
@@ -339,12 +354,6 @@ function agentTab(model: BuildingModel, state: DashState | null, tab: AgentTab, 
     return (
       <div className="retro-panel">
         <RunsList card={card} state={state} />
-      </div>
-    );
-  if (tab === "Tasks")
-    return (
-      <div className="retro-panel">
-        <TrackedTasks card={card} />
       </div>
     );
   const id = unhost(agent.host, agent.id);
