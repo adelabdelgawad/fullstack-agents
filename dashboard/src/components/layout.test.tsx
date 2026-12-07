@@ -106,10 +106,10 @@ describe("shared view layout", () => {
     expect(result.querySelector("#meta .node-label")).toBeNull();
   });
 
-  it.each(VIEWS)("only renders Agents actions on %s", (view) => {
+  it.each(VIEWS)("renders New session on every view and Agents actions only on agents: %s", (view) => {
     const result = render(view);
     const expected = view === "agents" ? 1 : 0;
-    expect(result.querySelectorAll("#newsess")).toHaveLength(expected);
+    expect(result.querySelectorAll("#newsess")).toHaveLength(1);
     expect(result.querySelectorAll("#favsw")).toHaveLength(expected);
     expect(result.querySelectorAll("#ffeed")).toHaveLength(expected);
   });

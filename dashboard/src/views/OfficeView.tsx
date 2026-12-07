@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import type { Card, DashState } from "../lib/types";
 import { InfoTab, RunsList, TrackedTasks, prepareRunLog } from "../panel/InfoTab";
 import { CardTerminal } from "../terminal/CardTerminal";
@@ -15,6 +15,7 @@ import { AgentSettings } from "./office/AgentSettings";
 import { UsagePanel } from "./office/UsagePanel";
 import { CTO_ID, CTO_TEAM, officeOfHosts, unhost, type OfficeHost } from "./office/model";
 import { PaperclipOffice } from "./paperclip/PaperclipOffice";
+import { AGENT_MENU_EVENT, type AgentMenuDetail } from "./paperclip/Character";
 import { useStore as useOfficeStore } from "../../vendor/paperclip-office/src/adapters/store";
 
 function openConsole(key: string): void {
@@ -217,6 +218,7 @@ function useOfficeBuilding(hosts: OfficeHost[]) {
     return card ? { host, card, panes: state?.session_panes || NO_PANES } : null;
   };
   const menuSession = menu ? sessionAt(menu.key) : null;
+  useAgentMenu(office, setMenu);
   useEffect(() => {
     if (!selected) return;
     focusNode(selected.host || "");
@@ -254,13 +256,36 @@ function useOfficeBuilding(hosts: OfficeHost[]) {
   };
 }
 
+/** Right-click on a character: the CTO opens the office menu, anyone else their session's menu, at the pointer. */
+function useAgentMenu(office: ReturnType<typeof officeOfHosts>, setMenu: (menu: { key: string; x: number; y: number }) => void) {
+  const current = useRef(office);
+  current.current = office;
+  useEffect(() => {
+    const open = (event: Event) => {
+      const { agentId, x, y } = (event as CustomEvent<AgentMenuDetail>).detail;
+      const team =
+        agentId === CTO_ID
+          ? CTO_TEAM
+          : current.current.teams.find((item) => item.key !== CTO_TEAM && item.employees.some((e) => e.id === agentId))?.key;
+      if (team) setMenu({ key: team, x, y });
+    };
+    window.addEventListener(AGENT_MENU_EVENT, open);
+    return () => window.removeEventListener(AGENT_MENU_EVENT, open);
+  }, [setMenu]);
+}
+
+/** The browser's own menu would cover the agent menu on the floor canvas. */
+const noCanvasMenu = (event: MouseEvent) => {
+  if (event.target instanceof HTMLCanvasElement) event.preventDefault();
+};
+
 function OfficeBuilding({ hosts }: { hosts: OfficeHost[] }) {
   const model = useOfficeBuilding(hosts);
   const { menu, setMenu, go } = model;
   const state = useStore((s) => s.state);
   const render = (tab: AgentTab, agentId: string, close: () => void) => agentTab(model, state, tab, agentId, close);
   return (
-    <section className="office-view" aria-label="Live session office">
+    <section className="office-view" aria-label="Live session office" onContextMenu={noCanvasMenu}>
       <div className="office-toolbar">
         <button
           type="button"

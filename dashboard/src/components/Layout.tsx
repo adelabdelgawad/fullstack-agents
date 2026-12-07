@@ -1,6 +1,8 @@
 import { useEffect, type ReactNode } from "react";
 import { esc } from "../lib/format";
 import { HostsButton, NodeSelect } from "./Hosts";
+import { RetroButton } from "./RetroControls";
+import { openNewSession } from "../terminal/HerdrOverlay";
 import type { DashState } from "../lib/types";
 import { setView, setWall, useStore, viewFromPath } from "../store";
 import type { View } from "../store";
@@ -91,6 +93,14 @@ export function Layout({ actions, children }: { actions?: ReactNode; children: R
         <ViewTabs view={view} state={state} />
         <div className="hright">
           <NodeSelect />
+          <RetroButton
+            className="newsess"
+            id="newsess"
+            title="Open a new herdr tab and start Claude, Codex or Grok in it"
+            onClick={(event) => openNewSession(event.currentTarget)}
+          >
+            + New session
+          </RetroButton>
           <HostsButton />
           {actions}
           <button

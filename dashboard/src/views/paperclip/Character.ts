@@ -15,8 +15,18 @@ export function walksIn(mapRenderer: Options["mapRenderer"]): boolean {
   return firstFloor.deref() === mapRenderer;
 }
 
+/** Window event a right-click on a character dispatches; the Office opens that agent's menu at the pointer. */
+export const AGENT_MENU_EVENT = "office:agent-menu";
+export type AgentMenuDetail = { agentId: string; x: number; y: number };
+
 export class Character extends PaperclipCharacter {
   constructor(options: Options) {
     super(walksIn(options.mapRenderer) ? options : { ...options, spawnTile: undefined });
+    // Upstream only handles a left tap (open the agent window); a right-click opens the session's menu.
+    this.sprite.container.on("rightclick", (event) => {
+      event.stopPropagation();
+      const detail: AgentMenuDetail = { agentId: this.agentId, x: event.clientX, y: event.clientY };
+      window.dispatchEvent(new CustomEvent(AGENT_MENU_EVENT, { detail }));
+    });
   }
 }

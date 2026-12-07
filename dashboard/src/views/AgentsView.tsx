@@ -1,7 +1,6 @@
 import { RetroButton } from "../components/RetroControls";
 import { fleetCompare, fleetMatches } from "../lib/cards";
 import { setFavOnly, setFleet, useStore } from "../store";
-import { openNewSession } from "../terminal/HerdrOverlay";
 import { Orchestrators } from "./agents/Orchestrators";
 
 export function AgentsActions() {
@@ -13,14 +12,6 @@ export function AgentsActions() {
     : "Favourites only";
   return (
     <>
-      <RetroButton
-        className="newsess"
-        id="newsess"
-        title="Open a new herdr tab and start Claude, Codex or Grok in it"
-        onClick={(event) => openNewSession(event.currentTarget)}
-      >
-        + New session
-      </RetroButton>
       <RetroButton
         className="favsw"
         id="favsw"
