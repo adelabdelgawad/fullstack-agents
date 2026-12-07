@@ -281,8 +281,10 @@ def plan_handoff_line(context, adopt):
             f"the next step, absolute paths of the checkpoint and authoritative files). The plan's first step is `{adopt}`.")
 
 
-def handoff_line(context, at, adopt=None):
+def handoff_line(context, at, adopt=None, repeat=False):
     first = f" The plan's first step is `{adopt}`." if adopt else ""
+    again = (" REPEATED: the handover is still not done. Start no new background agent, shell or worker run until it "
+             "is; let the running ones finish (or stop them), then hand over at once." if repeat else "")
     return (f"HANDOFF: context is at {context:,} tokens (checkpoint size {at:,}). At the next safe point (no background "
             "agent, shell or worker run still going: a clear stops them), write the checkpoint (`fsa-task checkpoint` "
             "when a task ledger is bound, otherwise a file with an absolute path), then hand over: load EnterPlanMode "
@@ -291,7 +293,7 @@ def handoff_line(context, at, adopt=None):
             f"paths of the checkpoint and authoritative files).{first} \"Yes, clear context\" continues it in a fresh "
             "context; in a herdr pane the auto-handoff hook selects it. If the plan is kept in context or declined, "
             "continue; automatic compaction summarises the conversation, so reread the ledger, checkpoint and "
-            "authoritative files when needed.")
+            "authoritative files when needed." + again)
 
 
 def resume_scan(path, saved):

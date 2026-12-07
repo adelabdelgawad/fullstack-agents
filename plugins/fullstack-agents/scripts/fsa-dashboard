@@ -2826,6 +2826,9 @@ def build_state(repo, gc, only=None, extra=(), pane_bindings=None):
             load_tasks(session["id"], session.get("cwd")) or task_mirror.as_ledger(session["id"])
             or requests_of(session))
         task_rules.apply_display_status(session["task_tracking"])
+        task_rules.apply_live_shell(session["task_tracking"], [
+            a["label"] for a in session.get("agents") or []
+            if a.get("state") == "running" and str(a.get("label", "")).startswith("shell · ")])
         apply_session_state_need(session)
     judge_turns(repo, sessions, now)
     favourites = load_json(repo.favourites) or {}

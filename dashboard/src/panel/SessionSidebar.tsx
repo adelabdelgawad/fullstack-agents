@@ -3,7 +3,7 @@ import { nodeUrl } from "../lib/api";
 import { mdHtml } from "../lib/markup";
 import type { Card, DashState, SessionQuestion } from "../lib/types";
 import { CollapsibleColumn } from "../components/CollapsibleColumn";
-import { bucketStatus } from "../lib/taskStatus";
+import { bucketStatus, rowActivity, staleNoteText } from "../lib/taskStatus";
 import { questionsOf, RunsList, syncQuestions } from "./InfoTab";
 import { effectiveStatus, taskIsActive, taskStatusIcon, taskStatusLabel } from "./TaskList";
 import "../styles/workflow.css";
@@ -35,11 +35,17 @@ function TodoRow({ item }: { item: any }) {
   const status = effectiveStatus(item);
   const closed = CLOSED.has(item.status);
   const now = NOW.has(bucketStatus(item));
-  const hover = [`${item.id}: ${item.title}`, taskStatusLabel(status), item.note].filter(Boolean).join("\n");
+  const activity = rowActivity(item);
+  const stale = staleNoteText(item);
+  const hover = [`${item.id}: ${item.title}`, taskStatusLabel(status), activity, item.note, stale].filter(Boolean).join("\n");
   return (
     <li className={`wf-todo${closed ? " is-closed" : ""}${now ? " is-now" : ""}`} title={hover}>
       <span dangerouslySetInnerHTML={{ __html: taskStatusIcon(status, taskIsActive(item), false) }} />
-      <span className="wf-todo-title">{item.title}</span>
+      <span className="wf-todo-title">
+        {item.title}
+        {!closed && activity ? <small className="wf-todo-activity">{activity}</small> : null}
+        {!closed && stale ? <small className="wf-todo-stale">{stale}</small> : null}
+      </span>
     </li>
   );
 }

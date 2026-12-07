@@ -1,4 +1,6 @@
-"""PostToolUse hook: prints HANDOFF once per compaction cycle when the lead's context passes the checkpoint size."""
+"""PostToolUse hook: prints HANDOFF when the lead's context passes the checkpoint size, then again every
+FSA_HANDOFF_REPEAT_TOKENS (default 40k) more until the handover or a compaction, so a lead kept from a safe point by
+background work is reminded instead of running into automatic compaction."""
 import json
 import os
 import sys
@@ -8,6 +10,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import usage
 
 EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
+REPEAT_TOKENS = 40_000
+
+
+def repeat_tokens():
+    try:
+        return max(1, int(os.environ.get("FSA_HANDOFF_REPEAT_TOKENS") or REPEAT_TOKENS))
+    except ValueError:
+        return REPEAT_TOKENS
 
 
 def _load(path):
@@ -38,15 +48,18 @@ def notice(hook, state_dir):
     if not st:
         return None
     at = usage.handoff_at(usage.window_of(st["model"], st["context"]), st["compact_min"])
-    due = st["context"] >= at and saved.get("warned") != st["compactions"]
+    first = saved.get("warned") != st["compactions"]
+    repeat = not first and st["context"] >= (saved.get("warned_context") or 0) + repeat_tokens()
+    due = st["context"] >= at and (first or repeat)
     st["warned"] = st["compactions"] if due else saved.get("warned")
+    st["warned_context"] = st["context"] if due else saved.get("warned_context")
     plan_adopt = None if due else _plan_due(hook, saved, st)
     if plan_adopt:
         st["plan_warned"] = st["compactions"]
     _save(state_file, {**saved, **st})
     if plan_adopt:
         return usage.plan_handoff_line(st["context"], plan_adopt)
-    return usage.handoff_line(st["context"], at, _adopt(sid)) if due else None
+    return usage.handoff_line(st["context"], at, _adopt(sid), repeat=repeat) if due else None
 
 
 def _plan_due(hook, saved, st):

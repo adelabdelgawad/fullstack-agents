@@ -125,6 +125,44 @@ def apply_display_status(tracking):
         tracking["counts"] = counts
 
 
+STALE_NOTE_SECONDS = 15 * 60
+NOTE_EVENTS = frozenset(("add", "note"))
+PROGRESS_EVENTS = frozenset(("status", "check_start", "check_finish", "accept", "done_gate", "attribute"))
+
+
+def mark_stale_notes(items, log_lines, now, max_age=STALE_NOTE_SECONDS):
+    """Flag an open row's note as stale (`note_stale`, `note_age` seconds) when it is older than max_age and the
+    row's checks or status moved on after it, so a view does not present an old plan step as the current work."""
+    noted, moved = {}, {}
+    for line in log_lines:
+        parts = line.split(" ", 4)
+        if len(parts) < 4 or parts[0] != "-":
+            continue
+        at = _epoch(parts[1])
+        if at is None:
+            continue
+        if parts[3] in NOTE_EVENTS:
+            noted[parts[2]] = at
+        elif parts[3] in PROGRESS_EVENTS:
+            moved[parts[2]] = at
+    for item in items:
+        note_at, moved_at = noted.get(item["id"]), moved.get(item["id"])
+        if (item["status"] in OPEN and item.get("note") and note_at and moved_at and moved_at > note_at
+                and now - note_at > max_age):
+            item["note_stale"], item["note_age"] = True, int(now - note_at)
+
+
+def apply_live_shell(tracking, shell_labels):
+    """A lead row in progress with no reported activity shows the lead's newest running background shell as its
+    activity (`live_activity`): that shell is the work actually under way."""
+    if not shell_labels:
+        return
+    for item in tracking.get("items") or []:
+        if (item["status"] in ("in_progress", "verifying") and item.get("owner") in ("", "lead", None)
+                and not item.get("activity")):
+            item["live_activity"] = shell_labels[0]
+
+
 def session_state(items, blockers, now):
     """§13.3 as reduced by §13.10: one derived state plus the lists that explain it."""
     open_items = [item for item in items if item["status"] in OPEN]

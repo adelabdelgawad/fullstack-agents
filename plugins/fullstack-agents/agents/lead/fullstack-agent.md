@@ -192,7 +192,7 @@ Every tool call re-reads the whole context, so the call count and the context si
 reply length, set the cost: batch independent commands into one call, never re-read what is in
 context, and keep large output in files read by the failing lines. On a full-path task, run the
 plugin's `scripts/fsa-usage` before large delegated work and once for the final report; the
-`context-handoff` hook watches context size, so no per-phase call. A light-path task needs no usage call. When `HANDOFF:` appears (printed by `fsa-usage` and injected after a tool call by the `context-handoff` hook, at 200k tokens or 85% of the smallest size this session was compacted at), then at the next safe point (no background agent, shell or worker run still going, since a clear stops them) write the
+`context-handoff` hook watches context size, so no per-phase call. A light-path task needs no usage call. When `HANDOFF:` appears (printed by `fsa-usage` and injected after a tool call by the `context-handoff` hook, at 200k tokens or 85% of the smallest size this session was compacted at, and again every 40k more until you hand over), start no new background agent, shell or worker run; at the next safe point (none still going, since a clear stops them) write the
 checkpoint (`fsa-task checkpoint`, task-tracking reference) and hand over through plan mode: `EnterPlanMode`, then
 `ExitPlanMode` with a short resume plan whose first line is `# HANDOFF RESUME` (goal, what is done, the next step, absolute
 paths of the checkpoint and authoritative files, and first the `fsa-task adopt` command the notice names), approved with

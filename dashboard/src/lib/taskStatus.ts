@@ -17,3 +17,12 @@ export const bucketStatus = (item: Row): string => {
   const status = effectiveStatus(item);
   return status === "running" || isWaiting(status) ? "in_progress" : status;
 };
+
+type Detail = { activity?: string; live_activity?: string; note_stale?: boolean; note_age?: number };
+
+/** What a row is doing now: its reported activity, else the lead's running background shell the server matched. */
+export const rowActivity = (item: Detail): string => item.activity || item.live_activity || "";
+
+/** "note from 25 min ago" when the server flagged the note as stale (the row's checks or status moved on). */
+export const staleNoteText = (item: Detail): string =>
+  item.note_stale ? `note from ${Math.max(1, Math.round((item.note_age || 0) / 60))} min ago; work has moved on` : "";

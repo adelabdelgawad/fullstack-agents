@@ -263,6 +263,13 @@ def _lock(root, path):
         yield
 
 
+def _stale_note_seconds():
+    try:
+        return max(60, int(float(os.environ.get("FSA_STALE_NOTE_MINUTES") or 15) * 60))
+    except ValueError:
+        return task_rules.STALE_NOTE_SECONDS
+
+
 def _summary(path):
     text = _read(path)
     items, _, _ = _parse(text)
@@ -293,6 +300,9 @@ def _summary(path):
             totals["blockers"] = {bid: entry for bid, entry in blk["blockers"].items() if entry["status"] == "open"}
         except ValueError as error:
             blockers_error = str(error)
+        if LOG_START in text and LOG_END in text:
+            log = text[text.index(LOG_START):text.index(LOG_END)].splitlines()
+            task_rules.mark_stale_notes(items, log, now, _stale_note_seconds())
     if version == "legacy":
         for item in items:
             item.pop("parent", None)
@@ -682,6 +692,8 @@ def _set_logs(args, old, new, version):
         logs.append(task_rules.log_line(old["id"], "status", **{"from": old["status"], "to": new["status"], "reason": args.reason or ""}))
     if old["title"] != new["title"]:
         logs.append(task_rules.log_line(old["id"], "title", **{"from": old["title"], "to": new["title"]}))
+    if old["note"] != new["note"]:
+        logs.append(task_rules.log_line(old["id"], "note"))
     return logs
 
 

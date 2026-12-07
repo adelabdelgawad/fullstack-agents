@@ -260,3 +260,15 @@
     text-align: left;
   }
 }
+
+/* A todo's live work (reported activity or the lead's running shell) and a note the work has moved past. */
+.wf-todo-activity,
+.wf-todo-stale {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.wf-todo-stale {
+  color: var(--amber);
+}

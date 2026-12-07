@@ -3009,7 +3009,8 @@ aside .tracked-plan progress::-moz-progress-bar {
   border-color: color-mix(in srgb, var(--blue) 40%, transparent);
   background: var(--blue-bg);
 }
-.tt-badge.verifying {
+.tt-badge.verifying,
+.tt-badge.stale {
   color: var(--amber);
   border-color: color-mix(in srgb, var(--amber) 40%, transparent);
 }

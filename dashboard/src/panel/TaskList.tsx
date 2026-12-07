@@ -1,6 +1,6 @@
 import { retroCardHtml } from "../components/retroMarkup";
 import { esc } from "../lib/format";
-import { bucketStatus, effectiveStatus, isWaiting } from "../lib/taskStatus";
+import { bucketStatus, effectiveStatus, isWaiting, rowActivity, staleNoteText } from "../lib/taskStatus";
 import type { Card } from "../lib/types";
 import { infoSection } from "./panelLib";
 
@@ -146,7 +146,10 @@ function taskRow(t: any, x: any): string {
     `${live ? 'it is separate from process detection">Actively executing</span>' : ""}` +
     `<span class="tt-badge ${esc(state)}">${esc(waitLabel(x, effective))}</span>${completion}</span></div>\n        ` +
     `<div class="s task-activity"><span class="tt-owner">${esc(x.owner || "Unassigned")}</span>` +
-    `${x.activity ? ` · ${esc(x.activity)}` : ""}</div>${x.note ? `<div class="s tt-note">${esc(x.note)}</div>` : ""}` +
+    `${rowActivity(x) ? ` · ${esc(rowActivity(x))}` : ""}</div>` +
+    `${x.note ? `<div class="s tt-note${x.note_stale ? " is-stale" : ""}">${esc(x.note)}` : ""}` +
+    `${x.note && x.note_stale ? ` <span class="tt-badge stale">${esc(staleNoteText(x))}</span>` : ""}` +
+    `${x.note ? "</div>" : ""}` +
     `</div></li>`
   );
 }

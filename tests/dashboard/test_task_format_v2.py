@@ -167,6 +167,13 @@ class TaskFormatV2Tests(unittest.TestCase):
             self.assertIn(unchanged, after)
         self.assertEqual(tasks.load_tasks("v2-session", self.root)["items"][0]["note"], "changed")
 
+    def test_note_change_is_logged_so_its_age_is_known(self):
+        self.init("D1|pending|Deliverable|")
+        self.call("set", "--id", "D1", "--status", "in_progress")
+        self.assertNotIn(" D1 note", self.path.read_text())
+        self.call("set", "--id", "D1", "--note", "planning the contract")
+        self.assertIn(" D1 note\n", self.path.read_text())
+
     def test_size_refusal_leaves_bytes_unchanged(self):
         self.init("D1|pending|Deliverable|")
         original_limit = tasks.MAX_BYTES

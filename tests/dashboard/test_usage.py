@@ -298,12 +298,18 @@ class ContextHandoffHookTests(unittest.TestCase):
     def notice(self, **extra):
         return context_handoff.notice({**self.hook, **extra}, self.dir)
 
-    def test_fires_once_per_compaction_cycle(self):
+    def test_fires_once_then_repeats_every_40k_per_compaction_cycle(self):
         write_lines(self.path, [assistant("m1", read=150_000)])
         self.assertIsNone(self.notice())
         write_lines(self.path, [assistant("m2", read=210_000)])
-        self.assertIn("HANDOFF: context is at 211,010 tokens", self.notice())
-        write_lines(self.path, [assistant("m3", read=250_000)])
+        line = self.notice()
+        self.assertIn("HANDOFF: context is at 211,010 tokens", line)
+        self.assertNotIn("REPEATED", line)
+        write_lines(self.path, [assistant("m3", read=240_000)])
+        self.assertIsNone(self.notice())
+        write_lines(self.path, [assistant("m3b", read=250_000)])
+        self.assertIn("REPEATED: the handover is still not done. Start no new background", self.notice())
+        write_lines(self.path, [assistant("m3c", read=260_000)])
         self.assertIsNone(self.notice())
         write_lines(self.path, [{"type": "system", "subtype": "compact_boundary",
                                  "compactMetadata": {"preTokens": 260_000, "postTokens": 30_000}}])

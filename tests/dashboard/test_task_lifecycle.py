@@ -632,5 +632,36 @@ class WaitingRowTests(unittest.TestCase):
         self.assertEqual(t["counts"]["in_progress"], 3)
 
 
+class RowDetailTests(unittest.TestCase):
+    """A lead row shows its running shell as activity; a note the row's checks moved past is flagged stale."""
+
+    def test_mark_stale_notes_needs_age_and_later_progress(self):
+        rules = dash.task_rules
+        log = ["- 2026-12-07T10:00:00Z D1 note", "- 2026-12-07T10:20:00Z D1 check_start check=\"c\" run=\"r\"",
+               "- 2026-12-07T10:00:00Z D2 note", "- 2026-12-07T10:05:00Z D3 note",
+               "- 2026-12-07T10:30:00Z D3 status from=\"pending\" to=\"in_progress\" reason=\"\""]
+        items = [{"id": "D1", "status": "in_progress", "note": "planning"},
+                 {"id": "D2", "status": "in_progress", "note": "no progress since"},
+                 {"id": "D3", "status": "done", "note": "closed rows are never flagged"}]
+        now = rules._epoch("2026-12-07T10:40:00Z")
+        rules.mark_stale_notes(items, log, now)
+        self.assertEqual((items[0].get("note_stale"), items[0].get("note_age")), (True, 2400))
+        self.assertNotIn("note_stale", items[1])
+        self.assertNotIn("note_stale", items[2])
+        fresh = [{"id": "D1", "status": "in_progress", "note": "planning"}]
+        rules.mark_stale_notes(fresh, log, rules._epoch("2026-12-07T10:10:00Z"))
+        self.assertNotIn("note_stale", fresh[0])
+
+    def test_apply_live_shell_fills_only_lead_rows_without_activity(self):
+        t = {"items": [{"id": "A", "status": "in_progress", "owner": "lead", "activity": ""},
+                       {"id": "B", "status": "in_progress", "owner": "lead", "activity": "Reading"},
+                       {"id": "C", "status": "in_progress", "owner": "claude", "activity": ""},
+                       {"id": "D", "status": "pending", "owner": "", "activity": ""}]}
+        dash.task_rules.apply_live_shell(t, ["shell · fsa-task check run", "shell · older"])
+        self.assertEqual([item.get("live_activity") for item in t["items"]],
+                         ["shell · fsa-task check run", None, None, None])
+        dash.task_rules.apply_live_shell(t, [])
+
+
 if __name__ == "__main__":
     unittest.main()
