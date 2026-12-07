@@ -287,6 +287,22 @@ class RequestCliTests(RequestInboxTestCase):
         open_requests = request_inbox.open_requests(str(self.root))
         self.assertEqual([r["id"] for r in open_requests], [rid1, rid2])
 
+    def test_session_ledgers_list_each_sessions_requests_from_receipt(self):
+        received = request_inbox.capture(self.hook("<pasted>\nplease fix the login bug", host_id="h1"))
+        understood = request_inbox.capture(self.hook("add a fullscreen button", host_id="h2"))
+        self.call("classify", "--id", understood, "--as", "other", "--note", "Fullscreen button beside the clock")
+        finished = request_inbox.capture(self.hook("rename the tab", host_id="h3"))
+        self.call("done", "--id", finished)
+        request_inbox.capture(self.hook("someone else's work", host_id="h4", session="other-session"))
+        ledger = request_inbox.session_ledgers(str(self.root))[SESSION]
+        self.assertEqual(ledger["format"], "requests")
+        self.assertEqual([(item["id"], item["title"], item["status"]) for item in ledger["items"]], [
+            (received, "please fix the login bug", "pending"),
+            (understood, "Fullscreen button beside the clock", "in_progress"),
+            (finished, "rename the tab", "done"),
+        ])
+        self.assertEqual((ledger["total"], ledger["completed"]), (3, 1))
+
     def test_ack_capture_failure_clears_the_marker(self):
         coordination_log.mark_capture_failed(str(self.root))
         self.assertTrue(coordination_log.capture_failed(str(self.root)))

@@ -16,6 +16,8 @@ import { AgentSettings } from "./office/AgentSettings";
 import { UsagePanel } from "./office/UsagePanel";
 import { CTO_ID, CTO_TEAM, officeOfHosts, unhost, type OfficeHost } from "./office/model";
 import { PaperclipOffice } from "./paperclip/PaperclipOffice";
+import { OfficeSlotsContext } from "./paperclip/officeSlots";
+import { RunningSessions } from "./office/RunningSessions";
 import { AGENT_MENU_EVENT, type AgentMenuDetail } from "./paperclip/Character";
 import { useStore as useOfficeStore } from "../../vendor/paperclip-office/src/adapters/store";
 
@@ -258,7 +260,10 @@ function useOfficeBuilding(hosts: OfficeHost[]) {
 }
 
 /** Right-click on a character: the CTO opens the office menu, anyone else their session's menu, at the pointer. */
-function useAgentMenu(office: ReturnType<typeof officeOfHosts>, setMenu: (menu: { key: string; x: number; y: number }) => void) {
+function useAgentMenu(
+  office: ReturnType<typeof officeOfHosts>,
+  setMenu: (menu: { key: string; x: number; y: number }) => void,
+) {
   const current = useRef(office);
   current.current = office;
   useEffect(() => {
@@ -267,7 +272,8 @@ function useAgentMenu(office: ReturnType<typeof officeOfHosts>, setMenu: (menu: 
       const team =
         agentId === CTO_ID
           ? CTO_TEAM
-          : current.current.teams.find((item) => item.key !== CTO_TEAM && item.employees.some((e) => e.id === agentId))?.key;
+          : current.current.teams.find((item) => item.key !== CTO_TEAM && item.employees.some((e) => e.id === agentId))
+              ?.key;
       if (team) setMenu({ key: team, x, y });
     };
     window.addEventListener(AGENT_MENU_EVENT, open);
@@ -285,34 +291,41 @@ function OfficeBuilding({ hosts }: { hosts: OfficeHost[] }) {
   const { menu, setMenu, go } = model;
   const state = useStore((s) => s.state);
   const render = (tab: AgentTab, agentId: string, close: () => void) => agentTab(model, state, tab, agentId, close);
+  const [roster, setRoster] = useState<HTMLElement | null>(null);
+  const [pane, setPane] = useState<HTMLElement | null>(null);
   return (
     <section className="office-view" aria-label="Live session office" onContextMenu={noCanvasMenu}>
-      <div className="office-toolbar">
-        <button
-          type="button"
-          aria-haspopup="menu"
-          aria-expanded={menu?.key === CTO_TEAM}
-          onClick={(event) => {
-            const box = event.currentTarget.getBoundingClientRect();
-            setMenu({ key: CTO_TEAM, x: box.left, y: box.bottom });
+      <RunningSessions slot={setRoster} />
+      <div className="office-pane" ref={setPane}>
+        <div className="office-toolbar">
+          <button
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded={menu?.key === CTO_TEAM}
+            onClick={(event) => {
+              const box = event.currentTarget.getBoundingClientRect();
+              setMenu({ key: CTO_TEAM, x: box.left, y: box.bottom });
+            }}
+          >
+            Office menu
+          </button>
+        </div>
+        <AgentTabsProvider
+          value={{
+            render,
+            tabsFor: (id) =>
+              id === CTO_ID
+                ? ["Information", "Chat", "Herdr"]
+                : model.office.teams.flatMap((team) => team.employees).find((agent) => agent.id === id)?.role === "lead"
+                  ? ["Information", "Console", "Chat", "Status", "Issues", "Runs"]
+                  : ["Information", "Console", "Chat", "Status", "Runs"],
           }}
         >
-          Office menu
-        </button>
+          <OfficeSlotsContext.Provider value={{ docked: true, roster, pane }}>
+            <PaperclipOffice hosts={hosts} go={go} />
+          </OfficeSlotsContext.Provider>
+        </AgentTabsProvider>
       </div>
-      <AgentTabsProvider
-        value={{
-          render,
-          tabsFor: (id) =>
-            id === CTO_ID
-              ? ["Information", "Chat", "Herdr"]
-              : model.office.teams.flatMap((team) => team.employees).find((agent) => agent.id === id)?.role === "lead"
-                ? ["Information", "Console", "Chat", "Status", "Issues", "Runs"]
-                : ["Information", "Console", "Chat", "Status", "Runs"],
-        }}
-      >
-        <PaperclipOffice hosts={hosts} go={go} />
-      </AgentTabsProvider>
       <OfficeMenus model={model} />
       <OfficeDialogs model={model} />
     </section>
@@ -334,7 +347,13 @@ function agentTab(model: BuildingModel, state: DashState | null, tab: AgentTab, 
   );
 }
 
-function agentTabBody(model: BuildingModel, state: DashState | null, tab: AgentTab, agentId: string, close: () => void) {
+function agentTabBody(
+  model: BuildingModel,
+  state: DashState | null,
+  tab: AgentTab,
+  agentId: string,
+  close: () => void,
+) {
   const agent = model.office.teams.flatMap((team) => team.employees).find((item) => item.id === agentId);
   if (!agent) return null;
   const then = (action: () => void) => () => {

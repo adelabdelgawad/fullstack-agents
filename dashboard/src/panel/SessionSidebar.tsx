@@ -86,7 +86,14 @@ function Plan({ tracking }: { tracking: { sid: string; t: any } | null }) {
       live = false;
     };
   }, [sid, file]);
-  if (!file) return <p className="wf-empty">No plan file: this session tracks built-in tasks only.</p>;
+  if (!file)
+    return (
+      <p className="wf-empty">
+        {tracking?.t.format === "requests"
+          ? "No plan file yet: Todos lists this session's requests until it tracks tasks."
+          : "No plan file: this session tracks built-in tasks only."}
+      </p>
+    );
   if (text === null) return <p className="wf-empty">Loading plan…</p>;
   if (!text) return <p className="wf-empty">The plan file could not be read.</p>;
   return (

@@ -1,11 +1,12 @@
 """Durable request inbox: captures genuine prompts at UserPromptSubmit and folds them for `fsa-task request`; see docs/TASK_LIFECYCLE_DESIGN.md §15."""
-from datetime import datetime
 import hashlib
 import re
 import sys
 import time
+from datetime import datetime
 
 import coordination_log
+import task_rules
 
 CAP_BYTES = 64 * 1024
 DUP_WINDOW = 2.0
@@ -200,6 +201,44 @@ def open_requests(cwd):
     """Unclassified or ambiguous requests of the project, oldest first, regardless of session."""
     requests = _fold(coordination_log.read(cwd)["events"]).values()
     return sorted((r for r in requests if r["class"] in OPEN_CLASSES), key=lambda entry: entry["seq"])
+
+
+SESSION_LEDGER_LIMIT = 20
+
+
+def _request_status(entry):
+    """received -> pending; understood (classified) or started -> in_progress; closed -> done or canceled."""
+    if entry["_done"] is not None:
+        return "canceled" if entry["_done"]["dropped"] else "done"
+    if entry["class"] in OPEN_CLASSES or entry["class"] == "queued" and entry["execution"] == "queued" \
+            and not entry["started"]:
+        return "pending"
+    return "in_progress"
+
+
+def _request_title(entry):
+    if entry["note"]:
+        return _preview(entry["note"])
+    lines = [line.strip() for line in entry["text"].splitlines()]
+    return _preview(next((line for line in lines if line and not line.startswith("<")), entry["text"].strip()))
+
+
+def session_ledgers(cwd):
+    """Each session's own requests as a task list, so a session's Workflow shows its work from the first prompt,
+    before it tracks any task. Keyed by owning session; the newest SESSION_LEDGER_LIMIT requests, oldest first."""
+    by_session = {}
+    for entry in sorted(_fold(coordination_log.read(cwd)["events"]).values(), key=lambda r: r["seq"]):
+        if isinstance(entry["owner"], str):
+            by_session.setdefault(entry["owner"], []).append(entry)
+    ledgers = {}
+    for session, entries in by_session.items():
+        items = [{"id": entry["id"], "title": _request_title(entry), "status": _request_status(entry), "note": "",
+                  "owner": "", "activity": "", "active_until": "", "is_active": False}
+                 for entry in entries[-SESSION_LEDGER_LIMIT:]]
+        counts = {status: sum(item["status"] == status for item in items) for status in task_rules.LEGACY_STATUSES}
+        ledgers[session] = {"format": "requests", "title": "Requests", "updated": entries[-1]["at"], "items": items,
+                            "counts": counts, "total": len(items), "completed": counts["done"], "active": 0}
+    return ledgers
 
 
 # ---------------------------------------------------------------- CLI

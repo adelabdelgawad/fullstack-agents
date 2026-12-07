@@ -121,9 +121,15 @@ export function CardTerminal({ card }: { card: Card }) {
   const chosen = cardPaneChoice.get(card.key);
   const pane = match || panes.find((item) => item.pane_id === chosen) || null;
 
+  // The list is cached page-wide and refreshed by the poll only on the Herdr and Agents terminal views: when the
+  // session's own pane (new since the list loaded) is missing, fetch it again, once per missing pane.
+  const owned = state?.session_panes || {};
+  const wanted = [...(card.now || []), ...(card.sessions || [])].map((session) => owned[session.id]).find(Boolean);
+  const missing = Boolean(wanted && herdrData && !panes.some((item) => item.pane_id === wanted));
   useEffect(() => {
     if (!herdrData) void loadHerdr();
-  }, [herdrData]);
+    else if (missing) void loadHerdr(true);
+  }, [Boolean(herdrData), missing, wanted]);
 
   useEffect(() => {
     const root = hostRef.current?.querySelector<HTMLElement>(".terminal[data-terminal-pane]");

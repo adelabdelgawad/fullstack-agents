@@ -22,12 +22,80 @@
 
 .office-view {
   display: flex;
-  flex-direction: column;
   gap: 8px;
   height: calc(100vh - 49px);
   min-height: 0;
   padding: 8px;
   box-sizing: border-box;
+}
+
+/* Right of the running sessions: the toolbar, the office page and, when open, an agent's window over them. */
+.office-pane {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The running sessions: a full-height column (the Paperclip roster renders into its slot) that collapses to a strip. */
+.office-roster {
+  position: relative;
+  flex: none;
+  width: 220px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+}
+.office-roster.is-collapsed {
+  width: 30px;
+}
+.office-roster-slot {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 6px;
+}
+.office-roster-slot button[aria-label="Collapse roster"] {
+  display: none;
+}
+.office-roster-toggle {
+  position: absolute;
+  top: 50%;
+  right: -12px;
+  z-index: 40;
+  width: 22px;
+  height: 56px;
+  transform: translateY(-50%);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 15px;
+  cursor: pointer;
+}
+.office-roster-toggle:hover,
+.office-roster-toggle:focus-visible,
+.office-roster-label:hover,
+.office-roster-label:focus-visible {
+  color: var(--blue);
+}
+.office-roster-label {
+  width: 100%;
+  height: 100%;
+  padding: 12px 0;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  cursor: pointer;
 }
 
 .office-paperclip {

@@ -25,6 +25,8 @@ export function paperclip(): Plugin {
         return resolve(root, "../../src/views/paperclip/AgentMonitor.tsx");
       if (importer === resolve(root, "src/ui/index.tsx") && /^\.\/RosterSidebar(\.js)?$/.test(source))
         return resolve(root, "../../src/views/paperclip/RosterSidebar.tsx");
+      if (importer === resolve(root, "src/ui/OfficeScene.tsx") && /^\.\/scene-bridge(\.js)?$/.test(source))
+        return resolve(root, "../../src/views/paperclip/sceneBridge.ts");
       if (source.startsWith("@/assets/")) return stub;
       if (adapters[source]) return resolve(root, "src/adapters", adapters[source]);
       if (source === "@paperclipai/plugin-sdk" || source === "@paperclipai/plugin-sdk/ui")

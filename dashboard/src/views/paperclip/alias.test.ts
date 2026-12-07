@@ -20,3 +20,11 @@ it("resolves the floor's Character import to the dashboard layer", () => {
     expect(resolve(source, importer)).toMatch(/src\/views\/paperclip\/Character.ts$/);
   }
 });
+
+it("resolves OfficeScene's scene bridge to the dashboard layer that pads departments", () => {
+  const resolve = paperclip().resolveId as (source: string, importer: string) => string;
+  const importer = new URL("../../../vendor/paperclip-office/src/ui/OfficeScene.tsx", import.meta.url).pathname;
+  for (const source of ["./scene-bridge", "./scene-bridge.js"]) {
+    expect(resolve(source, importer)).toMatch(/src\/views\/paperclip\/sceneBridge.ts$/);
+  }
+});

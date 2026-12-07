@@ -5,6 +5,7 @@ import { AgentMonitor } from "./AgentMonitor";
 import { AgentTabsProvider } from "./AgentTabs";
 import { IssuesPanel } from "../office/IssuesPanel";
 import { useStore } from "../../../vendor/paperclip-office/src/adapters/store";
+import { OfficeSlotsContext } from "./officeSlots";
 
 vi.mock("../../../vendor/paperclip-office/sdk", () => ({
   usePluginData: () => ({
@@ -132,5 +133,40 @@ it("shows the CTO dock and renders Chat and Herdr inside the dashboard body", ()
   } finally {
     act(() => root.unmount());
     element.remove();
+  }
+});
+
+it("docks into the Office pane with a fullscreen button beside the clock", () => {
+  vi.useFakeTimers();
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => setTimeout(callback, 0));
+  vi.stubGlobal("cancelAnimationFrame", clearTimeout);
+  const element = document.createElement("div");
+  const pane = document.createElement("div");
+  document.body.append(element, pane);
+  const root = createRoot(element);
+  try {
+    useStore.setState({ selectedId: "worker" });
+    act(() =>
+      root.render(
+        <OfficeSlotsContext.Provider value={{ docked: true, roster: null, pane }}>
+          <AgentTabsProvider value={{ render: () => <span>view</span>, tabsFor: () => ["Information"] }}>
+            <AgentMonitor companyId="test" />
+          </AgentTabsProvider>
+        </OfficeSlotsContext.Provider>,
+      ),
+    );
+    expect(element.querySelector(".am-backdrop")).toBeNull();
+    const backdrop = pane.querySelector<HTMLElement>(".am-backdrop.am-docked");
+    expect(backdrop).not.toBeNull();
+    const button = pane.querySelector<HTMLButtonElement>(".am-clock + .am-fullscreen");
+    expect(button?.getAttribute("aria-label")).toBe("Fullscreen");
+    const requestFullscreen = vi.fn(() => Promise.resolve());
+    backdrop!.requestFullscreen = requestFullscreen;
+    act(() => button!.click());
+    expect(requestFullscreen).toHaveBeenCalledOnce();
+  } finally {
+    act(() => root.unmount());
+    element.remove();
+    pane.remove();
   }
 });

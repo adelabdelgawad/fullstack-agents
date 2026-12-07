@@ -2831,11 +2831,24 @@ def build_state(repo, gc, only=None, extra=(), pane_bindings=None):
                 if s.get("engine") == "codex":
                     s["need"] = ""
         sessions = list(by_session.values())
+    requested = {}
+
+    def requests_of(session):
+        cwd = session.get("cwd") or str(repo.root)
+        if cwd not in requested:
+            try:
+                requested[cwd] = request_inbox.session_ledgers(cwd)
+            except Exception:
+                requested[cwd] = {}
+        return requested[cwd].get(session["id"], {})
+
     for session in sessions:
         # A herdr placeholder card (no transcript) has no harness session, so it cannot own a task ledger.
+        # Without a ledger or built-in tasks, the session's own requests stand in from its first prompt.
         placeholder = session["id"] == f"herdr-{session.get('pane')}"
         session["task_tracking"] = {} if placeholder else (
-            load_tasks(session["id"], session.get("cwd")) or task_mirror.as_ledger(session["id"]))
+            load_tasks(session["id"], session.get("cwd")) or task_mirror.as_ledger(session["id"])
+            or requests_of(session))
         apply_waiting_worker(session["task_tracking"], repo)
         apply_session_state_need(session)
     judge_turns(repo, sessions, now)
