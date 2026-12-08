@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { RetroCard } from "../components/RetroControls";
 import { getJson } from "../lib/api";
+import { STATE_TEXT } from "../lib/cards";
 import { ago, fmtCost, fmtTokens, modelFamily, modelShort } from "../lib/format";
 import type { Card, HistoryEntry, SessionQuestion } from "../lib/types";
 import { useStore } from "../store";
@@ -84,12 +85,23 @@ export function SessionStats({
   totals,
   fill,
   compact = false,
+  lead,
 }: {
   totals: TurnTotals;
   fill: number | null | undefined;
   compact?: boolean;
+  lead?: HistoryEntry;
 }) {
+  const about: [string, string | number, boolean?][] = lead
+    ? [
+        ["Model", modelShort(lead.model) || lead.engine || "—"],
+        ["State", STATE_TEXT[lead.state] || lead.state],
+        ["Branch", lead.branch || "—"],
+        ["Updated", `${ago(lead.updated)} ago`],
+      ]
+    : [];
   const stats: [string, string | number, boolean?][] = [
+    ...about,
     ["Prompts", totals.turns ?? 0],
     ["Tokens", fmtTokens(totals.tokens || 0)],
     ["Est. cost", fmtCost(totals.cost ?? null)],
@@ -103,7 +115,7 @@ export function SessionStats({
         {stats.map(([label, value, bad]) => (
           <div key={label} className={bad ? "bad" : undefined}>
             <dt>{label}</dt>
-            <dd>{value}</dd>
+            <dd title={String(value)}>{value}</dd>
           </div>
         ))}
       </dl>
@@ -149,23 +161,31 @@ function earlierSessions(history: HistoryEntry[], sid: string | undefined): Hist
   return out;
 }
 
-/** The panel's History tab: this lead's totals, then its prompts, then one sessions table (task, model, state,
- * branch, tokens, cost, context, compactions, updated) of the lead, its subagents and the sessions it continued. */
+/** The panel's History tab: this session's facts and totals, then its prompts, then its subagents and the
+ * earlier sessions it continued as sessions tables, each row opening its own prompts. */
 export function HistoryTab({ card }: { card: Card }) {
   const history = useStore((s) => s.state?.history) || [];
   const sid = card.sessions[0]?.id;
-  const leads = new Set([sid, ...earlierSessions(history, sid).map((h) => h.id)]);
-  const rows = history.filter((h) => leads.has(h.parent || h.id));
+  const lead = history.find((h) => h.id === sid && !h.parent);
+  const earlier = new Set(earlierSessions(history, sid).map((h) => h.id));
+  const own = history.filter((h) => h.parent === sid);
+  const before = history.filter((h) => earlier.has(h.parent || h.id));
   return (
     <>
-      <SessionTurns sid={sid} fill={card.usage?.fill} compact />
-      {rows.length > 0 && (
-        <section className="session-history" aria-label="Sessions of this lead">
-          <h4>Sessions</h4>
-          <SessionsTable rows={rows} expandOnly subsOpen />
-        </section>
-      )}
+      <SessionTurns sid={sid} fill={card.usage?.fill} compact lead={lead} />
+      <SessionsSection title="Subagents" rows={own} count={own.length} />
+      <SessionsSection title="Earlier sessions" rows={before} count={earlier.size} />
     </>
+  );
+}
+
+function SessionsSection({ title, rows, count }: { title: string; rows: HistoryEntry[]; count: number }) {
+  if (!rows.length) return null;
+  return (
+    <section className="session-history" aria-label={title}>
+      <h4>{`${title} (${count})`}</h4>
+      <SessionsTable rows={rows} expandOnly subsOpen />
+    </section>
   );
 }
 
@@ -175,11 +195,13 @@ export function SessionTurns({
   agent,
   fill,
   compact = false,
+  lead,
 }: {
   sid: string | undefined;
   agent?: string;
   fill: number | null | undefined;
   compact?: boolean;
+  lead?: HistoryEntry;
 }) {
   const data = useSessionHistory(sid, agent);
   if (data === "error") return <p className="empty">History is not available for this session.</p>;
@@ -187,7 +209,7 @@ export function SessionTurns({
   const turns = [...data.turns].reverse();
   return (
     <div className="session-history">
-      <SessionStats totals={data.totals} fill={fill} compact={compact} />
+      <SessionStats totals={data.totals} fill={fill} compact={compact} lead={lead} />
       <div className="history">
         <table>
           <thead>

@@ -176,7 +176,7 @@ describe("History subagents and earlier sessions", () => {
     expect(fetchMock.mock.calls.map((c) => String(c[0]))).toContain("/api/session-history?sid=lead-9&agent=sub-1");
   });
 
-  it("the card's History tab shows totals, then prompts, then one sessions table of the lead, its subagents and the sessions it continued", async () => {
+  it("the card's History tab shows its facts and totals, then prompts, then its subagents and the sessions it continued", async () => {
     const { store } = await import("../store");
     const fetchMock = vi.fn((_url: string) => Promise.resolve(new Response(JSON.stringify(payload))));
     vi.stubGlobal("fetch", fetchMock);
@@ -197,11 +197,20 @@ describe("History subagents and earlier sessions", () => {
       await new Promise((r) => setTimeout(r, 0));
     });
     const ids = [...host.querySelectorAll("tr[data-hsid]")].map((r) => r.getAttribute("data-hsid"));
-    expect(ids).toEqual(["lead-1", "own-sub", "lead-0", "old-sub"]);
+    expect(ids).toEqual(["own-sub", "lead-0", "old-sub"]);
     const parts = [...host.querySelectorAll(".history-stats, .history, section h4")];
-    expect(parts.map((el) => el.className || el.textContent)).toEqual(["history-stats", "history", "Sessions", "history"]);
-    const sessions = host.querySelector('section[aria-label="Sessions of this lead"]') as HTMLElement;
-    expect([...sessions.querySelectorAll("th")].map((th) => th.textContent)).toContain("Branch");
+    expect(parts.map((el) => el.className || el.textContent)).toEqual([
+      "history-stats",
+      "history",
+      "Subagents (1)",
+      "history",
+      "Earlier sessions (1)",
+      "history",
+    ]);
+    const facts = [...host.querySelectorAll(".history-stats dt")].map((dt) => dt.textContent);
+    expect(facts.slice(0, 4)).toEqual(["Model", "State", "Branch", "Updated"]);
+    expect(host.querySelector(".history-stats")?.textContent).toContain("Branchmain");
+    const sessions = host.querySelector('section[aria-label="Earlier sessions"]') as HTMLElement;
     expect(sessions.querySelectorAll("th")).toHaveLength(9);
     expect(host.querySelector('tr[data-hsid="other"]')).toBeNull();
   });
