@@ -3,7 +3,6 @@ import argparse
 from datetime import datetime, timezone
 import time
 from contextlib import contextmanager
-import fcntl
 import hashlib
 import json
 import os
@@ -15,6 +14,7 @@ import tempfile
 
 # `-I` (used by every CLI caller) drops the script's own directory from sys.path; task_ownership lives beside it.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import portable_lock
 import request_inbox
 import task_rules
 
@@ -67,7 +67,12 @@ def _file(root, filename, existing=True):
 
 
 def _read(path, limit=MAX_BYTES):
-    descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    if os.name == "nt":  # no O_NOFOLLOW there: refuse a symlink before opening, and keep the bytes exact
+        if os.path.islink(path):
+            raise OSError(f"refusing to follow a symlink: {path}")
+        descriptor = os.open(path, os.O_RDONLY | os.O_BINARY)
+    else:
+        descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
     with os.fdopen(descriptor, "rb") as stream:
         if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
             raise ValueError("Task document or registration must be a regular file")
@@ -235,7 +240,8 @@ def _atomic(path, text, exclusive=False):
     try:
         with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
             temporary = Path(stream.name)
-            os.fchmod(stream.fileno(), mode)
+            if hasattr(os, "fchmod"):  # Windows before Python 3.13 has none
+                os.fchmod(stream.fileno(), mode)
             stream.write(data)
             stream.flush()
             os.fsync(stream.fileno())
@@ -243,11 +249,12 @@ def _atomic(path, text, exclusive=False):
             os.link(temporary, path)
         else:
             os.replace(temporary, path)
-        directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
-        try:
-            os.fsync(directory)
-        finally:
-            os.close(directory)
+        if os.name != "nt":  # Windows cannot open a directory to fsync it
+            directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
@@ -258,8 +265,7 @@ def _lock(root, path):
     directory = _state_dir() / "locks"
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
     key = hashlib.sha256(f"{root}\0{path}".encode()).hexdigest()
-    with (directory / (key + ".lock")).open("a") as stream:
-        fcntl.flock(stream, fcntl.LOCK_EX)
+    with (directory / (key + ".lock")).open("a") as stream, portable_lock.held(stream):
         yield
 
 

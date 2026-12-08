@@ -9,11 +9,11 @@ import os
 from pathlib import Path
 import re
 import secrets
-import signal
 import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import procinfo
 import task_tracking
 import task_rules
 import task_brief
@@ -541,14 +541,14 @@ def _execute(command, cwd, log_path, timeout):
     with open(log_path, "wb") as log:
         try:
             proc = subprocess.Popen(["bash", "-c", command], cwd=cwd, stdout=log,
-                                     stderr=subprocess.STDOUT, start_new_session=True)
+                                     stderr=subprocess.STDOUT, **procinfo.detached())
         except OSError as error:
             log.write(f"\n[fsa-task] failed to launch: {error}\n".encode())
             return 127, False
         try:
             return proc.wait(timeout=timeout), False
         except subprocess.TimeoutExpired:
-            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+            procinfo.kill_tree(proc.pid)
             proc.wait()
             return None, True
 

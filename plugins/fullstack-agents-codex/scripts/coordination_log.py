@@ -1,13 +1,14 @@
 """Append-only per-project coordination log: one JSON event per line, folded by readers into state; see docs/TASK_LIFECYCLE_DESIGN.md §15."""
 from contextlib import contextmanager
 from datetime import datetime, timezone
-import fcntl
 import hashlib
 import json
 import os
 from pathlib import Path
 import subprocess
 import time
+
+import portable_lock
 
 MARKERS = ("<task-notification", "SYSTEM NOTIFICATION", "<teammate-message", "Another Claude session sent a message")
 
@@ -82,28 +83,19 @@ def read(cwd):
     return read_path(_log_path(cwd))
 
 
-def _flock(stream, timeout):
-    deadline = time.time() + timeout
-    while True:
-        try:
-            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            return
-        except BlockingIOError:
-            if time.time() >= deadline:
-                raise TimeoutError("coordination log lock timed out")
-            time.sleep(0.05)
-
-
 @contextmanager
 def locked(cwd, timeout=5):
     directory = _coordination_dir()
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
     with (directory / f"{_key(cwd)}.lock").open("a") as stream:
-        _flock(stream, timeout)
+        try:
+            portable_lock.acquire(stream, timeout)
+        except TimeoutError:
+            raise TimeoutError("coordination log lock timed out") from None
         try:
             yield _log_path(cwd)
         finally:
-            fcntl.flock(stream, fcntl.LOCK_UN)
+            portable_lock.release(stream)
 
 
 def append_locked(path, session, type_, **fields):
@@ -114,7 +106,8 @@ def append_locked(path, session, type_, **fields):
     event = {"seq": seq, "at": _now_iso(), "session": session, "type": type_, **fields}
     line = json.dumps(event, ensure_ascii=False).encode("utf-8")
     with path.open("a+b") as stream:
-        os.fchmod(stream.fileno(), 0o600)
+        if hasattr(os, "fchmod"):  # Windows before Python 3.13 has none; the user profile ACL applies there
+            os.fchmod(stream.fileno(), 0o600)
         stream.seek(0, os.SEEK_END)
         size = stream.tell()
         prefix = b""

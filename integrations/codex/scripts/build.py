@@ -238,6 +238,8 @@ def render(output):
     shutil.copy2(SOURCE / "scripts/lib/claude_cli.py", output / "scripts/claude_cli.py")
     shutil.copy2(SOURCE / "scripts/lib/team_conf.py", output / "scripts/team_conf.py")
     shutil.copy2(SOURCE / "scripts/lib/code_map.py", output / "scripts/code_map.py")
+    shutil.copy2(SOURCE / "scripts/lib/portable_lock.py", output / "scripts/portable_lock.py")
+    shutil.copy2(SOURCE / "scripts/lib/procinfo.py", output / "scripts/procinfo.py")
     shutil.copy2(SOURCE / "scripts/lib/code_map_joins.py", output / "scripts/code_map_joins.py")
     shutil.copytree(SOURCE / "policies", output / "policies")
     for path in sorted((ADAPTER / "schemas").glob("*.json")):

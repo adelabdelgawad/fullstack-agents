@@ -197,6 +197,8 @@ export interface HerdrState {
   focused_pane_id: string | null;
   focused_tab_id?: string | null;
   focused_workspace_id?: string | null;
+  /** Why this host cannot serve the full terminal (Windows without pywinpty); empty when it can. */
+  terminal_problem?: string;
   [key: string]: unknown;
 }
 

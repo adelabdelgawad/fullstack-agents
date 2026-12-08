@@ -2,13 +2,16 @@
 """Per-repository board of session claims, expiring locks and events; expired entries never block."""
 import argparse
 import datetime as dt
-import fcntl
 import hashlib
 import json
 import os
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
+import portable_lock  # noqa: E402
 
 DEFAULT_CLAIM_TTL_MIN = 240
 DEFAULT_LOCK_TTL_MIN = 120
@@ -137,11 +140,11 @@ class Locked:
     def __enter__(self):
         os.makedirs(os.path.dirname(self.path), exist_ok=True)
         self.fh = open(self.path + ".lock", "a")
-        fcntl.flock(self.fh, fcntl.LOCK_EX)
+        portable_lock.acquire(self.fh)
         return self
 
     def __exit__(self, *exc):
-        fcntl.flock(self.fh, fcntl.LOCK_UN)
+        portable_lock.release(self.fh)
         self.fh.close()
 
 

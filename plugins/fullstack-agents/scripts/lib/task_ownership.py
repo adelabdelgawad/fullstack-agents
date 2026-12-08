@@ -1,4 +1,4 @@
-"""One owner record per task ledger, computed liveness via /proc, never trusting a bare PID."""
+"""One owner record per task ledger, computed liveness from process facts, never trusting a bare PID."""
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -7,6 +7,7 @@ from pathlib import Path
 import socket
 import time
 
+import procinfo
 from task_tracking import _atomic, _lock, _read, _state_dir
 
 
@@ -15,15 +16,8 @@ def ancestors(pid=None):
     chain = []
     current = pid if pid is not None else os.getpid()
     for _ in range(64):
-        try:
-            with open(f"/proc/{current}/stat") as stream:
-                fields = stream.read().rsplit(")", 1)[-1].split()
-        except OSError:
-            break
-        if len(fields) < 2:
-            break
-        parent = int(fields[1])
-        if parent <= 0:
+        parent = procinfo.parent(current)
+        if parent is None or parent <= 0:
             break
         chain.append(parent)
         if parent == 1:
@@ -34,12 +28,8 @@ def ancestors(pid=None):
 
 def _is_codex(pid):
     """True when `pid`'s argv[0] or argv[1] basename is "codex"."""
-    try:
-        with open(f"/proc/{pid}/cmdline", "rb") as stream:
-            argv = stream.read().split(b"\0")
-    except OSError:
-        return False
-    return any(Path(arg.decode(errors="ignore")).name == "codex" for arg in argv[:2] if arg)
+    argv = procinfo.cmdline(pid) or []
+    return any(Path(arg).name in ("codex", "codex.exe") for arg in argv[:2] if arg)
 
 
 REQUIRED = ("session_id", "claude_pid", "pid_start", "host", "checkout", "file", "acquired_at")
@@ -51,10 +41,7 @@ def _record_path(root, path):
 
 
 def _pid_start(pid):
-    with open(f"/proc/{pid}/stat") as stream:
-        stat = stream.read()
-    fields = stat.rsplit(")", 1)[-1].split()
-    return int(fields[19]) if len(fields) > 19 else None
+    return procinfo.start_time(pid)
 
 
 def _identity(root):

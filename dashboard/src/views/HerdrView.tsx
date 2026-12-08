@@ -61,7 +61,9 @@ function HerdrClient({
 
 export function HerdrView({ active }: { active: boolean }) {
   const herdrData = useStore((state) => state.herdrData);
-  const running = Boolean(herdrData?.running);
+  // A host that cannot open a terminal (Windows without pywinpty) says why instead of starting the client.
+  const problem = herdrData?.terminal_problem ?? "";
+  const running = Boolean(herdrData?.running) && !problem;
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -75,6 +77,12 @@ export function HerdrView({ active }: { active: boolean }) {
   useEffect(() => (running ? closeHerdrClient : undefined), [running]);
 
   if (!herdrData) return active ? <div className="hint">Loading Herdr…</div> : null;
+  if (problem)
+    return active ? (
+      <div className="empty" style={{ padding: "24px 32px" }}>
+        {problem}
+      </div>
+    ) : null;
   if (!running)
     return active ? (
       <div className="empty" style={{ padding: "24px 32px" }}>

@@ -2,7 +2,6 @@
 
 See docs/TASK_LIFECYCLE_DESIGN.md §14.6 item 2.
 """
-import fcntl
 import hashlib
 import json
 import os
@@ -11,6 +10,7 @@ import re
 import tempfile
 
 import coordination_log
+import portable_lock
 
 MAX_PROMPTS = 30
 MAX_BYTES = 8192
@@ -43,7 +43,8 @@ def _atomic_write(path, text):
     try:
         with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False, encoding="utf-8") as stream:
             temporary = Path(stream.name)
-            os.fchmod(stream.fileno(), 0o600)
+            if hasattr(os, "fchmod"):  # Windows before Python 3.13 has none
+                os.fchmod(stream.fileno(), 0o600)
             stream.write(text)
             stream.flush()
             os.fsync(stream.fileno())
@@ -63,8 +64,7 @@ def record(session_id, prompt):
     text = prompt if len(encoded) <= MAX_BYTES else encoded[:MAX_BYTES].decode("utf-8", "ignore")
     path = _path(session_id)
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with (path.parent / (path.name + ".lock")).open("a") as lock_stream:
-        fcntl.flock(lock_stream, fcntl.LOCK_EX)
+    with (path.parent / (path.name + ".lock")).open("a") as lock_stream, portable_lock.held(lock_stream):
         prompts = (_read(path) + [_hashes(session_id, text)])[-MAX_PROMPTS:]
         _atomic_write(path, json.dumps(prompts, ensure_ascii=False))
 

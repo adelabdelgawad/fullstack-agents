@@ -41,6 +41,7 @@ from activity import ActivityFeed, card_usage, history_rows, run_cause, totals
 from plan_usage import plan_usage
 from runs_dir import read_dirs, runs_dir
 import liveness
+import procinfo
 import herdr_web
 import goals
 import request_inbox
@@ -152,6 +153,7 @@ def normalize_herdr_snapshot(raw):
         "focused_tab_id": snap.get("focused_tab_id"),
         "focused_workspace_id": snap.get("focused_workspace_id"),
         "agent_kinds": list(HERDR_AGENT_KINDS),
+        "terminal_problem": herdr_web.terminal_problem(),
     }
 
 
@@ -239,6 +241,28 @@ def herdr_live_command(body):
     raise ValueError("bad type")
 
 
+def upload_name(original):
+    safe = UNSAFE_NAME_RE.sub("_", Path(original).name).lstrip("._")[-120:] or "file"
+    return f"{secrets.token_hex(4)}-{safe}"
+
+
+def stage_upload_windows(body, original):
+    """Windows: %TEMP% is already private to the user, and the POSIX dir-fd checks have no equivalent there."""
+    directory = Path(tempfile.gettempdir()) / "fsa-dashboard-uploads"
+    directory.mkdir(exist_ok=True)
+    cutoff = time.time() - 24 * 3600
+    for old in directory.iterdir():
+        try:
+            if old.is_file() and old.stat().st_mtime < cutoff:
+                old.unlink()
+        except OSError:
+            continue
+    path = directory / upload_name(original)
+    with open(path, "xb") as upload:
+        upload.write(body)
+    return path
+
+
 class HerdrLiveSession:
     def __init__(self, process):
         self.process = process
@@ -248,7 +272,8 @@ class HerdrLiveSession:
         self.error_done = threading.Event()
         self.output = queue.Queue(maxsize=64)
         self.error = bytearray()
-        os.set_blocking(self.process.stdin.fileno(), False)
+        if os.name != "nt":  # Windows cannot select() on a pipe, so writes there simply block
+            os.set_blocking(self.process.stdin.fileno(), False)
         threading.Thread(target=self._read_output, daemon=True).start()
         threading.Thread(target=self._read_error, daemon=True).start()
 
@@ -704,10 +729,7 @@ def newest_brief(repo, stems, key):
 
 
 def pid_alive(pid):
-    try:
-        return b"codex-task" in Path(f"/proc/{pid}/cmdline").read_bytes()
-    except OSError:
-        return False
+    return "codex-task" in "\0".join(procinfo.cmdline(pid) or ())
 
 
 def touched_paths(runs, rid):
@@ -1266,9 +1288,16 @@ def with_shell_history(path, bg, finished):
     return merged, {**ended, **finished}
 
 
+def claude_tmp_root():
+    """Where Claude Code keeps background-shell output: <tmp>/claude-<uid> on POSIX; Windows has no uid, so
+    <tmp>/claude (R265: unverified on a real Windows install)."""
+    base = Path(os.environ.get("CLAUDE_CODE_TMPDIR") or ("/tmp" if os.name != "nt" else tempfile.gettempdir()))
+    return base / (f"claude-{os.getuid()}" if hasattr(os, "getuid") else "claude")
+
+
 def shell_items(path, bg, ended, now, skip=(), cwd=""):
     launched = bg["tasks"]
-    tasks = Path(os.environ.get("CLAUDE_CODE_TMPDIR") or "/tmp") / f"claude-{os.getuid()}" / path.parent.name / path.stem / "tasks"
+    tasks = claude_tmp_root() / path.parent.name / path.stem / "tasks"
     out, logs = [], sorted([*tasks.glob("*.output"), *foreign_task_logs(tasks, launched)], key=created_at)
     moved = [x.stem for x in logs if x.stem not in launched and x.stem not in ended and x.stem not in skip]
     launched = {**dict(zip(moved[::-1], [dict(f, moved=True) for f in bg.get("pending", [])[::-1]])), **launched}
@@ -1977,7 +2006,7 @@ def fresh_sessions(repo, trees, now):
             info = load_json(f) or {}
             sid, cwd = info.get("sessionId"), info.get("cwd") or ""
             if not sid or sid in seen or info.get("kind") != "interactive" or cwd not in roots \
-                    or not Path(f"/proc/{f.stem}").exists() or session_transcript(repo.projects, sid):
+                    or not procinfo.exists(f.stem) or session_transcript(repo.projects, sid):
                 continue
             seen.add(sid)
             started = (info.get("startedAt") or 0) / 1000 or now
@@ -2036,22 +2065,21 @@ def codex_thread_names():
     return names
 
 
+def is_rollout(path):
+    parts = Path(path).parts
+    return "sessions" in parts[:-1] and parts[-1].startswith("rollout-") and parts[-1].endswith(".jsonl")
+
+
 def codex_live():
     """Rollout path -> (herdr pane, holder pid, rollouts that pid holds) for every open Codex transcript."""
     out = {}
-    for proc in Path("/proc").iterdir():
-        if not proc.name.isdigit():
-            continue
-        try:
-            targets = [os.readlink(fd) for fd in (proc / "fd").iterdir()]
-        except OSError:
-            continue
-        rollouts = [t for t in targets if "/sessions/" in t and Path(t).name.startswith("rollout-") and t.endswith(".jsonl")]
+    for pid in procinfo.pids():
+        rollouts = [t for t in procinfo.open_paths(pid) or () if is_rollout(t)]
         if not rollouts:
             continue
-        pane = proc_pane(proc.name)
+        pane = proc_pane(pid)
         for t in rollouts:
-            out[t] = (pane or (out.get(t) or ("",))[0], int(proc.name), len(rollouts))
+            out[t] = (pane or (out.get(t) or ("",))[0], pid, len(rollouts))
     return out
 
 
@@ -2158,20 +2186,15 @@ def codex_turn_open(path):
         return False
 
 
-def proc_parent(pid):
-    try:
-        return int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[1])
-    except (OSError, ValueError, IndexError):
-        return None
+proc_parent = procinfo.parent
 
 
 def proc_children():
     kids = {}
-    for proc in Path("/proc").iterdir():
-        if proc.name.isdigit():
-            ppid = proc_parent(proc.name)
-            if ppid is not None:
-                kids.setdefault(ppid, []).append(int(proc.name))
+    for pid in procinfo.pids():
+        ppid = proc_parent(pid)
+        if ppid is not None:
+            kids.setdefault(ppid, []).append(pid)
     return kids
 
 
@@ -2192,11 +2215,10 @@ def proc_agents(pid, kids, now):
     while todo:
         child = todo.pop()
         todo += kids.get(child, [])
-        try:
-            argv = Path(f"/proc/{child}/cmdline").read_bytes().decode("utf-8", "replace").split("\0")
-        except OSError:
+        argv = procinfo.cmdline(child)
+        if not argv:
             continue
-        name = Path(argv[0]).name
+        name = Path(argv[0]).name.removesuffix(".exe")
         if name not in HERDR_AGENT_KINDS or name == "codex" and argv[1:2] == ["app-server"]:
             continue
         label = " ".join(a for a in argv[:6] if a and len(a) <= 40 and "\n" not in a)
@@ -2529,11 +2551,7 @@ def collect_codex_sessions(repo, trees, now, waits):
 
 
 def proc_pane(pid):
-    try:
-        env = Path(f"/proc/{pid}/environ").read_bytes().split(b"\0")
-    except OSError:
-        return ""
-    return next((e[len(b"HERDR_PANE_ID="):].decode() for e in env if e.startswith(b"HERDR_PANE_ID=")), "")
+    return procinfo.env_value(pid, "HERDR_PANE_ID")
 
 
 def herdr_agents(snapshot):
@@ -2974,11 +2992,7 @@ def session_panes(repo):
     for base in repo.projects:
         for f in (base.parent / "sessions").glob("*.json"):
             sid = (load_json(f) or {}).get("sessionId")
-            try:
-                env = Path(f"/proc/{f.stem}/environ").read_bytes().split(b"\0")
-            except OSError:
-                continue
-            pane = next((e[len(b"HERDR_PANE_ID="):].decode() for e in env if e.startswith(b"HERDR_PANE_ID=")), "")
+            pane = proc_pane(f.stem)
             if sid and pane:
                 out[sid] = pane
     return out
@@ -3237,6 +3251,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return b"".join(chunks)
 
     def stage_herdr_upload(self, body, original):
+        if os.name == "nt":
+            return stage_upload_windows(body, original)
         directory = Path(tempfile.gettempdir()) / f"fsa-dashboard-uploads-{os.geteuid()}"
         try:
             directory.mkdir(mode=0o700)
@@ -3260,8 +3276,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                             os.unlink(entry.name, dir_fd=directory_fd)
                         except FileNotFoundError:
                             pass
-            safe = UNSAFE_NAME_RE.sub("_", Path(original).name).lstrip("._")[-120:] or "file"
-            name = f"{secrets.token_hex(4)}-{safe}"
+            name = upload_name(original)
             path = directory / name
             flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
             fd = os.open(name, flags, 0o600, dir_fd=directory_fd)
@@ -3407,6 +3422,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         executable = shutil.which("herdr")
         if not executable or not self.server.herdr_state()["running"]:
             return self.send(503, b"herdr is not running", "text/plain")
+        if problem := herdr_web.terminal_problem():
+            return self.send(503, problem.encode(), "text/plain")
         if not self.server.herdr_client_slots.acquire(blocking=False):
             return self.send(429, b"too many clients", "text/plain")
         try:
@@ -3428,8 +3445,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return herdr_web.WebSocket(self.connection, self.rfile)
 
     def herdr_client_serve(self, ws, executable, cols, rows):
-        pid, fd = herdr_web.spawn_herdr(executable, cols, rows)
-        pump = threading.Thread(target=herdr_web.pump_output, args=(fd, ws), daemon=True)
+        term = herdr_web.spawn_herdr(executable, cols, rows)
+        pump = threading.Thread(target=herdr_web.pump_output, args=(term, ws), daemon=True)
         pump.start()
         try:
             while True:
@@ -3437,13 +3454,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if op == herdr_web.OP_CLOSE:
                     break
                 if op == herdr_web.OP_BIN:
-                    herdr_web.write_all(fd, payload)
+                    term.write(payload)
                 elif op == herdr_web.OP_TEXT:
-                    herdr_web.apply_control(fd, payload)
+                    herdr_web.apply_control(term, payload)
         except (ConnectionError, OSError, ValueError, KeyError):
             pass
         finally:
-            herdr_web.stop_child(pid, fd, pump)
+            term.stop(pump)
             try:
                 ws.send(herdr_web.OP_CLOSE, struct.pack("!H", 1000))
             except OSError:
@@ -3773,28 +3790,25 @@ def follow_updates(script):
 
 
 def running_pid(port):
-    for proc in Path("/proc").iterdir():
-        if not proc.name.isdigit() or int(proc.name) == os.getpid():
-            continue
-        try:
-            argv = (proc / "cmdline").read_bytes().decode(errors="replace").split("\0")
-        except OSError:
+    for pid in procinfo.pids():
+        argv = procinfo.cmdline(pid)
+        if pid == os.getpid() or not argv:
             continue
         if not any(a.endswith("fsa-dashboard") for a in argv) or "serve" not in argv:
             continue
         given = argv[argv.index("--port") + 1] if "--port" in argv[:-1] else "8766"
         if given == str(port):
-            return int(proc.name)
+            return pid
     return None
 
 
 def stop_server(pid):
     os.kill(pid, signal.SIGTERM)
     for _ in range(30):
-        if not Path(f"/proc/{pid}").exists():
+        if not procinfo.exists(pid):
             return
         time.sleep(0.1)
-    os.kill(pid, signal.SIGKILL)
+    os.kill(pid, getattr(signal, "SIGKILL", signal.SIGTERM))
 
 
 def main():
@@ -3827,7 +3841,7 @@ def main():
                    "--runs", str(repo.runs), "--host", args.host, "--port", str(args.port)]
             for p in args.projects or []:
                 cmd += ["--projects", p]
-            subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+            subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=log, **procinfo.detached())
             time.sleep(1.5)
             if not running_pid(args.port):
                 sys.exit(f"fsa-dashboard: failed to start; see {repo.state / 'dashboard.log'}")

@@ -7,7 +7,10 @@ import sqlite3
 import sys
 from pathlib import Path
 
-PROC = Path("/proc")
+# `-I` (used by codex-task.sh) drops the script's own directory from sys.path; procinfo lives beside it.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import procinfo  # noqa: E402
+
 # Codex may run tool commands through a shared app-server and code-mode host instead of the exec process.
 DELEGATES = ("codex-code-mode-host", "app-server")
 
@@ -23,34 +26,22 @@ def _read(path, mode="r"):
 def process_start(pid):
     """The kernel's starttime (clock ticks since boot) for `pid`, or None when it is not running; a dispatcher_pid
     whose starttime no longer matches the one recorded at dispatch is a reused pid, not the same process."""
-    stat = _read(PROC / str(pid) / "stat")
-    if stat is None:
+    try:
+        start = procinfo.start_time(pid)
+    except (OSError, ValueError):
         return None
-    fields = stat.rsplit(")", 1)[-1].split()
-    return fields[19] if len(fields) > 19 else None
+    return None if start is None else str(start)
 
 
 def _processes():
     """(pid, ppid, cmdline, cwd, environ-or-None) for every visible process of this user."""
-    uid, out = os.getuid(), []
-    for entry in PROC.iterdir():
-        if not entry.name.isdigit():
+    out = []
+    for pid in procinfo.pids():
+        if not procinfo.owned_by_me(pid):
             continue
-        try:
-            if entry.stat().st_uid != uid:
-                continue
-        except OSError:
-            continue
-        stat = _read(entry / "stat") or ""
-        fields = stat.rsplit(")", 1)[-1].split()
-        ppid = int(fields[1]) if len(fields) > 1 else 0
-        cmd = (_read(entry / "cmdline", "rb") or b"").replace(b"\0", b" ").decode(errors="replace").strip()
-        try:
-            cwd = os.readlink(entry / "cwd")
-        except OSError:
-            cwd = ""
-        env = _read(entry / "environ", "rb")
-        out.append((int(entry.name), ppid, cmd, cwd, env))
+        cmd = " ".join(procinfo.cmdline(pid) or ()).strip()
+        env = procinfo.environ(pid)
+        out.append((pid, procinfo.parent(pid) or 0, cmd, procinfo.cwd(pid), None if env is None else b"\0".join(env)))
     return out
 
 
@@ -86,12 +77,7 @@ def editing_processes(run_id, root, pgid=None, engine=""):
         elif marker in env.split(b"\0"):
             hits.add(pid)
     if pgid:
-        for pid in by_pid:
-            try:
-                if os.getpgid(pid) == pgid:
-                    hits.add(pid)
-            except OSError:
-                continue
+        hits.update(pid for pid in by_pid if procinfo.process_group(pid) == pgid)
     delegated = set()
     if engine == "codex":
         hosts = [p[0] for p in procs if any(d in p[2] for d in DELEGATES) and "codex" in p[2]]

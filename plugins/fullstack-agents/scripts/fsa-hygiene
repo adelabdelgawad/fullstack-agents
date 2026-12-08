@@ -3,7 +3,11 @@
 import argparse
 import os
 import subprocess
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
+import procinfo  # noqa: E402
 
 CACHE_DIRS = ("target", ".next", "node_modules", ".turbo", ".pytest_cache", "dist", "build")
 ENV = {**os.environ, "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"}
@@ -16,19 +20,16 @@ def git(repo, *args):
 
 
 def size_mb(path):
+    if os.name == "nt":  # no du there
+        total = sum(f.stat().st_size for f in Path(path).rglob("*") if f.is_file() and not f.is_symlink())
+        return total // (1024 * 1024)
     p = subprocess.run(["du", "-sm", str(path)], capture_output=True, text=True, timeout=300, check=False)
     return int(p.stdout.split()[0]) if p.stdout else 0
 
 
 def live_cwds():
     """Working directories of running processes, so a worktree in use is never called safe."""
-    cwds = set()
-    for proc in Path("/proc").glob("[0-9]*"):
-        try:
-            cwds.add(os.readlink(proc / "cwd"))
-        except OSError:
-            continue
-    return cwds
+    return {cwd for cwd in map(procinfo.cwd, procinfo.pids()) if cwd}
 
 
 def default_ref(repo):

@@ -1,7 +1,6 @@
 """Code map: a per-worktree, content-hashed index of framework facts, refreshed lazily, that falls back instead of failing."""
 import argparse
 import contextlib
-import fcntl
 import hashlib
 import json
 import os
@@ -10,6 +9,7 @@ import sys
 import time
 from pathlib import Path
 
+import portable_lock
 import team_conf
 
 FORMAT = 1
@@ -93,19 +93,14 @@ def _save(store, index):
 def _lock(store):
     store.mkdir(parents=True, exist_ok=True)
     with open(store / "lock", "w") as handle:
-        deadline = time.monotonic() + LOCK_TIMEOUT_S
-        while True:
-            try:
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                break
-            except BlockingIOError:
-                if time.monotonic() >= deadline:
-                    raise CodeMapError("code-map lock busy") from None
-                time.sleep(0.05)
+        try:
+            portable_lock.acquire(handle, LOCK_TIMEOUT_S)
+        except TimeoutError:
+            raise CodeMapError("code-map lock busy") from None
         try:
             yield
         finally:
-            fcntl.flock(handle, fcntl.LOCK_UN)
+            portable_lock.release(handle)
 
 
 def _read(full):

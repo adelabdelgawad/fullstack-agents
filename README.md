@@ -161,6 +161,22 @@ More: [Token efficiency](docs/token-efficiency.md).
 - A project can write down its **main principles** in one short file (a "constitution"); the plugin
   checks work against it.
 
+### On Windows
+
+The task list, team board, file locks and dashboard also run on native Windows (Python 3.11 or newer). Linux
+needs nothing extra; Windows needs one package to read running processes, and a second, optional one for the
+**Herdr** tab:
+
+```powershell
+python -m pip install psutil      # required: session and process discovery
+python -m pip install pywinpty    # optional: the Herdr tab (without it the tab shows this install line)
+```
+
+Start the dashboard with `python <plugin>\scripts\fsa-dashboard start` (or `serve` to keep it in the window).
+The **Console** works with Herdr's Windows beta and needs no extra package. Hooks and dispatch scripts still run
+in Git Bash, which Claude Code on Windows already requires. Windows support is new and has not yet been tested
+on a real Windows machine; please report anything that breaks.
+
 ## Try it
 
 Open a project and ask in plain words:

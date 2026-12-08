@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""WebSocket frame codec and pty plumbing for a full herdr terminal served over one connection."""
-import fcntl
+"""WebSocket frame codec and pty plumbing for a full herdr terminal served over one connection.
+
+POSIX uses openpty + fork; Windows uses ConPTY through the optional pywinpty package (R265)."""
 import hashlib
 import base64
 import json
 import os
 import signal
 import struct
-import termios
 import threading
 import time
 import urllib.parse
@@ -15,6 +15,11 @@ import urllib.parse
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 OP_CONT, OP_TEXT, OP_BIN, OP_CLOSE, OP_PING, OP_PONG = 0, 1, 2, 8, 9, 10
 MAX_MESSAGE = 1 << 20
+WINPTY_HINT = "The Herdr tab on Windows needs pywinpty: run `python -m pip install pywinpty`, then restart the dashboard."
+
+if os.name != "nt":
+    import fcntl
+    import termios
 
 
 def unmask(data, mask):
@@ -89,13 +94,86 @@ class WebSocket:
             self.closed = op == OP_CLOSE
 
 
+def terminal_problem():
+    """Why this host cannot serve the full terminal, or "" when it can."""
+    if os.name != "nt":
+        return ""
+    try:
+        import winpty  # noqa: F401
+    except ImportError:
+        return WINPTY_HINT
+    return ""
+
+
 def set_size(fd, cols, rows):
     fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
 
 
-def spawn_herdr(path, cols, rows):
+def child_env():
     env = {k: v for k, v in os.environ.items() if not k.startswith("HERDR_")}
     env.update(TERM="xterm-256color", COLORTERM="truecolor")
+    return env
+
+
+class PtyTerminal:
+    """herdr on a POSIX pseudo-terminal: `fd` is the master side, `pid` the forked child."""
+
+    def __init__(self, pid, fd):
+        self.pid, self.fd = pid, fd
+
+    def read(self):
+        try:
+            return os.read(self.fd, 65536)
+        except OSError:
+            return b""
+
+    def write(self, data):
+        view = memoryview(data)
+        while view:
+            view = view[os.write(self.fd, view):]
+
+    def resize(self, cols, rows):
+        set_size(self.fd, cols, rows)
+
+    def stop(self, reader=None):
+        stop_child(self.pid, self.fd, reader)
+
+
+class ConPtyTerminal:
+    """herdr on a Windows ConPTY through pywinpty's PtyProcess, which reads and writes text, not bytes."""
+
+    def __init__(self, process):
+        self.process = process
+
+    def read(self):
+        while True:
+            try:
+                data = self.process.read(65536)
+            except (EOFError, OSError):
+                return b""
+            if data:  # pywinpty returns "" for its internal keep-alive message
+                return data.encode("utf-8")
+
+    def write(self, data):
+        self.process.write(data.decode("utf-8", "replace"))
+
+    def resize(self, cols, rows):
+        self.process.setwinsize(rows, cols)
+
+    def stop(self, reader=None):
+        try:
+            self.process.terminate(force=True)
+        except OSError:
+            pass
+        if reader is not None:
+            reader.join(2.0)
+
+
+def spawn_herdr(path, cols, rows):
+    if os.name == "nt":
+        from winpty import PtyProcess
+        return ConPtyTerminal(PtyProcess.spawn([path], env=child_env(), dimensions=(rows, cols)))
+    env = child_env()
     master, slave = os.openpty()
     set_size(master, cols, rows)
     pid = os.fork()
@@ -113,7 +191,7 @@ def spawn_herdr(path, cols, rows):
         finally:
             os._exit(127)
     os.close(slave)
-    return pid, master
+    return PtyTerminal(pid, master)
 
 
 def reaped(pid, wait):
@@ -145,14 +223,8 @@ def stop_child(pid, fd, reader=None):
         pass
 
 
-def pump_output(fd, ws):
-    while True:
-        try:
-            data = os.read(fd, 65536)
-        except OSError:
-            data = b""
-        if not data:
-            break
+def pump_output(term, ws):
+    while data := term.read():
         try:
             ws.send(OP_BIN, data)
         except OSError:
@@ -163,15 +235,9 @@ def pump_output(fd, ws):
         pass
 
 
-def write_all(fd, data):
-    view = memoryview(data)
-    while view:
-        view = view[os.write(fd, view):]
-
-
-def apply_control(fd, payload):
+def apply_control(term, payload):
     message = json.loads(payload)
     if message.get("type") == "resize":
         cols, rows = int(message["cols"]), int(message["rows"])
         if 10 <= cols <= 500 and 5 <= rows <= 200:
-            set_size(fd, cols, rows)
+            term.resize(cols, rows)
