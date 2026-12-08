@@ -12,6 +12,7 @@ export const taskStatusLabel = (status: string): string =>
       running: "In progress",
       verifying: "Verifying",
       blocked: "Blocked",
+      scheduled: "Scheduled",
       done: "Done",
       skipped: "Skipped",
       canceled: "Canceled",
@@ -35,6 +36,7 @@ export function taskStatusIcon(status: string, active = false, standalone = true
     in_progress: '<path d="M20 12a8 8 0 1 1-3-6.2M20 4v5h-5"/>',
     verifying: '<path d="M4 12.5 9 17l11-11"/><path d="M4 6h7"/>',
     blocked: '<path d="m8 3-5 5v8l5 5h8l5-5V8l-5-5ZM12 8v5m0 3h.01"/>',
+    scheduled: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4m8-4v4M12 13v3l2 1"/>',
     done: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
     skipped: '<path d="m5 5 9 7-9 7ZM18 5v14"/>',
     canceled: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/>',
@@ -176,9 +178,10 @@ const STATUS_ORDER: Record<string, number> = {
   verifying: 1,
   blocked: 2,
   pending: 3,
-  done: 4,
-  skipped: 5,
-  canceled: 6,
+  scheduled: 4,
+  done: 5,
+  skipped: 6,
+  canceled: 7,
 };
 
 const sortedItems = (t: any): any[] =>
@@ -202,7 +205,7 @@ export function taskListHtml(c: Card): string {
       const t: any = s.task_tracking;
       if (t.error) return `<div role="alert" class="snip"><b>${esc(s.name || s.id)}</b>: ${esc(t.error)}</div>`;
       const count = (key: string) => t.counts[key] ?? (key === "in_progress" ? t.counts.running : 0) ?? 0;
-      const tiles = ["in_progress", "verifying", "blocked", "pending", "done", "skipped", "canceled"]
+      const tiles = ["in_progress", "verifying", "blocked", "pending", "scheduled", "done", "skipped", "canceled"]
         .filter((key) => count(key) || ["in_progress", "blocked", "pending", "done"].includes(key))
         .map((key) => {
           const hover = tileHoverText(key, t.items);
@@ -236,6 +239,7 @@ const TAB_GROUPS: [string, string[]][] = [
   ["Now", ["in_progress", "running", "verifying"]],
   ["Blocked", ["blocked"]],
   ["Up next", ["pending"]],
+  ["Scheduled", ["scheduled"]],
   ["Done", ["done", "skipped", "canceled"]],
 ];
 

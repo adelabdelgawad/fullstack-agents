@@ -47,10 +47,10 @@ def _cmd_downgrade(args, root, path):
         import task_evidence
         if task_evidence.has_block(text):
             raise ValueError("Cannot downgrade; an evidence block exists (run fsa-task verify to inspect it)")
-        verifying = [item["id"] for item in items if item["status"] == "verifying"]
+        verifying = [item["id"] for item in items if item["status"] in ("verifying", "scheduled")]
         parented = [item["id"] for item in items if item["parent"]]
         if verifying or parented:
-            details = ([f"verifying: {', '.join(verifying)}"] if verifying else []) + ([f"parented: {', '.join(parented)}"] if parented else [])
+            details = ([f"verifying/scheduled: {', '.join(verifying)}"] if verifying else []) + ([f"parented: {', '.join(parented)}"] if parented else [])
             raise ValueError("Cannot downgrade; " + "; ".join(details))
         width = _upgrade_width(text)
         if width == 4 and any(item[key] for item in items for key in ("owner", "activity", "active_until")):

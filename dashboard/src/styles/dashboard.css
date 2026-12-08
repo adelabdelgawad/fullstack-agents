@@ -2328,6 +2328,9 @@ aside pre.terminal-screen {
 .task-status.verifying {
   color: var(--amber);
 }
+.task-status.scheduled {
+  color: var(--violet, #8b6cd8);
+}
 .task-status.blocked {
   color: var(--red);
 }
@@ -2465,6 +2468,9 @@ aside pre.terminal-screen {
 }
 .task-status-icon.verifying {
   color: var(--amber);
+}
+.task-status-icon.scheduled {
+  color: var(--violet, #8b6cd8);
 }
 .task-status-icon.done {
   color: var(--green);
@@ -2926,6 +2932,9 @@ aside .tracked-plan progress::-moz-progress-bar {
 }
 .tt-tile.verifying .tt-n {
   color: var(--amber);
+}
+.tt-tile.scheduled .tt-n {
+  color: var(--violet, #8b6cd8);
 }
 .tt-tile.blocked .tt-n {
   color: var(--red);

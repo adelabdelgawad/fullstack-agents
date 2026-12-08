@@ -57,6 +57,7 @@ function Todos({ tracking }: { tracking: { t: any } | null }) {
   const items: any[] = t.items || [];
   const now = items.filter((item) => NOW.has(bucketStatus(item))).length;
   const blocked = items.filter((item) => effectiveStatus(item) === "blocked").length;
+  const scheduled = items.filter((item) => effectiveStatus(item) === "scheduled").length;
   return (
     <>
       <div className="wf-summary">
@@ -65,7 +66,7 @@ function Todos({ tracking }: { tracking: { t: any } | null }) {
         </b>
         <progress max={Math.max(t.total, 1)} value={t.completed} aria-label="Completed tasks" />
         <span>
-          {now} in progress{blocked ? ` · ${blocked} blocked` : ""}
+          {now} in progress{blocked ? ` · ${blocked} blocked` : ""}{scheduled ? ` · ${scheduled} scheduled` : ""}
         </span>
       </div>
       <ul className="wf-todos" aria-label="Todos">

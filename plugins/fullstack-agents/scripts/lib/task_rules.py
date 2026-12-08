@@ -3,8 +3,8 @@ from collections import Counter
 from datetime import datetime, timezone
 
 LEGACY_STATUSES = ("pending", "in_progress", "blocked", "done", "skipped", "canceled")
-V2_STATUSES = ("pending", "in_progress", "verifying", "blocked", "done", "skipped", "canceled")
-OPEN = frozenset(("pending", "in_progress", "verifying", "blocked"))
+V2_STATUSES = ("pending", "in_progress", "verifying", "blocked", "scheduled", "done", "skipped", "canceled")
+OPEN = frozenset(("pending", "in_progress", "verifying", "blocked", "scheduled"))
 TERMINAL = frozenset(("done", "skipped", "canceled"))
 HOLDS_TURN = frozenset(("pending", "in_progress", "verifying"))
 
@@ -167,7 +167,7 @@ def session_state(items, blockers, now):
     """§13.3 as reduced by §13.10: one derived state plus the lists that explain it."""
     open_items = [item for item in items if item["status"] in OPEN]
     if not open_items:
-        return {"state": "done", "executable": [], "questions": [], "workers": [], "external": []}
+        return {"state": "done", "executable": [], "questions": [], "workers": [], "external": [], "scheduled": []}
     open_blockers = {bid: entry for bid, entry in blockers.items() if entry["status"] == "open"}
     questions = [{"id": bid, "text": e["text"], "why": e["why"], "rows": e["rows"]}
                  for bid, e in sorted(open_blockers.items()) if e["kind"] == "user"]
@@ -176,7 +176,8 @@ def session_state(items, blockers, now):
     external = [_external_entry(bid, e) for bid, e in sorted(open_blockers.items()) if e["kind"] in ("external", "row")]
     live_workers = [{"row": item["id"], "owner": item["owner"], "activity": item["activity"]}
                     for item in open_items if _live_lease(item, now)]
-    executable = [item["id"] for item in open_items if item["status"] != "blocked" and not _live_lease(item, now)]
+    executable = [item["id"] for item in open_items
+                  if item["status"] not in ("blocked", "scheduled") and not _live_lease(item, now)]
     if executable:
         state = "executable"
     elif live_workers or workers:
@@ -185,8 +186,10 @@ def session_state(items, blockers, now):
         state = "waiting_user"
     else:
         state = "waiting_external"
+    scheduled = [{"row": item["id"], "title": item.get("title", ""), "note": item.get("note", "")}
+                 for item in open_items if item["status"] == "scheduled"]
     return {"state": state, "executable": executable, "questions": questions,
-            "workers": workers + live_workers, "external": external}
+            "workers": workers + live_workers, "external": external, "scheduled": scheduled}
 
 
 def log_line(identifier, event, **values):

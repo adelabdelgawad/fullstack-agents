@@ -36,7 +36,7 @@ For owner and current activity, use the optional seven-column format:
 
 Preserve stable IDs. IDs are unique: `add` with an ID that already exists, or twice in one call, fails and leaves the
 file unchanged; change a title with `set --title` and everything else with `set`. Use `pending`, `in_progress`, `blocked`,
-`done`, `skipped` or `canceled` (v2 adds `verifying`). Legacy `running` is accepted and normalized to `in_progress`; it does not mean a process is running. Only `done` counts as completed. Keep evidence and the next action in the note; name an actual blocking dependency for `blocked`, using its task ID when available. Do not mark implementation done while its required validation or audit remains outstanding.
+`done`, `skipped` or `canceled` (v2 adds `verifying` and `scheduled`). Legacy `running` is accepted and normalized to `in_progress`; it does not mean a process is running. Only `done` counts as completed. Keep evidence and the next action in the note; name an actual blocking dependency for `blocked`, using its task ID when available. Do not mark implementation done while its required validation or audit remains outstanding.
 
 Task progress and active execution are separate. `in_progress` means unfinished work has started; it may be waiting. A task is active only when its status is `in_progress`, both Owner and Activity are set, and its Active until lease has not expired. Four-column rows have no active lease. `load_tasks` exposes each item's `is_active` and a top-level `active` count. Neither status nor a lease verifies a PID: activity is agent-reported and expires automatically.
 
@@ -63,6 +63,7 @@ v2 adds a Parent column and a task log:
   deliverable. Parent is set once with `add --parent <ID>`; it must be an existing deliverable of the same ledger (one level,
   no self-parenting). The dot in `S4.v` is a naming habit only; the Parent cell alone decides.
 - `verifying`: the work is written and its checks or audit are under way. The dispatcher moves a successful run's row there.
+- `scheduled`: the remaining step runs at a set time without the lead (a timed deploy or job); the note names the timer and the time. It does not hold the turn open; set the row done after reading the run's result.
 - Progress counts deliverables and steps separately; `skipped` and `canceled` deliverables leave the total. Steps never
   change the deliverable count.
 - No step may be open while its deliverable is `done`, `skipped` or `canceled`: a deliverable cannot close over open
@@ -159,7 +160,7 @@ listing `skipped`/`canceled` rows as open. `fsa-task upgrade` converts a legacy 
 is inferred from IDs). Releases before v2 reject the v2 header: their dashboard shows an error and their Codex `phase.py`
 refuses `complete`, so old tools never report v2 work as finished.
 
-**Rollback.** Before reinstalling an older release, run `fsa-task downgrade`. It refuses while any row is `verifying` or has
+**Rollback.** Before reinstalling an older release, run `fsa-task downgrade`. It refuses while any row is `verifying` or `scheduled`, or has
 a Parent (finish, cancel or record those first), and while an evidence block exists, because a legacy ledger cannot keep
 the completion gate; otherwise it restores the legacy table, keeps the task log and appends a
 `downgrade` event.

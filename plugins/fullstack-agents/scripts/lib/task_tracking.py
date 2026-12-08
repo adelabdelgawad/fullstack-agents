@@ -617,8 +617,8 @@ def _cmd_init(args, root, path):
         line = task_rules.log_line("", "init")
         text = f"# {args.title}\n\n{START}{_render(items, 'v2')}{END}\n\n## Task log\n{LOG_START}\n{line}{LOG_END}\n"
     else:
-        if any(item["status"] == "verifying" for item in items):
-            raise ValueError("verifying requires a v2 ledger; run fsa-task upgrade")
+        if any(item["status"] in ("verifying", "scheduled") for item in items):
+            raise ValueError("verifying and scheduled require a v2 ledger; run fsa-task upgrade")
         text = f"# {args.title}\n\n{START}{_render(items)}{END}\n"
     _parse(text)
     with _lock(root, path):
@@ -632,8 +632,8 @@ def _cmd_init(args, root, path):
 def _validate_add(specs, items, version, parent_id):
     if parent_id and version != "v2":
         raise ValueError("--parent requires a v2 ledger")
-    if version != "v2" and any(spec["status"] == "verifying" for spec in specs):
-        raise ValueError("verifying requires a v2 ledger; run fsa-task upgrade")
+    if version != "v2" and any(spec["status"] in ("verifying", "scheduled") for spec in specs):
+        raise ValueError("verifying and scheduled require a v2 ledger; run fsa-task upgrade")
     identifiers = [spec["id"] for spec in specs]
     duplicates = set(identifiers) & {item["id"] for item in items}
     duplicates.update(identifier for identifier in identifiers if identifiers.count(identifier) > 1)
@@ -731,8 +731,8 @@ def _cmd_set(args, root, path):
         path, text = _owned_text(args, root, path)
         items, start, end = _parse(text)
         version, width = _format(text)
-        if args.status == "verifying" and version != "v2":
-            raise ValueError("verifying requires a v2 ledger; run fsa-task upgrade")
+        if args.status in ("verifying", "scheduled") and version != "v2":
+            raise ValueError("verifying and scheduled require a v2 ledger; run fsa-task upgrade")
         blk = None
         if version == "v2":
             import task_blockers

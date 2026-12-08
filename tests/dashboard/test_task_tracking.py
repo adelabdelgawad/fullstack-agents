@@ -503,5 +503,17 @@ class TaskTrackingTests(unittest.TestCase):
         self.assertEqual(self.show().splitlines()[1], "owner: session-1 (free)")
         self.assertEqual(json.loads(self.show("--json"))["owner"], {"session_id": "session-1", "state": "free"})
 
+
+class ScheduledStatusTest(unittest.TestCase):
+    def test_scheduled_row_stays_open_but_is_not_executable(self):
+        sys.path.insert(0, str(LIB))
+        import task_rules
+        items = [{"id": "A", "status": "scheduled", "title": "deploy", "note": "timer 21:59Z"},
+                 {"id": "B", "status": "done", "title": "work", "note": ""}]
+        state = task_rules.session_state(items, {}, datetime.now(timezone.utc))
+        self.assertEqual(state["executable"], [])
+        self.assertEqual([row["row"] for row in state["scheduled"]], ["A"])
+        self.assertNotIn("scheduled", task_rules.HOLDS_TURN)
+
 if __name__ == "__main__":
     unittest.main()
