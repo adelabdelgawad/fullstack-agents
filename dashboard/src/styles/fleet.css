@@ -435,7 +435,7 @@ html.agents-page body {
 }
 .history-stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1px;
   margin: 0;
   background: var(--line);
@@ -461,6 +461,9 @@ html.agents-page body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.history-stats > .wide {
+  grid-column: 1 / -1;
 }
 .history-stats > .bad dd {
   color: var(--bad, #ff6b6b);

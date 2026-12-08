@@ -213,6 +213,7 @@ describe("History subagents and earlier sessions", () => {
     ]);
     const facts = [...host.querySelectorAll(".history-stats dt")].map((dt) => dt.textContent);
     expect(facts.slice(0, 4)).toEqual(["Model", "State", "Branch", "Updated"]);
+    expect(host.querySelector(".history-stats > div")?.className).toBe("wide");
     expect(host.querySelector(".history-stats")?.textContent).toContain("Branchmain");
     const sessions = host.querySelector('section[aria-label="Earlier sessions"]') as HTMLElement;
     expect(sessions.querySelectorAll("th")).toHaveLength(9);

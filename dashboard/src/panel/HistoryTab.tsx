@@ -113,7 +113,7 @@ export function SessionStats({
     return (
       <dl className="history-stats" aria-label="Session totals">
         {stats.map(([label, value, bad]) => (
-          <div key={label} className={bad ? "bad" : undefined}>
+          <div key={label} className={label === "Model" ? "wide" : bad ? "bad" : undefined}>
             <dt>{label}</dt>
             <dd title={String(value)}>{value}</dd>
           </div>
