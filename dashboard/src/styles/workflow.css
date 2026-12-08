@@ -161,8 +161,7 @@
 }
 
 .wf-summary span,
-.wf-empty,
-.wf-plan-file {
+.wf-empty {
   color: var(--muted, #8c96a8);
   font-size: 12px;
 }
@@ -197,14 +196,6 @@
 .wf-todo.is-closed .wf-todo-title {
   color: var(--muted, #8c96a8);
   text-decoration: line-through;
-}
-
-.wf-plan {
-  margin: 6px 0 0;
-  white-space: pre-wrap;
-  word-break: break-word;
-  font-size: 12px;
-  line-height: 1.45;
 }
 
 .wf-questions {

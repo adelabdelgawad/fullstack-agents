@@ -1,15 +1,15 @@
 import { useEffect, useReducer, useState, type ReactNode } from "react";
-import { nodeUrl } from "../lib/api";
 import { mdHtml } from "../lib/markup";
 import type { Card, DashState, SessionQuestion } from "../lib/types";
 import { CollapsibleColumn } from "../components/CollapsibleColumn";
 import { bucketStatus, rowActivity, staleNoteText } from "../lib/taskStatus";
-import { questionsOf, RunsList, syncQuestions } from "./InfoTab";
+import { questionsOf, syncQuestions } from "./InfoTab";
+import { HistoryTab } from "./HistoryTab";
 import { effectiveStatus, taskIsActive, taskStatusIcon, taskStatusLabel } from "./TaskList";
 import "../styles/workflow.css";
 
-type WorkflowTab = "Todos" | "Plan" | "Agents";
-const TABS: WorkflowTab[] = ["Todos", "Plan", "Agents"];
+type WorkflowTab = "Todos" | "History";
+const TABS: WorkflowTab[] = ["Todos", "History"];
 type GroupId = "workflow" | "questions";
 const GROUPS: GroupId[] = ["workflow", "questions"];
 const OPEN_KEY = "sidebar:open";
@@ -79,48 +79,12 @@ function Todos({ tracking }: { tracking: { t: any } | null }) {
 }
 
 /** The session's plan: its task ledger file, read through the dashboard's document endpoint. */
-function Plan({ tracking }: { tracking: { sid: string; t: any } | null }) {
-  const file: string | undefined = tracking && !tracking.t.error ? tracking.t.file : undefined;
-  const sid = tracking?.sid || "";
-  const [text, setText] = useState<string | null>(null);
-  useEffect(() => {
-    if (!file) return;
-    let live = true;
-    setText(null);
-    fetch(nodeUrl(`/api/doc?sid=${encodeURIComponent(sid)}&path=${encodeURIComponent(file)}`), { cache: "no-store" })
-      .then((response) => (response.ok ? response.text() : Promise.reject(new Error(String(response.status)))))
-      .then((body) => live && setText(body))
-      .catch(() => live && setText(""));
-    return () => {
-      live = false;
-    };
-  }, [sid, file]);
-  if (!file)
-    return (
-      <p className="wf-empty">
-        {tracking?.t.format === "requests"
-          ? "No plan file yet: Todos lists this session's requests until it tracks tasks."
-          : "No plan file: this session tracks built-in tasks only."}
-      </p>
-    );
-  if (text === null) return <p className="wf-empty">Loading plan…</p>;
-  if (!text) return <p className="wf-empty">The plan file could not be read.</p>;
-  return (
-    <>
-      <div className="wf-plan-file">{tracking?.t.relative_file || file}</div>
-      <pre className="wf-plan">{text}</pre>
-    </>
-  );
-}
-
-/** Todos, plan and agents of one session, as tabs. */
-function WorkflowBody({ card, state }: { card: Card; state: DashState }) {
+/** Todos and history of one session, as tabs. */
+function WorkflowBody({ card }: { card: Card }) {
   const [tab, setTab] = useState<WorkflowTab>("Todos");
-  const tracking = trackingOf(card);
   const body: Record<WorkflowTab, ReactNode> = {
-    Todos: <Todos tracking={tracking} />,
-    Plan: <Plan tracking={tracking} />,
-    Agents: <RunsList card={card} state={state} />,
+    Todos: <Todos tracking={trackingOf(card)} />,
+    History: <HistoryTab card={card} />,
   };
   return (
     <>
@@ -188,7 +152,7 @@ function Group(props: { id: GroupId; title: string; count?: string | null; open:
 }
 
 /** A session's fixed-width sidebar: a stack of groups, exactly one expanded and filling the height; the choice is remembered. */
-export function SessionSidebar({ card, state }: { card: Card; state: DashState }) {
+export function SessionSidebar({ card }: { card: Card; state: DashState }) {
   const [open, setOpen] = useState<GroupId>(readOpen);
   const [, changed] = useReducer((n: number) => n + 1, 0);
   const sid = card.sessions?.[0]?.id;
@@ -213,7 +177,7 @@ export function SessionSidebar({ card, state }: { card: Card; state: DashState }
         open={open === "workflow"}
         onOpen={choose}
       >
-        <WorkflowBody card={card} state={state} />
+        <WorkflowBody card={card} />
       </Group>
       <Group
         id="questions"

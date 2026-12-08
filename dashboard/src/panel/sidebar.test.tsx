@@ -50,14 +50,12 @@ it("shows the todos with progress, the current one marked and done ones struck, 
   expect(element.textContent).not.toContain("%");
 });
 
-it("switches to Plan and Agents", () => {
+it("offers Todos and History only, and switches to History", () => {
   const element = render(card({ ...tracking, file: undefined }));
-  const tab = (name: string) =>
-    Array.from(element.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find((b) => b.textContent === name)!;
-  act(() => tab("Plan").click());
-  expect(element.querySelector(".wf-body")?.textContent).toContain("No plan file");
-  act(() => tab("Agents").click());
-  expect(element.querySelector(".wf-body")?.textContent).toContain("No worker or audit runs");
+  const tabs = Array.from(element.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+  expect(tabs.map((b) => b.textContent)).toEqual(["Todos", "History"]);
+  act(() => tabs[1].click());
+  expect(element.querySelector(".wf-body")?.textContent).toContain("Loading history");
 });
 
 it("says when the session has no tracked tasks", () => {
