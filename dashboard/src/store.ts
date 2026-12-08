@@ -276,6 +276,16 @@ export function focusNode(node: string): void {
 
 const NODE_TIMEOUT_MS = 4000;
 
+// Only this host's UI stamp reloads the page, whichever node is in focus: a linked host may run another release.
+function reloadOnNewUi(ui: DashState["ui"]): boolean {
+  if (uiSeen && ui && uiSeen !== ui) {
+    location.reload();
+    return true;
+  }
+  uiSeen = ui ?? uiSeen;
+  return false;
+}
+
 async function fetchNodeState(node: string): Promise<void> {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), NODE_TIMEOUT_MS);
@@ -283,6 +293,7 @@ async function fetchNodeState(node: string): Promise<void> {
     const response = await fetch(nodeUrl("/api/state", node), { cache: "no-store", signal: abort.signal });
     if (!response.ok) throw new Error(String(response.status));
     const data = (await response.json()) as DashState;
+    if (!node && reloadOnNewUi(data.ui)) return;
     if (node !== store.get().node) setNodeState(node, { state: data, offline: false });
   } catch {
     if (node !== store.get().node) setNodeState(node, { state: store.get().nodeStates[node]?.state ?? null, offline: true });
@@ -319,12 +330,7 @@ export async function load(): Promise<void> {
   try {
     const data = await getJson<DashState>("/api/state");
     if (node !== store.get().node) return;
-    // Only this host's UI stamp reloads the page: a linked host may run another release.
-    if (!node && uiSeen && data.ui && uiSeen !== data.ui) {
-      location.reload();
-      return;
-    }
-    if (!node) uiSeen = data.ui ?? null;
+    if (!node && reloadOnNewUi(data.ui)) return;
     notify(data);
     store.set({ state: data, offline: false });
     setNodeState(node, { state: data, offline: false });

@@ -3,7 +3,7 @@ import { act } from "react-dom/test-utils";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nodeUrl, setApiNode, wsUrl } from "./api";
-import { store } from "../store";
+import { load, store } from "../store";
 import { NewSessionModal } from "../terminal/NewSession";
 import { HostsDialog } from "../components/Hosts";
 
@@ -106,6 +106,40 @@ describe("new session dialog", () => {
     await flush();
     expect(calls.at(-1)).toBe("/api/node/gpu-box/api/fs/dirs?path=");
     expect(host.querySelector(".path-picker")?.textContent).toContain("app/git");
+  });
+});
+
+describe("page reload after an update", () => {
+  it("reloads when this host's UI changes while a linked node is in focus", async () => {
+    let localUi = "1";
+    const reload = vi.fn();
+    vi.stubGlobal("location", { ...window.location, reload });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const body =
+          url === "/api/nodes"
+            ? { nodes: [{ id: "gpu-box", label: "GPU box", host: "10.0.0.2", port: 8766 }] }
+            : url === "/api/state"
+              ? { ui: localUi }
+              : { ui: "remote" };
+        return new Response(JSON.stringify(body), { status: 200 });
+      }),
+    );
+    store.set({ node: "gpu-box" });
+    setApiNode("gpu-box");
+    const tick = () => act(async () => {
+      await load();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await tick();
+    expect(reload).not.toHaveBeenCalled();
+    localUi = "2";
+    await tick();
+    expect(reload).toHaveBeenCalled();
+    setApiNode("");
+    store.set({ node: "", nodes: [] });
+    vi.unstubAllGlobals();
   });
 });
 
