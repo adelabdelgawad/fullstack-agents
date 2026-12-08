@@ -176,7 +176,7 @@ describe("History subagents and earlier sessions", () => {
     expect(fetchMock.mock.calls.map((c) => String(c[0]))).toContain("/api/session-history?sid=lead-9&agent=sub-1");
   });
 
-  it("the card's History tab lists its subagents and the sessions it continued", async () => {
+  it("the card's History tab is one sessions table: this lead, its subagents and the sessions it continued", async () => {
     const { store } = await import("../store");
     const fetchMock = vi.fn((_url: string) => Promise.resolve(new Response(JSON.stringify(payload))));
     vi.stubGlobal("fetch", fetchMock);
@@ -196,13 +196,10 @@ describe("History subagents and earlier sessions", () => {
       root.render(<HistoryTab card={card} />);
       await new Promise((r) => setTimeout(r, 0));
     });
-    const sections = [...host.querySelectorAll("section.session-history")];
-    expect(sections.map((s) => s.querySelector("h4")?.textContent)).toEqual([
-      "Subagents of this session (1)",
-      "Earlier sessions of this lead (1)",
-    ]);
-    expect(sections[0].querySelector('tr[data-hsid="own-sub"]')).not.toBeNull();
-    expect(sections[1].querySelector('tr[data-hsid="lead-0"]')).not.toBeNull();
+    const ids = [...host.querySelectorAll("tr[data-hsid]")].map((r) => r.getAttribute("data-hsid"));
+    expect(ids).toEqual(["lead-1", "own-sub", "lead-0", "old-sub"]);
+    expect(host.querySelectorAll(".history th")).toHaveLength(9);
+    expect([...host.querySelectorAll(".history th")].map((th) => th.textContent)).toContain("Branch");
     expect(host.querySelector('tr[data-hsid="other"]')).toBeNull();
   });
 });

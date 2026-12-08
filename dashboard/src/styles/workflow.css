@@ -263,3 +263,11 @@
 .wf-todo-stale {
   color: var(--amber);
 }
+
+/* History tab in the narrow column: the sessions table scrolls sideways; long task names are cut. */
+.wf-body .session-history {
+  padding: 0;
+}
+.wf-body .history td:first-child {
+  max-width: 180px;
+}

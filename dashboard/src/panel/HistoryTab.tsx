@@ -125,30 +125,18 @@ function earlierSessions(history: HistoryEntry[], sid: string | undefined): Hist
   return out;
 }
 
-/** The panel's History tab: this lead session's prompts, then its subagents and earlier sessions, each opening its own. */
+/** The panel's History tab: one sessions table (task, model, state, branch, tokens, cost, context, compactions, updated)
+ * for this lead, its subagents and the earlier sessions it continued; any row opens its prompts. */
 export function HistoryTab({ card }: { card: Card }) {
   const history = useStore((s) => s.state?.history) || [];
   const sid = card.sessions[0]?.id;
-  const earlier = earlierSessions(history, sid);
-  const leads = new Set([sid, ...earlier.map((h) => h.id)]);
-  const subs = history.filter((h) => h.parent && leads.has(h.parent));
-  const own = subs.filter((h) => h.parent === sid);
+  const leads = new Set([sid, ...earlierSessions(history, sid).map((h) => h.id)]);
+  const rows = history.filter((h) => leads.has(h.parent || h.id));
+  if (!rows.some((h) => h.id === sid)) return <SessionTurns sid={sid} fill={card.usage?.fill} />;
   return (
-    <>
-      <SessionTurns sid={sid} fill={card.usage?.fill} />
-      {own.length > 0 && (
-        <section className="session-history" aria-label="Subagents of this session">
-          <h4>{`Subagents of this session (${own.length})`}</h4>
-          <SessionsTable rows={own} expandOnly />
-        </section>
-      )}
-      {earlier.length > 0 && (
-        <section className="session-history" aria-label="Earlier sessions of this lead">
-          <h4>{`Earlier sessions of this lead (${earlier.length})`}</h4>
-          <SessionsTable rows={[...earlier, ...subs.filter((h) => h.parent !== sid)]} expandOnly />
-        </section>
-      )}
-    </>
+    <section className="session-history" aria-label="Sessions of this lead">
+      <SessionsTable rows={rows} expandOnly subsOpen />
+    </section>
   );
 }
 
