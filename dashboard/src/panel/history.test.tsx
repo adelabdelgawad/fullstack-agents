@@ -79,9 +79,9 @@ describe("session History tab", () => {
   it("asks for this session's history and renders totals and one row per prompt, newest first", async () => {
     const fetchMock = await renderWith(Promise.resolve(new Response(JSON.stringify(payload))));
     expect(fetchMock.mock.calls[0][0]).toBe("/api/session-history?sid=lead-1");
-    const tiles = [...host.querySelectorAll(".so-tile")].map((t) => t.textContent);
+    const tiles = [...host.querySelectorAll(".history-stats > div")].map((t) => t.textContent);
     expect(tiles).toContain("Prompts2");
-    expect(tiles).toContain("Context now42%");
+    expect(tiles).toContain("Context42%");
     expect(tiles).toContain("Interrupted1");
     const rows = [...host.querySelectorAll(".history tbody tr")];
     expect(rows.map((r) => r.querySelector("td")?.textContent)).toEqual(["Long refactor", "Fix the login page"]);
@@ -176,7 +176,7 @@ describe("History subagents and earlier sessions", () => {
     expect(fetchMock.mock.calls.map((c) => String(c[0]))).toContain("/api/session-history?sid=lead-9&agent=sub-1");
   });
 
-  it("the card's History tab is one sessions table: this lead, its subagents and the sessions it continued", async () => {
+  it("the card's History tab shows totals, then prompts, then one sessions table of the lead, its subagents and the sessions it continued", async () => {
     const { store } = await import("../store");
     const fetchMock = vi.fn((_url: string) => Promise.resolve(new Response(JSON.stringify(payload))));
     vi.stubGlobal("fetch", fetchMock);
@@ -198,8 +198,11 @@ describe("History subagents and earlier sessions", () => {
     });
     const ids = [...host.querySelectorAll("tr[data-hsid]")].map((r) => r.getAttribute("data-hsid"));
     expect(ids).toEqual(["lead-1", "own-sub", "lead-0", "old-sub"]);
-    expect(host.querySelectorAll(".history th")).toHaveLength(9);
-    expect([...host.querySelectorAll(".history th")].map((th) => th.textContent)).toContain("Branch");
+    const parts = [...host.querySelectorAll(".history-stats, .history, section h4")];
+    expect(parts.map((el) => el.className || el.textContent)).toEqual(["history-stats", "history", "Sessions", "history"]);
+    const sessions = host.querySelector('section[aria-label="Sessions of this lead"]') as HTMLElement;
+    expect([...sessions.querySelectorAll("th")].map((th) => th.textContent)).toContain("Branch");
+    expect(sessions.querySelectorAll("th")).toHaveLength(9);
     expect(host.querySelector('tr[data-hsid="other"]')).toBeNull();
   });
 });

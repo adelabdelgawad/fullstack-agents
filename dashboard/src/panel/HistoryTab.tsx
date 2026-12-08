@@ -80,15 +80,39 @@ function Stat({ label, value, cls = "" }: { label: string; value: string | numbe
   );
 }
 
-export function SessionStats({ totals, fill }: { totals: TurnTotals; fill: number | null | undefined }) {
+export function SessionStats({
+  totals,
+  fill,
+  compact = false,
+}: {
+  totals: TurnTotals;
+  fill: number | null | undefined;
+  compact?: boolean;
+}) {
+  const stats: [string, string | number, boolean?][] = [
+    ["Prompts", totals.turns ?? 0],
+    ["Tokens", fmtTokens(totals.tokens || 0)],
+    ["Est. cost", fmtCost(totals.cost ?? null)],
+    ["Context", fill == null ? "—" : `${Math.round(fill * 100)}%`],
+    ["Compactions", totals.compactions || 0, !!totals.compactions],
+    ["Interrupted", totals.interrupted || 0],
+  ];
+  if (compact)
+    return (
+      <dl className="history-stats" aria-label="Session totals">
+        {stats.map(([label, value, bad]) => (
+          <div key={label} className={bad ? "bad" : undefined}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+    );
   return (
     <div className="so-tiles" aria-label="Session totals">
-      <Stat label="Prompts" value={totals.turns ?? 0} />
-      <Stat label="Tokens" value={fmtTokens(totals.tokens || 0)} />
-      <Stat label="Est. cost" value={fmtCost(totals.cost ?? null)} />
-      <Stat label="Context now" value={fill == null ? "—" : `${Math.round(fill * 100)}%`} />
-      <Stat label="Compactions" value={totals.compactions || 0} cls={totals.compactions ? "bad" : ""} />
-      <Stat label="Interrupted" value={totals.interrupted || 0} />
+      {stats.map(([label, value, bad]) => (
+        <Stat key={label} label={label === "Context" ? "Context now" : label} value={value} cls={bad ? "bad" : ""} />
+      ))}
     </div>
   );
 }
@@ -125,18 +149,23 @@ function earlierSessions(history: HistoryEntry[], sid: string | undefined): Hist
   return out;
 }
 
-/** The panel's History tab: one sessions table (task, model, state, branch, tokens, cost, context, compactions, updated)
- * for this lead, its subagents and the earlier sessions it continued; any row opens its prompts. */
+/** The panel's History tab: this lead's totals, then its prompts, then one sessions table (task, model, state,
+ * branch, tokens, cost, context, compactions, updated) of the lead, its subagents and the sessions it continued. */
 export function HistoryTab({ card }: { card: Card }) {
   const history = useStore((s) => s.state?.history) || [];
   const sid = card.sessions[0]?.id;
   const leads = new Set([sid, ...earlierSessions(history, sid).map((h) => h.id)]);
   const rows = history.filter((h) => leads.has(h.parent || h.id));
-  if (!rows.some((h) => h.id === sid)) return <SessionTurns sid={sid} fill={card.usage?.fill} />;
   return (
-    <section className="session-history" aria-label="Sessions of this lead">
-      <SessionsTable rows={rows} expandOnly subsOpen />
-    </section>
+    <>
+      <SessionTurns sid={sid} fill={card.usage?.fill} compact />
+      {rows.length > 0 && (
+        <section className="session-history" aria-label="Sessions of this lead">
+          <h4>Sessions</h4>
+          <SessionsTable rows={rows} expandOnly subsOpen />
+        </section>
+      )}
+    </>
   );
 }
 
@@ -145,10 +174,12 @@ export function SessionTurns({
   sid,
   agent,
   fill,
+  compact = false,
 }: {
   sid: string | undefined;
   agent?: string;
   fill: number | null | undefined;
+  compact?: boolean;
 }) {
   const data = useSessionHistory(sid, agent);
   if (data === "error") return <p className="empty">History is not available for this session.</p>;
@@ -156,7 +187,7 @@ export function SessionTurns({
   const turns = [...data.turns].reverse();
   return (
     <div className="session-history">
-      <SessionStats totals={data.totals} fill={fill} />
+      <SessionStats totals={data.totals} fill={fill} compact={compact} />
       <div className="history">
         <table>
           <thead>
