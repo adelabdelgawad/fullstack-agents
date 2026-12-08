@@ -148,6 +148,30 @@ function TurnRow({ t }: { t: Turn }) {
   );
 }
 
+/** One prompt as a card for the narrow column: its text, then model, outcome and usage on one wrapped line. */
+function TurnCard({ t }: { t: Turn }) {
+  const facts = [
+    fmtTokens(t.tokens),
+    fmtCost(t.cost),
+    `${Math.round((t.fill || 0) * 100)}% context`,
+    t.compactions ? `${t.compactions} compaction${t.compactions === 1 ? "" : "s"}` : "",
+    `took ${duration(t.updated - t.started)}`,
+  ].filter(Boolean);
+  return (
+    <li className={`turn-card is-${t.state}`}>
+      <div className="turn-card-head">
+        <span className={`mchip m-${modelFamily(t.model)}`}>{modelShort(t.model) || "—"}</span>
+        <span className="turn-card-state">{OUTCOME[t.state] || t.state}</span>
+        <time>{`${ago(t.updated)} ago`}</time>
+      </div>
+      <p className="turn-card-prompt" title={t.prompt}>
+        {t.prompt}
+      </p>
+      <div className="turn-card-facts">{facts.join(" · ")}</div>
+    </li>
+  );
+}
+
 /** The sessions this lead ran before, newest first: each handoff names the session it continued. */
 function earlierSessions(history: HistoryEntry[], sid: string | undefined): HistoryEntry[] {
   const byId = new Map(history.filter((h) => !h.parent).map((h) => [h.id, h]));
@@ -210,31 +234,41 @@ export function SessionTurns({
   return (
     <div className="session-history">
       <SessionStats totals={data.totals} fill={fill} compact={compact} lead={lead} />
-      <div className="history">
-        <table>
-          <thead>
-            <tr>
-              <th>Prompt</th>
-              <th>Model</th>
-              <th>State</th>
-              <th>Tokens</th>
-              <th>Est. cost</th>
-              <th>Context</th>
-              <th>Compactions</th>
-              <th>Updated</th>
-            </tr>
-          </thead>
-          <tbody>
-            {turns.length ? (
-              turns.map((t) => <TurnRow key={`${t.started}-${t.prompt.slice(0, 20)}`} t={t} />)
-            ) : (
+      {compact ? (
+        <ul className="turn-cards" aria-label="Prompts">
+          {turns.length ? (
+            turns.map((t) => <TurnCard key={`${t.started}-${t.prompt.slice(0, 20)}`} t={t} />)
+          ) : (
+            <li className="empty">No prompts yet.</li>
+          )}
+        </ul>
+      ) : (
+        <div className="history">
+          <table>
+            <thead>
               <tr>
-                <td colSpan={8}>No prompts yet.</td>
+                <th>Prompt</th>
+                <th>Model</th>
+                <th>State</th>
+                <th>Tokens</th>
+                <th>Est. cost</th>
+                <th>Context</th>
+                <th>Compactions</th>
+                <th>Updated</th>
               </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {turns.length ? (
+                turns.map((t) => <TurnRow key={`${t.started}-${t.prompt.slice(0, 20)}`} t={t} />)
+              ) : (
+                <tr>
+                  <td colSpan={8}>No prompts yet.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

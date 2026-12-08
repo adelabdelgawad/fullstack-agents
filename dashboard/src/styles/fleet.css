@@ -470,6 +470,55 @@ html.agents-page body {
   font-size: 12px;
   color: var(--muted);
 }
+.turn-cards {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.turn-card {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel, #10151f);
+}
+.turn-card.is-working {
+  border-left-color: #3ccf7a;
+}
+.turn-card.is-asked {
+  border-left-color: #e5b454;
+}
+.turn-card.is-interrupted {
+  border-left-color: var(--bad, #ff6b6b);
+}
+.turn-card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.turn-card-head time {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.turn-card-prompt {
+  margin: 6px 0;
+  font-size: 12px;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.turn-card-facts {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+}
 .session-history .history {
   padding: 12px 0 0;
 }

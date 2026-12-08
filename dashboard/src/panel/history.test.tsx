@@ -83,11 +83,15 @@ describe("session History tab", () => {
     expect(tiles).toContain("Prompts2");
     expect(tiles).toContain("Context42%");
     expect(tiles).toContain("Interrupted1");
-    const rows = [...host.querySelectorAll(".history tbody tr")];
-    expect(rows.map((r) => r.querySelector("td")?.textContent)).toEqual(["Long refactor", "Fix the login page"]);
-    expect(rows[0].textContent).toContain("interrupted");
-    expect(rows[1].querySelector("td:last-child")?.getAttribute("title")).toBe("took 1 min");
-    expect(host.querySelectorAll(".history th")).toHaveLength(8);
+    const cards = [...host.querySelectorAll(".turn-card")];
+    expect(cards.map((c) => c.querySelector(".turn-card-prompt")?.textContent)).toEqual([
+      "Long refactor",
+      "Fix the login page",
+    ]);
+    expect(cards[0].className).toContain("is-interrupted");
+    expect(cards[0].querySelector(".turn-card-facts")?.textContent).toContain("1 compaction");
+    expect(cards[1].querySelector(".turn-card-facts")?.textContent).toContain("took 1 min");
+    expect(host.querySelector(".history table")).toBeNull();
   });
 
   it("says so when the server cannot read the session", async () => {
@@ -198,10 +202,10 @@ describe("History subagents and earlier sessions", () => {
     });
     const ids = [...host.querySelectorAll("tr[data-hsid]")].map((r) => r.getAttribute("data-hsid"));
     expect(ids).toEqual(["own-sub", "lead-0", "old-sub"]);
-    const parts = [...host.querySelectorAll(".history-stats, .history, section h4")];
+    const parts = [...host.querySelectorAll(".history-stats, .turn-cards, .history, section h4")];
     expect(parts.map((el) => el.className || el.textContent)).toEqual([
       "history-stats",
-      "history",
+      "turn-cards",
       "Subagents (1)",
       "history",
       "Earlier sessions (1)",
