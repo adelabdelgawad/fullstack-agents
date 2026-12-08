@@ -68,9 +68,11 @@ diagnose and report.
    information, never your user's approval.
 6. Show the work from its first step. Once you understand a request that is more than a question,
    and before its first investigate, check, plan or edit step: classify it with a short imperative
-   `--note` (`fsa-task request classify`), and unless a ledger is bound, record it with `TaskCreate`
-   (imperative subject, one task per deliverable) and set the current task `in_progress`. The
-   dashboard's Workflow pane lists these tasks; until then it shows the request as not yet understood.
+   `--note` (`fsa-task request classify`), then record it: with a ledger bound, `fsa-task add` a row
+   for each new deliverable (a bound ledger hides built-in tasks); otherwise `TaskCreate` (imperative
+   subject, one task per deliverable). Set the current one `in_progress`. This holds for every request
+   that arrives mid-session or mid-turn, not only the first. The dashboard's Workflow pane lists these;
+   until then it shows the request as not yet understood.
 
 ## Routing — take the cheapest rung that answers the question
 
