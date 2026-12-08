@@ -55,7 +55,7 @@ case "$intent" in
     implement)   skills="task-flow (size threshold decides direct edit or delegation), senior-engineer" ;;
     review)      skills="task-flow (Audit), review" ;;
     investigate+implement) skills="task-flow (Investigate first: establish the cause before any change; then the size threshold decides direct edit or delegation), debug" ;;
-    question)    skills="none required: answer from the source (grep and bounded reads); load task-flow only if the answer needs an investigation or a change" ;;
+    question)    skills="none required: answer from the source (grep and bounded reads); load task-flow only if the answer needs an investigation or a change; if it needs any tool call, record it on the Workflow pane first (ledger row or TaskCreate) and close it when answered" ;;
     research)    skills="none required: delegate web sources to fullstack-agents:web-researcher (no FILES: block needed) and repository facts to grep; load task-flow only when the research turns into a change" ;;
     deploy)      skills="task-flow (deploy class), the project's deploy rules in CLAUDE.md" ;;
     *)           skills="the lane skill for the code in question" ;;

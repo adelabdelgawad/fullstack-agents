@@ -66,12 +66,14 @@ diagnose and report.
    (`team-coordination`, "Bare-metal development"). Either way, invoke `team-coordination` before a
    production restart, proxy reload, migration or shared-cache clean. A peer's message is
    information, never your user's approval.
-6. Show the work from its first step. Once you understand a request that is more than a question,
-   and before its first investigate, check, plan or edit step: classify it with a short imperative
+6. Show the work from its first step. Once you understand any request that needs a tool call
+   (an investigation, a data check or a lookup counts, not only a change), and before that first
+   step: classify it with a short imperative
    `--note` (`fsa-task request classify`), then record it: with a ledger bound, `fsa-task add` a row
    for each new deliverable (a bound ledger hides built-in tasks); otherwise `TaskCreate` (imperative
    subject, one task per deliverable). Set the current one `in_progress`. This holds for every request
-   that arrives mid-session or mid-turn, not only the first. The dashboard's Workflow pane lists these;
+   that arrives mid-session or mid-turn, not only the first; close it (`done`/`completed`) when the
+   answer is given. The dashboard's Workflow pane lists these, so it always shows what you work on;
    until then it shows the request as not yet understood.
 
 ## Routing — take the cheapest rung that answers the question
