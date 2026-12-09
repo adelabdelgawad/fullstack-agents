@@ -11,6 +11,7 @@ import { openAgent } from "../components/OutDialog";
 import { COPY_ICON, copyDoc, resumeHtml } from "./docs";
 import { allLiveItems, liveHtml, liveSets, liveTotal } from "./RunCards";
 import { taskListHtml, taskProgressHtml, taskTabHtml } from "./TaskList";
+import { sessionTodos } from "../lib/taskStatus";
 import {
   dismiss,
   duration,
@@ -478,7 +479,7 @@ export function infoHtml(
     ],
     need = new Set(blockers).size,
     phase = lead.workflow_phase || c.phase || "unknown";
-  const tracked: any[] = sessions.map((s) => s.task_tracking).filter((t) => t && !t.error && t.total),
+  const tracked: any[] = sessions.map(sessionTodos).filter((t) => t && !t.error && t.total),
     done = tracked.reduce((n, t) => n + t.completed, 0),
     all = tracked.reduce((n, t) => n + t.total, 0);
   return (

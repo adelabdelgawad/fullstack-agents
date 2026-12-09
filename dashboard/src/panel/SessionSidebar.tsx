@@ -2,7 +2,7 @@ import { useEffect, useReducer, useState, type ReactNode } from "react";
 import { mdHtml } from "../lib/markup";
 import type { Card, DashState, SessionQuestion } from "../lib/types";
 import { CollapsibleColumn } from "../components/CollapsibleColumn";
-import { bucketStatus, rowActivity, staleNoteText } from "../lib/taskStatus";
+import { bucketStatus, rowActivity, sessionTodos, staleNoteText } from "../lib/taskStatus";
 import { questionsOf, syncQuestions } from "./InfoTab";
 import { HistoryTab } from "./HistoryTab";
 import { effectiveStatus, taskIsActive, taskStatusIcon, taskStatusLabel } from "./TaskList";
@@ -25,35 +25,10 @@ function readOpen(): GroupId {
   }
 }
 
-/** The session's tracked list: the first session of the card that has one. */
-function trackingOf(card: Card): { sid: string; t: any } | null {
-  const session = card.sessions.find((s) => s.task_tracking && Object.keys(s.task_tracking).length);
-  return session ? { sid: session.id, t: session.task_tracking } : null;
-}
-
-const ROW_PREFIX = /^([A-Za-z][A-Za-z0-9-]*):\s/;
-const counted = (item: any) => !item.parent && item.status !== "skipped" && item.status !== "canceled";
-
-/** One list: the built-in tasks, then the ledger rows no built-in task names as `<ROW-ID>: …`. */
-function mergedTodos(t: any, builtin: any): any {
-  if (!builtin?.items?.length) return t;
-  if (!t || t.error) return builtin;
-  const named = new Set(builtin.items.map((item: any) => ROW_PREFIX.exec(item.title || "")?.[1]).filter(Boolean));
-  const rows = (t.items || []).filter((item: any) => !named.has(item.id));
-  return {
-    ...t,
-    items: [...builtin.items, ...rows],
-    total: builtin.total + rows.filter(counted).length,
-    completed: builtin.completed + rows.filter((item: any) => counted(item) && item.status === "done").length,
-  };
-}
-
-/** The session's Todos: its tracked list merged with its built-in tasks. */
+/** The session's task list: the first session of the card that has one. */
 function todosOf(card: Card): { t: any } | null {
-  const tracking = trackingOf(card);
-  if (!tracking) return null;
-  const session = card.sessions.find((s) => s.id === tracking.sid);
-  return { t: mergedTodos(tracking.t, session?.builtin_tasks) };
+  const t = card.sessions.map(sessionTodos).find((list) => list && Object.keys(list).length);
+  return t ? { t } : null;
 }
 
 function TodoRow({ item }: { item: any }) {

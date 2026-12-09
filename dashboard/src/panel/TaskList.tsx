@@ -1,6 +1,6 @@
 import { retroCardHtml } from "../components/retroMarkup";
 import { esc } from "../lib/format";
-import { bucketStatus, effectiveStatus, isWaiting, rowActivity, staleNoteText } from "../lib/taskStatus";
+import { bucketStatus, effectiveStatus, isWaiting, rowActivity, sessionTodos, staleNoteText } from "../lib/taskStatus";
 import type { Card } from "../lib/types";
 import { infoSection } from "./panelLib";
 
@@ -80,10 +80,10 @@ function sessionStateHtml(state: any): string {
 }
 
 export function taskProgressHtml(c: Card, compact = false): string {
-  const sessions = c.sessions.filter((s) => s.task_tracking && Object.keys(s.task_tracking).length);
+  const sessions = trackedSessions(c);
   return sessions
     .map((s) => {
-      const t: any = s.task_tracking;
+      const t: any = sessionTodos(s);
       if (t.error)
         return `<div class="task-overview task-error" role="alert">Task list needs attention: ${esc(t.error)}</div>`;
       const active = t.items.filter(taskIsActive),
@@ -170,7 +170,12 @@ function tileHoverText(key: string, items: any[]): string {
   return lines.join("\n");
 }
 
-const trackedSessions = (c: Card) => c.sessions.filter((s) => s.task_tracking && Object.keys(s.task_tracking).length);
+function trackedSessions(c: Card) {
+  return c.sessions.filter((s) => {
+    const t = sessionTodos(s);
+    return t && Object.keys(t).length;
+  });
+}
 
 const STATUS_ORDER: Record<string, number> = {
   in_progress: 0,
@@ -202,7 +207,7 @@ export function taskListHtml(c: Card): string {
   if (!sessions.length) return "";
   const body = sessions
     .map((s) => {
-      const t: any = s.task_tracking;
+      const t: any = sessionTodos(s);
       if (t.error) return `<div role="alert" class="snip"><b>${esc(s.name || s.id)}</b>: ${esc(t.error)}</div>`;
       const count = (key: string) => t.counts[key] ?? (key === "in_progress" ? t.counts.running : 0) ?? 0;
       const tiles = ["in_progress", "verifying", "blocked", "pending", "scheduled", "done", "skipped", "canceled"]
@@ -228,7 +233,7 @@ export function taskListHtml(c: Card): string {
       );
     })
     .join("");
-  const ok: any[] = sessions.map((s) => s.task_tracking).filter((t: any) => !t.error),
+  const ok: any[] = sessions.map(sessionTodos).filter((t: any) => !t.error),
     done = ok.reduce((n, t) => n + (t.completed || 0), 0),
     all = ok.reduce((n, t) => n + (t.total || 0), 0);
   return infoSection(c, "task-list", "Tasks", body, all ? `<span class="chip">${done}/${all} done</span>` : "");
@@ -248,7 +253,7 @@ export function taskTabHtml(c: Card): string {
   if (!sessions.length) return `<p class="am-dim office-tasks-empty">No tracked tasks for this session.</p>`;
   return sessions
     .map((s) => {
-      const t: any = s.task_tracking;
+      const t: any = sessionTodos(s);
       if (t.error) return `<div role="alert" class="snip"><b>${esc(s.name || s.id)}</b>: ${esc(t.error)}</div>`;
       const items = sortedItems(t);
       const groups = TAB_GROUPS.map(([label, statuses]) => {

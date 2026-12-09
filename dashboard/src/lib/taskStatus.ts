@@ -18,6 +18,31 @@ export const bucketStatus = (item: Row): string => {
   return status === "running" || isWaiting(status) ? "in_progress" : status;
 };
 
+const ROW_PREFIX = /^([A-Za-z][A-Za-z0-9-]*):\s/;
+const counted = (item: any) => !item.parent && item.status !== "skipped" && item.status !== "canceled";
+
+/** One list: the built-in tasks, then the ledger rows no built-in task names as `<ROW-ID>: …`. */
+export function mergedTodos(t: any, builtin: any): any {
+  if (!builtin?.items?.length) return t;
+  if (!t || !Object.keys(t).length || t.error) return builtin;
+  const named = new Set(builtin.items.map((item: any) => ROW_PREFIX.exec(item.title || "")?.[1]).filter(Boolean));
+  const rows = (t.items || []).filter((item: any) => !named.has(item.id));
+  const items = [...builtin.items, ...rows];
+  const counts: Record<string, number> = {};
+  for (const item of items) counts[bucketStatus(item)] = (counts[bucketStatus(item)] || 0) + 1;
+  return {
+    ...t,
+    items,
+    counts,
+    total: builtin.total + rows.filter(counted).length,
+    completed: builtin.completed + rows.filter((item: any) => counted(item) && item.status === "done").length,
+  };
+}
+
+/** The task list every view shows for a session: its tracked list merged with its built-in tasks. */
+export const sessionTodos = (s: { task_tracking?: unknown; builtin_tasks?: unknown }): any =>
+  mergedTodos(s.task_tracking, s.builtin_tasks);
+
 type Detail = { activity?: string; live_activity?: string; note_stale?: boolean; note_age?: number };
 
 /** What a row is doing now: its reported activity, else the lead's running background shell the server matched. */

@@ -11,6 +11,7 @@ import {
 } from "../../lib/cards";
 import { ago, fmtCost, fmtTokens, modelFamily, modelShort } from "../../lib/format";
 import { lastPara, toolLine } from "../../lib/markup";
+import { sessionTodos } from "../../lib/taskStatus";
 import type { Card, Session } from "../../lib/types";
 import { openCard, store, toggleFavourite, useStore } from "../../store";
 import { Sparkline } from "./FleetTiles";
@@ -38,7 +39,7 @@ export function orcState(card: Card): OrcState {
 
 export function orcPlan(card: Card): OrcPlanData | null {
   const tracking = card.sessions
-    .map((session) => session.task_tracking)
+    .map(sessionTodos)
     .find((item) => item && !item.error && item.total) as Record<string, any> | undefined;
   if (tracking) {
     const active = tracking.items.find(
