@@ -24,7 +24,7 @@ ENGINES = ("claude", "codex", "grok")
 SUBAGENT_MODELS = ("haiku", "sonnet", "opus", "fable")
 # Config key -> (dispatcher env var, built-in default shown in the Office as a placeholder).
 MODELS = {
-    "claude_implement": ("FSA_CLAUDE_MODEL_IMPLEMENT", "claude-sonnet-5"),
+    "claude_implement": ("FSA_CLAUDE_MODEL_IMPLEMENT", "claude-sonnet-5-5"),
     "codex_investigate": ("FSA_CODEX_MODEL_INVESTIGATE", "gpt-5.6-luna"),
     "codex_plan": ("FSA_CODEX_MODEL_PLAN", "gpt-5.6-sol"),
     "codex_implement": ("FSA_CODEX_MODEL_IMPLEMENT", "gpt-5.6-sol"),
