@@ -31,10 +31,29 @@ function trackingOf(card: Card): { sid: string; t: any } | null {
   return session ? { sid: session.id, t: session.task_tracking } : null;
 }
 
-/** Built-in tasks shown beside a ledger: the first session of the card that has any. */
-function builtinOf(card: Card): { t: any } | null {
-  const session = card.sessions.find((s) => ((s.builtin_tasks as any)?.items || []).length);
-  return session ? { t: session.builtin_tasks } : null;
+const ROW_PREFIX = /^([A-Za-z][A-Za-z0-9-]*):\s/;
+const counted = (item: any) => !item.parent && item.status !== "skipped" && item.status !== "canceled";
+
+/** One list: the built-in tasks, then the ledger rows no built-in task names as `<ROW-ID>: …`. */
+function mergedTodos(t: any, builtin: any): any {
+  if (!builtin?.items?.length) return t;
+  if (!t || t.error) return builtin;
+  const named = new Set(builtin.items.map((item: any) => ROW_PREFIX.exec(item.title || "")?.[1]).filter(Boolean));
+  const rows = (t.items || []).filter((item: any) => !named.has(item.id));
+  return {
+    ...t,
+    items: [...builtin.items, ...rows],
+    total: builtin.total + rows.filter(counted).length,
+    completed: builtin.completed + rows.filter((item: any) => counted(item) && item.status === "done").length,
+  };
+}
+
+/** The session's Todos: its tracked list merged with its built-in tasks. */
+function todosOf(card: Card): { t: any } | null {
+  const tracking = trackingOf(card);
+  if (!tracking) return null;
+  const session = card.sessions.find((s) => s.id === tracking.sid);
+  return { t: mergedTodos(tracking.t, session?.builtin_tasks) };
 }
 
 function TodoRow({ item }: { item: any }) {
@@ -56,7 +75,7 @@ function TodoRow({ item }: { item: any }) {
   );
 }
 
-function Todos({ tracking, label = "Todos" }: { tracking: { t: any } | null; label?: string }) {
+function Todos({ tracking }: { tracking: { t: any } | null }) {
   if (!tracking) return <p className="wf-empty">No tracked tasks for this session.</p>;
   const { t } = tracking;
   if (t.error) return <p role="alert" className="wf-empty">Task list needs attention: {t.error}</p>;
@@ -68,29 +87,18 @@ function Todos({ tracking, label = "Todos" }: { tracking: { t: any } | null; lab
     <>
       <div className="wf-summary">
         <b>
-          {label} {t.completed}/{t.total}
+          Todos {t.completed}/{t.total}
         </b>
         <progress max={Math.max(t.total, 1)} value={t.completed} aria-label="Completed tasks" />
         <span>
           {now} in progress{blocked ? ` · ${blocked} blocked` : ""}{scheduled ? ` · ${scheduled} scheduled` : ""}
         </span>
       </div>
-      <ul className="wf-todos" aria-label={label}>
-        {items.map((item) => (
-          <TodoRow key={item.id} item={item} />
+      <ul className="wf-todos" aria-label="Todos">
+        {items.map((item, index) => (
+          <TodoRow key={`${index}-${item.id}`} item={item} />
         ))}
       </ul>
-    </>
-  );
-}
-
-/** The tracked list, then the session's built-in tasks as their own block. */
-function TodosTab({ card }: { card: Card }) {
-  const builtin = builtinOf(card);
-  return (
-    <>
-      <Todos tracking={trackingOf(card)} />
-      {builtin ? <Todos tracking={builtin} label="Built-in tasks" /> : null}
     </>
   );
 }
@@ -99,7 +107,7 @@ function TodosTab({ card }: { card: Card }) {
 function WorkflowBody({ card }: { card: Card }) {
   const [tab, setTab] = useState<WorkflowTab>("Todos");
   const body: Record<WorkflowTab, ReactNode> = {
-    Todos: <TodosTab card={card} />,
+    Todos: <Todos tracking={todosOf(card)} />,
     History: <HistoryTab card={card} />,
   };
   return (
@@ -181,7 +189,7 @@ export function SessionSidebar({ card }: { card: Card; state: DashState }) {
       // Blocked storage only forgets the choice.
     }
   };
-  const tracking = trackingOf(card);
+  const tracking = todosOf(card);
   const questions = questionsOf(card);
   const pending = questions.filter((q) => !q.done).length;
   return (

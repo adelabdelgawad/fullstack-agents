@@ -50,17 +50,25 @@ it("shows the todos with progress, the current one marked and done ones struck, 
   expect(element.textContent).not.toContain("%");
 });
 
-it("shows the built-in tasks beside a ledger, each list with its own counts", () => {
+it("merges built-in tasks and ledger rows into one list, a row named by a built-in task once", () => {
   const c = card(tracking);
   (c.sessions[0] as any).builtin_tasks = {
-    format: "builtin", title: "Built-in tasks", completed: 0, total: 1, counts: {},
-    items: [{ id: "T1", title: "Native follow-up", status: "in_progress" }],
+    format: "builtin", title: "Built-in tasks", completed: 1, total: 2, counts: {},
+    items: [
+      { id: "1", title: "T2: Approve workflow runs", status: "done" },
+      { id: "2", title: "Native follow-up", status: "in_progress" },
+    ],
   };
   const element = render(c);
-  const summaries = Array.from(element.querySelectorAll(".wf-summary")).map((s) => s.textContent);
-  expect(summaries[0]).toContain("Todos 1/3");
-  expect(summaries[1]).toContain("Built-in tasks 0/1");
-  expect(element.querySelector('[aria-label="Built-in tasks"]')?.textContent).toContain("Native follow-up");
+  expect(element.querySelectorAll(".wf-summary")).toHaveLength(1);
+  expect(element.querySelector(".wf-summary")?.textContent).toContain("Todos 2/4");
+  expect(element.querySelector(".wf-count")?.textContent).toBe("2/4");
+  expect(Array.from(element.querySelectorAll(".wf-todo-title")).map((row) => row.textContent)).toEqual([
+    "T2: Approve workflow runs",
+    "Native follow-up",
+    "Inventory open PRs",
+    "Fix clippy failures",
+  ]);
 });
 
 it("shows a built-in-only session once", () => {
