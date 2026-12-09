@@ -463,6 +463,7 @@ def _append_ownership_log(text, line):
 
 
 def _cmd_adopt(args, root, path):
+    import task_blockers
     import task_ownership
     import task_recovery
     from_record, from_binding = _load_binding(args.from_session)
@@ -484,9 +485,10 @@ def _cmd_adopt(args, root, path):
     _delete_parked_matching(lambda record: record.get("old_session") == args.from_session)
     request_inbox.transfer_issues(root, args.from_session, args.session)
     settings = _inherit_agent_settings(args.session, args.from_session)
+    stale = task_blockers.withdraw_stale_workers(root, path, args.session, args.from_session)
     recovery = task_recovery.render(task_recovery.collect(args.session, str(root)))
     return {"file": str(path), "adopted_from": args.from_session, "session_id": args.session,
-            "agent_settings": settings, "recovery": recovery}
+            "agent_settings": settings, "withdrawn_stale": stale, "recovery": recovery}
 
 
 def _inherit_agent_settings(session, from_session):

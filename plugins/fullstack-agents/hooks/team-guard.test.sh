@@ -14,6 +14,24 @@ unset FSA_TEAM_DEPLOY_REGEX
 out=$(guard A "scripts/deploy-backend.sh"); rc=$?
 ok "$([ $rc -eq 0 ] && [ -z "$out" ] && echo true)" "no deploy pattern configured is a no-op" "rc=$rc out=$out"
 
+out=$(guard A "while pgrep -f 'codex-task.sh implement .claude/briefs/oc15-u' >/dev/null; do sleep 30; done; echo done"); rc=$?
+ok "$([ $rc -eq 2 ] && grep -q 'run_in_background' "$TMP/err" && echo true)" "a self-matching pgrep -f wait loop is denied" "rc=$rc"
+
+out=$(guard A "until ! pgrep -af codex-task.sh; do sleep 5; done"); rc=$?
+ok "$([ $rc -eq 2 ] && echo true)" "an unquoted pgrep -af until-loop is denied" "rc=$rc"
+
+out=$(guard A "while true; do pkill -f my-server && break; sleep 1; done"); rc=$?
+ok "$([ $rc -eq 2 ] && echo true)" "a pkill -f loop is denied" "rc=$rc"
+
+out=$(guard A "while pgrep -f '[c]odex-task.sh implement .claude/briefs/oc15-u' >/dev/null; do sleep 30; done"); rc=$?
+ok "$([ $rc -eq 0 ] && echo true)" "a bracketed pgrep -f wait loop passes" "rc=$rc"
+
+out=$(guard A "pgrep -af codex-task.sh | head"); rc=$?
+ok "$([ $rc -eq 0 ] && echo true)" "a one-shot pgrep -af outside a loop passes" "rc=$rc"
+
+out=$(guard A "while pgrep -x node >/dev/null; do sleep 1; done"); rc=$?
+ok "$([ $rc -eq 0 ] && echo true)" "a pgrep loop without -f passes" "rc=$rc"
+
 export FSA_TEAM_DEPLOY_REGEX='deploy-backend\.sh|compose .*up'
 out=$(guard A "ls -la"); rc=$?
 ok "$([ $rc -eq 0 ] && [ -z "$out" ] && echo true)" "a non-deploy command passes silently" "rc=$rc"

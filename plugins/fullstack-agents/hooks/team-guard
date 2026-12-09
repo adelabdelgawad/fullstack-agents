@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# PreToolUse(Bash): a project-declared deploy command is blocked only while another live session holds the board's deploy lock.
+# PreToolUse(Bash): denies self-matching pgrep -f wait loops; a project-declared deploy command is blocked only while another live session holds the board's deploy lock.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 TB="${SCRIPT_DIR}/../scripts/team-board"
@@ -14,6 +14,24 @@ command="${JSON_FIELDS[0]}"
 session="${JSON_FIELDS[1]}"
 cwd="${JSON_FIELDS[2]}"
 [ -n "$command" ] || exit 0
+
+# A wait loop on `pgrep -f <literal>` matches its own `bash -c` command line and never exits.
+self_matching_wait_loop() {
+    printf '%s' "$1" | grep -Eq '(^|[;&|({[:space:]])(while|until)[[:space:]]' || return 1
+    local flags='([[:space:]]+-[a-zA-Z]+|[[:space:]]+--[a-z-]+)*'
+    local pat="(pgrep|pkill)${flags}[[:space:]]+(-[a-zA-Z]*f[a-zA-Z]*|--full)${flags}[[:space:]]+('[^']*'|\"[^\"]*\"|[^[:space:];|&)]+)"
+    local hit
+    while IFS= read -r hit; do
+        [ -n "$hit" ] || continue
+        case "$hit" in *\[*\]*) ;; *) return 0 ;; esac
+    done < <(printf '%s' "$1" | grep -Eo -- "$pat")
+    return 1
+}
+if self_matching_wait_loop "$command" && [ "${FSA_TEAM_GATE_OFF:-}" != "1" ]; then
+    printf '[fullstack-agents] BLOCKED: a while/until loop on pgrep -f/pkill -f with a literal pattern matches its own bash -c command line and never exits.\nRely on the run_in_background completion notification (or Monitor) instead, or write the pattern with a bracket class, e.g. '"'"'[c]odex-task.sh implement ...'"'"', so it cannot match itself.\n' >&2
+    exit 2
+fi
+
 [ -n "$cwd" ] && cd "$cwd" 2>/dev/null
 
 deploy_regex="${FSA_TEAM_DEPLOY_REGEX:-}"

@@ -2,6 +2,7 @@
 
 See docs/TASK_LIFECYCLE_DESIGN.md §13.1-13.2 (§13.10 and §14.6 items 1-3 win).
 """
+import argparse
 from datetime import datetime, timezone
 import json
 from pathlib import Path
@@ -434,6 +435,39 @@ def cmd_withdraw(args, root, path):
         logs.extend(resume_logs)
         _write(path, text, items, start, end, block, logs, root, args.session)
     return {"file": str(path), "resumed": resumed}
+
+
+# ---------------------------------------------------------------- stale workers at adopt
+
+CITED_RUN_RE = re.compile(r"\b(?:implement|investigate|plan|verify|review)-\d{8}-\d{6}-\d+\b")
+
+
+def _run_is_live(root, run_id):
+    import liveness
+    import runs_dir as runs_dir_mod
+    for directory in runs_dir_mod.read_dirs(root, runs_dir_mod.runs_dir(root)):
+        if (directory / f"{run_id}.meta.json").exists():
+            return liveness.run_state(directory, run_id)["state"] in ("running", "uncertain")
+    return False
+
+
+def withdraw_stale_workers(root, path, session, from_session):
+    """Withdraw open worker blockers whose cited runs are all gone; the previous session's waits ended with it."""
+    text = task_tracking._read(path)
+    if not has_block(text) or task_tracking._format(text)[0] != "v2":
+        return []
+    withdrawn = []
+    for identifier, entry in sorted(load_block(text)["blockers"].items()):
+        if entry["kind"] != "worker" or entry["status"] != "open":
+            continue
+        cited = CITED_RUN_RE.findall(" ".join(str(entry.get(key) or "") for key in ("text", "why", "next")))
+        if any(_run_is_live(root, run_id) for run_id in cited):
+            continue
+        reason = f"stale at adopt: recorded before handoff from {from_session}, no live run"
+        args = argparse.Namespace(file=str(path), session=session, id=identifier, reason=reason)
+        cmd_withdraw(args, root, path)
+        withdrawn.append(identifier)
+    return withdrawn
 
 
 # ---------------------------------------------------------------- CLI wiring

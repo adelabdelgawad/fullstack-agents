@@ -203,6 +203,52 @@ class TaskBlockersTests(unittest.TestCase):
         self.assertEqual(state["items"][0]["status"], "in_progress")
         self.assertEqual(state["completed"], 0)
 
+    # -- adopt withdraws stale worker blockers -----------------------------
+
+    def adopt_with_blockers(self, live_runs):
+        import liveness
+        import task_ownership
+        self.init("S1|in_progress|Implement|", "S2|in_progress|Test|", "S3|pending|Ask|", "S4|in_progress|Live|")
+        self.call("block", "--id", "W1", "--rows", "S1", "--kind", "worker",
+                  "--text", "worker implement-20261209-152600-928034 editing")
+        self.call("block", "--id", "W2", "--rows", "S2", "--kind", "worker", "--text", "worker test rerun running")
+        self.call("block", "--id", "Q1", "--rows", "S3", "--kind", "user", "--text", "Which DB?", "--why", "S3 seeds")
+        self.call("block", "--id", "W3", "--rows", "S4", "--kind", "worker",
+                  "--text", "worker review-20261209-160000-111 running")
+        runs = Path(self.scratch.name) / "runs"
+        runs.mkdir()
+        for run_id in ("implement-20261209-152600-928034", "review-20261209-160000-111"):
+            (runs / f"{run_id}.meta.json").write_text(json.dumps({"schema": 2}))
+        tasks.bind_tasks(SESSION, self.root, "TASKS.md")
+        task_ownership.release(SESSION, self.root, self.path)
+        state = lambda _dir, run_id: {"state": "running" if run_id in live_runs else "stopped"}
+        with patch.dict(os.environ, {"FSA_CODEX_RUNS_DIR": str(runs)}), patch.object(liveness, "run_state", state):
+            argv = ["adopt", "--root", str(self.root), "--file", "TASKS.md", "--session", "new-session",
+                    "--from", SESSION]
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                self.assertEqual(tasks.main(argv), 0)
+        return json.loads(output.getvalue())
+
+    def test_adopt_withdraws_stale_worker_blockers_and_keeps_live_and_user_ones(self):
+        result = self.adopt_with_blockers({"review-20261209-160000-111"})
+        self.assertEqual(result["withdrawn_stale"], ["W1", "W2"])
+        blockers = task_blockers.load_block(self.path.read_text())["blockers"]
+        self.assertEqual(blockers["W1"]["status"], "withdrawn")
+        self.assertIn(f"handoff from {SESSION}, no live run", blockers["W1"]["resolution"]["reason"])
+        self.assertEqual(blockers["W2"]["status"], "withdrawn")
+        self.assertEqual(blockers["W3"]["status"], "open")
+        self.assertEqual(blockers["Q1"]["status"], "open")
+        statuses = {item["id"]: item["status"] for item in tasks._parse(self.path.read_text())[0]}
+        self.assertEqual(statuses["S1"], "in_progress")
+        self.assertEqual(statuses["S3"], "blocked")
+        self.assertEqual(statuses["S4"], "blocked")
+
+    def test_adopt_keeps_a_worker_blocker_whose_cited_run_is_live(self):
+        result = self.adopt_with_blockers({"implement-20261209-152600-928034", "review-20261209-160000-111"})
+        self.assertEqual(result["withdrawn_stale"], ["W2"])
+        self.assertEqual(task_blockers.load_block(self.path.read_text())["blockers"]["W1"]["status"], "open")
+
     # -- capacity ---------------------------------------------------------
 
     def test_capacity_resolution_rules(self):
