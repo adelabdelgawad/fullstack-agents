@@ -2569,13 +2569,17 @@ def herdr_agents(snapshot):
     for base in dict.fromkeys(Path(b).expanduser() for b in CLAUDE_BASES if b):
         for f in (base / "sessions").glob("*.json"):
             info = load_json(f) or {}
-            pane = proc_pane(f.stem) if info.get("sessionId") and info.get("kind") == "interactive" else ""
+            pane = proc_pane(f.stem) if info.get("sessionId") and info.get("kind") in ("interactive", "bg") else ""
             if pane in live_panes and pane not in authoritative and f.stem.isdigit():
-                claude[int(f.stem)] = (info["sessionId"], info.get("cwd") or "", pane)
+                claude[int(f.stem)] = (info["sessionId"], info.get("cwd") or "", pane, info.get("updatedAt") or 0)
     # A Claude started inside another agent's process tree (a dispatched implementer) belongs to that agent's card.
-    for pid, (sid, cwd, pane) in claude.items():
-        if not nested_in(pid, claude):
-            out[sid] = (cwd, pane)
+    latest = {}
+    for pid, (sid, cwd, pane, updated) in claude.items():
+        if not nested_in(pid, claude) and updated >= latest.get(pane, ("", "", -1))[2]:
+            latest[pane] = (sid, cwd, updated)
+    # One pane shows one conversation: the record its client updated last.
+    for pane, (sid, cwd, _) in latest.items():
+        out[sid] = (cwd, pane)
     spawned = {c for kids in codex_children().values() for c, *_ in kids}
     codex_holders = codex_live()
     for rollout in codex_holders:

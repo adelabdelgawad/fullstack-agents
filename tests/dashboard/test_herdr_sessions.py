@@ -188,6 +188,19 @@ class HerdrSessionTests(unittest.TestCase):
             agents = dash.herdr_agents(snapshot(("x1:p1", "claude", "working", self.home)))
         self.assertEqual(agents, {"lead": (str(self.home), "x1:p1")})
 
+    def test_pane_shows_the_latest_conversation_including_a_background_one(self):
+        base = Path(self.scratch.name) / "claude"
+        (base / "sessions").mkdir(parents=True)
+        other = subprocess.Popen(["sleep", "30"])
+        self.addCleanup(other.kill)
+        for pid, sid, kind, updated in ((os.getpid(), "stale", "interactive", 100), (other.pid, "live", "bg", 200)):
+            (base / "sessions" / f"{pid}.json").write_text(json.dumps(
+                {"pid": pid, "sessionId": sid, "cwd": str(self.home), "kind": kind, "updatedAt": updated}))
+        with mock.patch.multiple(dash, CLAUDE_BASES=[str(base)], proc_pane=lambda pid: "x1:p1",
+                                 codex_live=dict, codex_children=dict, nested_in=lambda pid, others: False):
+            agents = dash.herdr_agents(snapshot(("x1:p1", "claude", "working", self.home)))
+        self.assertEqual(agents, {"live": (str(self.home), "x1:p1")})
+
     def test_nested_in_walks_ancestors_and_stops_at_cycles(self):
         parents = {5: 4, 4: 3, 3: 1, 7: 8, 8: 7}
         self.assertTrue(dash.nested_in(5, {3}, parents.get))
