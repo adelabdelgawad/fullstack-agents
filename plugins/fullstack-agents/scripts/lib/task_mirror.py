@@ -142,6 +142,11 @@ def as_ledger(session_id):
                 items=items, counts=counts, total=len(items), completed=counts["done"], active=0)
 
 
+def beside(session_id, tracking):
+    """The built-in list shown next to a session's tracked list, empty when that list already is the built-in one."""
+    return {} if (tracking or {}).get("format") == "builtin" else as_ledger(session_id)
+
+
 def _handoff():
     directory = _state_dir() / "mirror" / "handoff"
     for path in directory.glob("*.json"):

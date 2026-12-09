@@ -104,6 +104,13 @@ class TaskMirrorTests(unittest.TestCase):
         self.assertEqual(ledger["counts"]["done"], 1)
         self.assertEqual(ledger["items"][0]["status"], "done")
 
+    def test_beside_a_ledger_only(self):
+        self.create()
+        self.assertEqual(mirror.beside("old", {"format": "v2", "items": []})["items"][0]["title"], "D1: deliverable")
+        self.assertEqual(mirror.beside("old", {"error": "unreadable"})["total"], 1)
+        self.assertEqual(mirror.beside("old", mirror.as_ledger("old")), {})
+        self.assertEqual(mirror.beside("missing", {"format": "v2"}), {})
+
     def test_clear_copies_once_without_stdout(self):
         self.create()
         output = io.StringIO()

@@ -50,6 +50,24 @@ it("shows the todos with progress, the current one marked and done ones struck, 
   expect(element.textContent).not.toContain("%");
 });
 
+it("shows the built-in tasks beside a ledger, each list with its own counts", () => {
+  const c = card(tracking);
+  (c.sessions[0] as any).builtin_tasks = {
+    format: "builtin", title: "Built-in tasks", completed: 0, total: 1, counts: {},
+    items: [{ id: "T1", title: "Native follow-up", status: "in_progress" }],
+  };
+  const element = render(c);
+  const summaries = Array.from(element.querySelectorAll(".wf-summary")).map((s) => s.textContent);
+  expect(summaries[0]).toContain("Todos 1/3");
+  expect(summaries[1]).toContain("Built-in tasks 0/1");
+  expect(element.querySelector('[aria-label="Built-in tasks"]')?.textContent).toContain("Native follow-up");
+});
+
+it("shows a built-in-only session once", () => {
+  const element = render(card({ ...tracking, format: "builtin" }));
+  expect(element.querySelectorAll(".wf-summary")).toHaveLength(1);
+});
+
 it("offers Todos and History only, and switches to History", () => {
   const element = render(card({ ...tracking, file: undefined }));
   const tabs = Array.from(element.querySelectorAll<HTMLButtonElement>('[role="tab"]'));

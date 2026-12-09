@@ -42,6 +42,7 @@ export interface Session {
   docs?: Doc[];
   agents?: unknown[];
   task_tracking?: Record<string, unknown>;
+  builtin_tasks?: Record<string, unknown>;
   engine?: string;
   updated?: number;
   previous?: string;

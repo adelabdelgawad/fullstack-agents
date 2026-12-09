@@ -31,6 +31,12 @@ function trackingOf(card: Card): { sid: string; t: any } | null {
   return session ? { sid: session.id, t: session.task_tracking } : null;
 }
 
+/** Built-in tasks shown beside a ledger: the first session of the card that has any. */
+function builtinOf(card: Card): { t: any } | null {
+  const session = card.sessions.find((s) => ((s.builtin_tasks as any)?.items || []).length);
+  return session ? { t: session.builtin_tasks } : null;
+}
+
 function TodoRow({ item }: { item: any }) {
   const status = effectiveStatus(item);
   const closed = CLOSED.has(item.status);
@@ -50,7 +56,7 @@ function TodoRow({ item }: { item: any }) {
   );
 }
 
-function Todos({ tracking }: { tracking: { t: any } | null }) {
+function Todos({ tracking, label = "Todos" }: { tracking: { t: any } | null; label?: string }) {
   if (!tracking) return <p className="wf-empty">No tracked tasks for this session.</p>;
   const { t } = tracking;
   if (t.error) return <p role="alert" className="wf-empty">Task list needs attention: {t.error}</p>;
@@ -62,14 +68,14 @@ function Todos({ tracking }: { tracking: { t: any } | null }) {
     <>
       <div className="wf-summary">
         <b>
-          Todos {t.completed}/{t.total}
+          {label} {t.completed}/{t.total}
         </b>
         <progress max={Math.max(t.total, 1)} value={t.completed} aria-label="Completed tasks" />
         <span>
           {now} in progress{blocked ? ` · ${blocked} blocked` : ""}{scheduled ? ` · ${scheduled} scheduled` : ""}
         </span>
       </div>
-      <ul className="wf-todos" aria-label="Todos">
+      <ul className="wf-todos" aria-label={label}>
         {items.map((item) => (
           <TodoRow key={item.id} item={item} />
         ))}
@@ -78,12 +84,22 @@ function Todos({ tracking }: { tracking: { t: any } | null }) {
   );
 }
 
-/** The session's plan: its task ledger file, read through the dashboard's document endpoint. */
+/** The tracked list, then the session's built-in tasks as their own block. */
+function TodosTab({ card }: { card: Card }) {
+  const builtin = builtinOf(card);
+  return (
+    <>
+      <Todos tracking={trackingOf(card)} />
+      {builtin ? <Todos tracking={builtin} label="Built-in tasks" /> : null}
+    </>
+  );
+}
+
 /** Todos and history of one session, as tabs. */
 function WorkflowBody({ card }: { card: Card }) {
   const [tab, setTab] = useState<WorkflowTab>("Todos");
   const body: Record<WorkflowTab, ReactNode> = {
-    Todos: <Todos tracking={trackingOf(card)} />,
+    Todos: <TodosTab card={card} />,
     History: <HistoryTab card={card} />,
   };
   return (

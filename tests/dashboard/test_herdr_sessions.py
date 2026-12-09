@@ -71,12 +71,10 @@ class HerdrSessionTests(unittest.TestCase):
                     mock.patch.object(dash, "judge_turns"), \
                     mock.patch.object(dash, "load_tasks", return_value=bound), \
                     mock.patch.object(dash.task_mirror, "as_ledger", return_value=mirror) as fallback:
-                tracking = self.build(snap)["cards"][0]["sessions"][0]["task_tracking"]
-                self.assertEqual(tracking, bound or mirror)
-                if bound:
-                    fallback.assert_not_called()
-                else:
-                    fallback.assert_called_once_with("lead")
+                built = self.build(snap)["cards"][0]["sessions"][0]
+                self.assertEqual(built["task_tracking"], bound or mirror)
+                self.assertEqual(built["builtin_tasks"], mirror if bound else {})
+                fallback.assert_called_once_with("lead")
 
     def test_ledger_open_counts_builtin_tasks_without_a_file(self):
         for status in ("pending", "in_progress", "done"):
