@@ -46,6 +46,7 @@ import herdr_web
 import goals
 import request_inbox
 import scope_cards
+import cto_session
 import nodes
 import slash_commands
 REACT = HERE / "lib" / "dashboard-react"
@@ -3634,7 +3635,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.authorised({}) and url.path in ("/api/nodes", "/api/nodes/remove"):
             return self.nodes_post(url.path)
         if not self.authorised({}) or url.path not in ("/api/favourite", "/api/agent-config", "/api/herdr/send", "/api/herdr/action",
-                                                          "/api/herdr/live/input", "/api/herdr/live/file", "/api/herdr/file"):
+                                                          "/api/herdr/live/input", "/api/herdr/live/file", "/api/herdr/file",
+                                                          "/api/cto/start"):
             return self.send(403, b"forbidden", "text/plain")
         if url.path in ("/api/herdr/live/file", "/api/herdr/file"):
             q = urllib.parse.parse_qs(url.query)
@@ -3672,10 +3674,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
             except (ValueError, OSError) as exc:
                 return self.send(400, str(exc).encode(), "text/plain")
             return self.send(200, json.dumps(agent_settings_reply(sid)).encode(), "application/json")
-        if url.path in ("/api/herdr/send", "/api/herdr/action", "/api/herdr/live/input"):
+        if url.path in ("/api/herdr/send", "/api/herdr/action", "/api/herdr/live/input", "/api/cto/start"):
             valid, body = self.herdr_json_body()
             if not valid:
                 return
+        if url.path == "/api/cto/start":
+            result = cto_session.start()
+            self.server.invalidate_herdr()
+            self.server.cached_at = 0
+            return self.send(200, json.dumps(result).encode())
         if url.path == "/api/herdr/live/input":
             try:
                 command = herdr_live_command(body)

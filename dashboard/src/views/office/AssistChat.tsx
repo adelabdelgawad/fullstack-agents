@@ -40,6 +40,29 @@ export function messagesToAssist(messages: ReturnType<typeof useConversation>, i
   }));
 }
 
+/** The host's CTO session (`fsa-cto start`, named `cto`): the CTO chat talks to it unless another session is picked. */
+export function ctoSession(sessions: AssistSession[]): AssistSession | undefined {
+  return sessions.find((session) => !session.workerId && session.conversation.title === "cto");
+}
+
+function StartCto() {
+  const [status, setStatus] = useState("");
+  const start = async () => {
+    setStatus("Starting…");
+    try {
+      const reply = await postJson<{ ok: boolean; state: string; error: string }>("/api/cto/start", {});
+      setStatus(reply?.ok ? (reply.state === "running" ? "The CTO session is running" : "CTO started in herdr tab cto") : reply?.error || "Could not start the CTO");
+    } catch (error) {
+      setStatus(`Could not start the CTO (${String(error)})`);
+    }
+  };
+  return <div className="assist-start-cto">
+    <p>No CTO session is running on this host.</p>
+    <button type="button" onClick={() => void start()} disabled={status === "Starting…"}>Start CTO</button>
+    {status && <p role="status">{status}</p>}
+  </div>;
+}
+
 function Conversation({ session }: { session: AssistSession }) {
   const messages = useConversation(session.sid || undefined, session.workerId, session.run);
   return <ChatView conversation={session.conversation} initialMessages={messagesToAssist(messages, session.conversation.id)} />;
@@ -53,7 +76,7 @@ export function AssistChat({ mode, host = "", cardKey, workerId }: { mode: "cto"
   const sessions = sessionsToAssist(groups, (id) => (id === node ? state : nodeStates[id]?.state)?.session_panes || {});
   const [picked, setPicked] = useState("");
   const wanted = mode === "cto" ? picked : `${host}::${cardKey}${workerId ? `::${workerId}` : ""}`;
-  const selected = sessions.find((session) => session.conversation.id === wanted) || (mode === "cto" ? sessions[0] : undefined);
+  const selected = sessions.find((session) => session.conversation.id === wanted) || (mode === "cto" ? ctoSession(sessions) : undefined);
   useEffect(() => {
     if (selected) focusNode(selected.host);
   }, [selected?.host]);
@@ -69,7 +92,7 @@ export function AssistChat({ mode, host = "", cardKey, workerId }: { mode: "cto"
         selected={selected?.conversation.id || ""} select={select} focusNode={focusNode} post={postJson}>
         {mode === "cto" && <Sidebar user={user} />}
         <div className="assist-conversation">
-          {selected && selected.host === node ? <Conversation key={selected.conversation.id} session={selected} /> : <p>{selected ? "Loading session…" : "No session available"}</p>}
+          {selected && selected.host === node ? <Conversation key={selected.conversation.id} session={selected} /> : selected ? <p>Loading session…</p> : mode === "cto" ? <StartCto /> : <p>No session available</p>}
         </div>
       </AssistDataProvider>
     </LanguageProvider>

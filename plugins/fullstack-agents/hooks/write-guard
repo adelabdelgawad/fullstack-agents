@@ -35,9 +35,6 @@ refuse_bad_conf() {
   exit 2
 }
 
-gated_extensions=$(conf_get gated_extensions) || refuse_bad_conf gated_extensions
-[ -n "$gated_extensions" ] || exit 0
-
 # A heredoc body is data, not commands; its redirect target still precedes the marker.
 CMD="${CMD%%<<*}"
 # Quotes only wrap the targets we look for, so drop them before scanning.
@@ -45,6 +42,36 @@ CMD="${CMD//\"/}"
 CMD="${CMD//\'/}"
 [ -n "$CMD" ] || exit 0
 TOKEN="[^[:space:];|&<>()]+"
+
+# CTO session (FSA_CTO=1, set by fsa-cto start): no project writes at all. Shell writes may target only its own
+# folder (FSA_CTO_DIR), the temp directory or /dev/null; sed -i and tee follow the same rule.
+if [ "${FSA_CTO:-0}" = "1" ]; then
+    cto_dir="${FSA_CTO_DIR:-$HOME/.local/state/fullstack-agents/cto}"
+    cto_allowed() {
+        case "$1" in
+            /dev/null|/dev/stdout|/dev/stderr|"&"*|[0-9]) return 0 ;;
+            "$cto_dir"/*|"${TMPDIR:-/tmp}"/*|/tmp/*) case "$1" in *..*) return 1 ;; esac; return 0 ;;
+        esac
+        return 1
+    }
+    cto_hits=""
+    for t in $(printf '%s\n' "$CMD" | grep -oE "[0-9]?>>?&?[[:space:]]*${TOKEN}" | sed -E 's/^[0-9]?>>?[[:space:]]*//'); do
+        cto_allowed "$t" || cto_hits="${cto_hits}${t} "
+    done
+    for t in $(printf '%s\n' "$CMD" | grep -oE "\btee\b([[:space:]]+-[^[:space:]]+)*[[:space:]]+${TOKEN}" | awk '{print $NF}'); do
+        cto_allowed "$t" || cto_hits="${cto_hits}${t} "
+    done
+    if printf '%s\n' "$CMD" | grep -qE '\bsed\b[^|;]*[[:space:]]-i'; then
+        cto_hits="${cto_hits}(sed -i) "
+    fi
+    if [ -n "$cto_hits" ]; then
+        printf '[fullstack-agents] BLOCKED: the CTO session does not write files: %s\nRoute the change to the session that owns it.\n' "$cto_hits" >&2
+        exit 2
+    fi
+fi
+
+gated_extensions=$(conf_get gated_extensions) || refuse_bad_conf gated_extensions
+[ -n "$gated_extensions" ] || exit 0
 
 gated() {
   local f=$1 ext

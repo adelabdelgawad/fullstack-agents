@@ -73,6 +73,21 @@ got=$(node -e 'process.stdout.on("error",()=>{});process.stdout.write(JSON.strin
 echo "--- a repository path containing a space ---"
 check 2 'printf x > src/a.rs'
 
+echo "--- CTO session (FSA_CTO=1): no writes outside its folder, any extension ---"
+export FSA_CTO_DIR="$T/cto"
+cto() { want=$1; got=$(FSA_CTO=1 run "$2"); if [ "$got" = "$want" ]; then echo "ok   ($got) cto: $2"; else echo "FAIL want=$want got=$got :: cto: $2"; FAILED=1; fi; }
+cto 2 'echo x > notes.md'
+cto 2 'echo x >> /home/adel/workspace/ucm/README.md'
+cto 2 'echo x | tee docs/plan.md'
+cto 2 'sed -i s/a/b/ config.yaml'
+cto 2 "echo x > $T/cto/../escape.md"
+cto 0 "echo x > $T/cto/route.json"
+cto 0 'ls -la 2>&1 >/dev/null'
+cto 0 'echo x > /tmp/scratch.txt'
+cto 0 'fsa-task scope list'
+check 0 'echo x > notes.md'
+unset FSA_CTO_DIR
+
 echo
 if [ "$FAILED" = 0 ]; then echo "ALL PASS"; else echo "FAILURES PRESENT"; fi
 exit "$FAILED"

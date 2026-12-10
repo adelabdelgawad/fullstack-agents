@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Card } from "../../lib/types";
-import { sessionsToAssist, messagesToAssist } from "./AssistChat";
+import { ctoSession, sessionsToAssist, messagesToAssist } from "./AssistChat";
 import { AssistDataProvider, useConversations, useTurns } from "../../../vendor/andalusia-assist/glue/chat-provider";
 
 const card: Card = { key: "team", updated: 1, runs: [], now: [], sessions: [{ id: "sid", name: "Session title", state: "working" }], needs_you: [], phase: "implement" };
@@ -42,4 +42,11 @@ it("sends through the provider to the chosen host and session pane", async () =>
   } finally {
     act(() => root.unmount());
   }
+});
+
+it("the CTO chat targets the session named cto, never a worker or another session", () => {
+  const cto: Card = { ...card, key: "cto-card", sessions: [{ id: "cto-sid", name: "cto", state: "idle" }] };
+  const sessions = sessionsToAssist([{ id: "", label: "Local host", cards: [card, cto] }], () => ({ "cto-sid": "%3" }));
+  expect(ctoSession(sessions)).toMatchObject({ cardKey: "cto-card", sid: "cto-sid", pane: "%3" });
+  expect(ctoSession(sessionsToAssist([{ id: "", label: "Local host", cards: [card] }], () => ({})))).toBeUndefined();
 });

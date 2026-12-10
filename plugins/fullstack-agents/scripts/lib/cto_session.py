@@ -1,0 +1,107 @@
+"""Start the host's CTO session: a herdr workspace and tab named `cto`, running Claude with the `cto` role.
+
+See docs/CTO_ROUTER_DESIGN.md §4.1. The session's working directory is a plugin-owned folder, not a project
+(FSA_CTO_DIR overrides ~/.local/state/fullstack-agents/cto), and its environment carries FSA_CTO=1 so the write
+guard refuses shell writes outside that folder. Starting is idempotent: an existing `cto` pane is reused."""
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+NAME = "cto"
+COMMAND = "cc -n cto --agent fullstack-agents:cto"
+
+
+def cto_dir():
+    return Path(os.environ.get("FSA_CTO_DIR") or "~/.local/state/fullstack-agents/cto").expanduser()
+
+
+def run_herdr(*args, timeout=10):
+    command = shutil.which("herdr")
+    if not command:
+        return None
+    try:
+        return subprocess.run([command, *args], check=False, capture_output=True, timeout=timeout, text=True)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def snapshot(run=run_herdr):
+    """herdr's raw snapshot (workspaces, tabs, panes), or None when herdr is not running."""
+    result = run("api", "snapshot")
+    if result is None or result.returncode:
+        return None
+    try:
+        return json.loads(result.stdout)["result"]["snapshot"]
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def find(snap):
+    """The CTO pane: the first pane of a tab labelled `cto`, else of a workspace labelled `cto`."""
+    tabs = {t.get("tab_id") for t in snap.get("tabs", []) if t.get("label") == NAME}
+    spaces = {w.get("workspace_id") for w in snap.get("workspaces", []) if w.get("label") == NAME}
+    panes = snap.get("panes", [])
+    return next((p for p in panes if p.get("tab_id") in tabs), None) \
+        or next((p for p in panes if p.get("workspace_id") in spaces), None)
+
+
+def _ok(result):
+    return result is not None and result.returncode == 0
+
+
+def _type_command(pane_id, run):
+    typed = run("pane", "send-text", pane_id, COMMAND)
+    return _ok(typed) and _ok(run("pane", "send-keys", pane_id, "enter"))
+
+
+def start(run=run_herdr):
+    """Start or reuse the CTO session. Returns {"ok", "state": running|started|error, "pane_id", "error"}."""
+    snap = snapshot(run)
+    if snap is None:
+        return {"ok": False, "state": "error", "pane_id": None, "error": "herdr is not running"}
+    pane = find(snap)
+    if pane and pane.get("agent"):
+        return {"ok": True, "state": "running", "pane_id": pane.get("pane_id"), "error": ""}
+    if pane is None:
+        folder = cto_dir()
+        folder.mkdir(parents=True, exist_ok=True)
+        made = run("workspace", "create", "--cwd", str(folder), "--label", NAME, "--env", "FSA_CTO=1",
+                   "--env", f"FSA_CTO_DIR={folder}", "--no-focus")
+        if not _ok(made):
+            return {"ok": False, "state": "error", "pane_id": None, "error": _error(made, "workspace create failed")}
+        snap = snapshot(run) or {}
+        pane = find(snap)
+        if pane is None:
+            return {"ok": False, "state": "error", "pane_id": None, "error": "herdr did not report the cto workspace"}
+        if pane.get("tab_id"):
+            run("tab", "rename", pane["tab_id"], NAME)
+    if not _type_command(pane["pane_id"], run):
+        return {"ok": False, "state": "error", "pane_id": pane["pane_id"], "error": "could not type the start command"}
+    return {"ok": True, "state": "started", "pane_id": pane["pane_id"], "error": ""}
+
+
+def _error(result, fallback):
+    if result is None:
+        return "herdr is not running"
+    return ((result.stdout or "") + (result.stderr or "")).strip()[-500:] or fallback
+
+
+def main(argv):
+    if argv[1:] not in (["start"], ["status"]):
+        print("usage: fsa-cto start|status", file=sys.stderr)
+        return 2
+    if argv[1] == "status":
+        snap = snapshot()
+        pane = find(snap) if snap else None
+        print(json.dumps({"running": bool(pane and pane.get("agent")), "pane_id": pane and pane.get("pane_id")}))
+        return 0
+    result = start()
+    print(json.dumps(result))
+    return 0 if result["ok"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

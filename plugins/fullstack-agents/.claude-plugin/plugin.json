@@ -35,6 +35,7 @@
     "./agents/lead/bounded-extractor.md",
     "./agents/lead/test-runner.md",
     "./agents/lead/diff-reviewer.md",
-    "./agents/lead/web-researcher.md"
+    "./agents/lead/web-researcher.md",
+    "./agents/lead/cto.md"
   ]
 }
