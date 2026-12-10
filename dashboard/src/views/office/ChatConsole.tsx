@@ -3,7 +3,7 @@ import { getJson, nodeUrl, postJson } from "../../lib/api";
 import { cardAgents, followHandoff, needsHuman, STATE_TEXT } from "../../lib/cards";
 import { esc } from "../../lib/format";
 import type { Card } from "../../lib/types";
-import { keepOrder } from "./model";
+import { isCtoCard, keepOrder } from "./model";
 import { focusNode, load, openCard, toast, useStore } from "../../store";
 import { openHerdrConfirm, openNewSession, openTabRename } from "../../terminal/HerdrOverlay";
 import { filesFromPaste, LIVE_UPLOAD_MAX_BYTES, uploadFiles } from "../../terminal/files";
@@ -231,7 +231,9 @@ function SidebarGroup({
   picked: string | null;
   pickWorker: (id: string) => void;
 }) {
-  const cards = useStableCards(group.cards);
+  // This host's CTO is reached through the top CTO, not listed with the sessions.
+  const listed = useMemo(() => (group.id ? group.cards : group.cards.filter((card) => !isCtoCard(card))), [group]);
+  const cards = useStableCards(listed);
   // Panes, workers and "end session" belong to the host in focus; another host's sessions focus it when picked.
   const panes = useStore((storeState) => (focused ? storeState.state?.session_panes : undefined)) || NO_PANES;
   return (

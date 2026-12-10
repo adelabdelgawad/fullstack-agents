@@ -395,6 +395,14 @@ describe("one office for every host", () => {
     expect(unhost(remote.host, remote.employees[0].id)).toBe("p1");
   });
 
+  it("lists this host's own cto session at the CTO desk only, but keeps a linked host's cto as its contact", () => {
+    const office = officeOfHosts([
+      { id: "", label: "Local host", state: dash([card({ key: "c", sessions: [session({ id: "p9", name: "cto" })] }), card({ key: "a" })]) },
+      { id: "gpu", label: "GPU box", state: dash([card({ key: "c", sessions: [session({ id: "p9", name: "cto" })] })]) },
+    ]);
+    expect(office.teams.map((team) => team.key)).toEqual(["CTO", "a", "gpu::c"]);
+  });
+
   it("puts each host's sessions in that host's office, beside the CTO's", () => {
     const layout = layoutOffice(hosts(), 1600, 800);
     expect(layout.halls.map((hall) => hall.label)).toEqual(["CTO", "Local host", "GPU box"]);

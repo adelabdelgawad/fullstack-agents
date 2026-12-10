@@ -8,6 +8,7 @@ import { focusNode, useStore } from "../../store";
 import { postJson } from "../../lib/api";
 import { needsHuman } from "../../lib/cards";
 import { useConversation, useSessionGroups, workersOf } from "./ChatConsole";
+import { isCtoCard } from "./model";
 import "../../../vendor/andalusia-assist/glue/assist.css";
 
 const epoch = new Date(0).toISOString();
@@ -42,7 +43,7 @@ export function messagesToAssist(messages: ReturnType<typeof useConversation>, i
 
 /** The card of the host's CTO session (named `cto`), for its Console tab. */
 export function ctoCard<T extends { sessions: { name?: string }[] }>(cards: T[] | undefined): T | undefined {
-  return cards?.find((card) => card.sessions[0]?.name === "cto");
+  return cards?.find(isCtoCard);
 }
 
 /** The host's CTO session (`fsa-cto start`, named `cto`): the CTO chat talks to it unless another session is picked. */

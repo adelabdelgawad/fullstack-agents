@@ -100,6 +100,9 @@ export interface OfficeHost extends OfficeHall {
 
 /** A linked host's keys and agent ids carry its id, so sessions on two hosts never share a desk, an office or a pane. */
 /** The name a session goes by in the Office: its session name, else the card's title, label or key. */
+/** The host's own CTO session (`fsa-cto start`, named `cto`): reached through the CTO desk, not listed as a session. */
+export const isCtoCard = (card: { sessions: { name?: string }[] }): boolean => card.sessions[0]?.name === "cto";
+
 export const cardLabel = (card: Card): string => card.sessions[0]?.name || card.title || card.label || card.key;
 
 export const hostKey = (host: string, key: string): string => (host ? `${host}::${key}` : key);
@@ -352,6 +355,8 @@ function hostTeams(host: OfficeHost): OfficeTeam[] {
   if (!state) return [];
   const teams = uniquePlaces(
     state.cards
+      // This host's CTO sits at the CTO desk; a linked host's CTO stays visible as that host's contact.
+      .filter((card) => host.id || !isCtoCard(card))
       .map((card) => sessionOffice(card, state.session_panes))
       .filter((team): team is OfficeTeam => Boolean(team)),
   );
