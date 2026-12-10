@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Card, DashState } from "../../lib/types";
-import { CtoTasks, ctoSessions, ctoTasks } from "./CtoTasks";
+import { CtoTasks, ctoSessions, ctoTasks, ctoTodoTasks } from "./CtoTasks";
 
 const card = (key: string, name: string, items: unknown[], extra: Record<string, unknown> = {}) =>
   ({
@@ -76,4 +76,24 @@ it("the status filter keeps the old by-status view, and a click opens the task's
   act(() => rows[1].click());
   expect(open.mock.calls[0][0]).toMatchObject({ office: "gpu::b", id: "T2" });
   act(() => root.unmount());
+});
+
+it("lists the CTO's requests with the session each routed one went to as its badge", () => {
+  const cto = card("cto", "CTO", [], {
+    task_tracking: {
+      format: "requests",
+      items: [
+        { id: "R1", title: "Fix the build", status: "in_progress", routed_to: "gpu::b-s" },
+        { id: "R2", title: "Ship it", status: "in_progress", routed_to: "b-s" },
+        { id: "R3", title: "Explain", status: "pending" },
+        { id: "R4", title: "Gone", status: "in_progress", routed_to: "ended" },
+      ],
+    },
+  });
+  expect(ctoTodoTasks(hosts, cto).map((t) => [t.id, t.office, t.session])).toEqual([
+    ["R1", "", "ended session"],
+    ["R2", "gpu::b", "Beta"],
+    ["R3", "", ""],
+    ["R4", "", "ended session"],
+  ]);
 });

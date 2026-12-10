@@ -1712,6 +1712,23 @@ html.office-page aside#panel {
   font-size: 12px;
   text-align: right;
 }
+/* A row's session as a pill badge (the row is the button that opens it). */
+.ct-badge {
+  justify-self: end;
+  max-width: 100%;
+  padding: 1px 8px;
+  border: 1px solid var(--blue);
+  border-radius: 999px;
+  color: var(--blue);
+}
+/* In the CTO window's narrow Workflow column the badge goes under the title. */
+.ct-todos .ct-row {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.ct-todos .ct-badge {
+  grid-column: 2;
+  justify-self: start;
+}
 /* Grouped by session: a group names its scope and, when the session waits on the user, the question. */
 .ct-view {
   display: flex;

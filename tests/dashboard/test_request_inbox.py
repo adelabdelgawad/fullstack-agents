@@ -320,6 +320,28 @@ class RequestCliTests(RequestInboxTestCase):
         ])
         self.assertEqual((ledger["total"], ledger["completed"]), (3, 1))
 
+    def test_claim_to_another_session_keeps_the_row_in_the_senders_list_with_its_target(self):
+        rid = request_inbox.capture(self.hook("route this to the editor session", host_id="h1"))
+        self.call("classify", "--id", rid, "--as", "queued", "--note", "Editor work")
+        self.call("claim", "--id", rid, "--to", "editor-session")
+        ledgers = request_inbox.session_ledgers(str(self.root))
+        sent = ledgers[SESSION]["items"]
+        self.assertEqual([(i["id"], i["routed_to"], i["status"]) for i in sent], [(rid, "editor-session", "in_progress")])
+        self.assertNotIn("routed_to", ledgers["editor-session"]["items"][0])
+
+    def test_harness_notices_are_never_captured(self):
+        for notice in ("[Cross-session idle notice] cto went idle", "[Cross-session delivery notice] held"):
+            self.assertIsNone(request_inbox.capture(self.hook(notice, host_id=notice)))
+        self.assertEqual(request_inbox.session_ledgers(str(self.root)), {})
+
+    def test_peer_message_is_a_request_outside_the_cto_folder_only(self):
+        peer = '<cross-session-message from="uds:x" from-name="worker">R5 done</cross-session-message>'
+        with patch.dict(os.environ, {"FSA_CTO_DIR": str(Path(self.scratch.name) / "elsewhere")}):
+            self.assertIsNotNone(request_inbox.capture(self.hook(peer, host_id="p1")))
+        with patch.dict(os.environ, {"FSA_CTO_DIR": str(self.root)}):
+            self.assertIsNone(request_inbox.capture(self.hook(peer + " again", host_id="p2")))
+            self.assertEqual(request_inbox.session_ledgers(str(self.root)), {})
+
     def test_ack_capture_failure_clears_the_marker(self):
         coordination_log.mark_capture_failed(str(self.root))
         self.assertTrue(coordination_log.capture_failed(str(self.root)))

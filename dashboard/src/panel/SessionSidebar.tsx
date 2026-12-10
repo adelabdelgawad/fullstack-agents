@@ -80,10 +80,10 @@ function Todos({ tracking }: { tracking: { t: any } | null }) {
 }
 
 /** Todos and history of one session, as tabs. */
-function WorkflowBody({ card }: { card: Card }) {
+function WorkflowBody({ card, todos }: { card: Card; todos?: ReactNode }) {
   const [tab, setTab] = useState<WorkflowTab>("Todos");
   const body: Record<WorkflowTab, ReactNode> = {
-    Todos: <Todos tracking={todosOf(card)} />,
+    Todos: todos ?? <Todos tracking={todosOf(card)} />,
     History: <HistoryTab card={card} />,
   };
   return (
@@ -151,8 +151,9 @@ function Group(props: { id: GroupId; title: string; count?: string | null; open:
   );
 }
 
-/** A session's fixed-width sidebar: a stack of groups, exactly one expanded and filling the height; the choice is remembered. */
-export function SessionSidebar({ card }: { card: Card; state: DashState }) {
+/** A session's fixed-width sidebar: a stack of groups, exactly one expanded and filling the height; the choice is remembered.
+ * `todos` replaces the session's own todo list (the CTO's window lists every session's). */
+export function SessionSidebar({ card, todos }: { card: Card; state: DashState; todos?: ReactNode }) {
   const [open, setOpen] = useState<GroupId>(readOpen);
   const [, changed] = useReducer((n: number) => n + 1, 0);
   const sid = card.sessions?.[0]?.id;
@@ -173,11 +174,11 @@ export function SessionSidebar({ card }: { card: Card; state: DashState }) {
       <Group
         id="workflow"
         title="Workflow"
-        count={tracking && !tracking.t.error ? `${tracking.t.completed}/${tracking.t.total}` : null}
+        count={!todos && tracking && !tracking.t.error ? `${tracking.t.completed}/${tracking.t.total}` : null}
         open={open === "workflow"}
         onOpen={choose}
       >
-        <WorkflowBody card={card} />
+        <WorkflowBody card={card} todos={todos} />
       </Group>
       <Group
         id="questions"
@@ -195,13 +196,14 @@ export function SessionSidebar({ card }: { card: Card; state: DashState }) {
 }
 
 /** A view with the session sidebar docked on its right (collapsible to a strip), or below it where the space is narrow. */
-export function WithSidebar({ card, state, children }: { card: Card; state: DashState; children: ReactNode }) {
+export function WithSidebar(props: { card: Card; state: DashState; todos?: ReactNode; children: ReactNode }) {
+  const { card, state, todos, children } = props;
   return (
     <div className="wf-host">
       <div className="wf-inner">
         <div className="wf-main">{children}</div>
         <CollapsibleColumn label="Workflow & Questions" side="right" storageKey="sidebar:column:open" className="wf-side">
-          <SessionSidebar card={card} state={state} />
+          <SessionSidebar card={card} state={state} todos={todos} />
         </CollapsibleColumn>
       </div>
     </div>

@@ -103,9 +103,13 @@ function TaskRow({ task, open, showSession }: { task: CtoTask; open(task: CtoTas
       <span className="ct-title">
         {task.id && <b>{task.id}</b>} {task.title}
       </span>
-      <span className="ct-session" title={`Open ${task.session}`}>
-        {showSession ? task.session : task.kind === "request" ? "request" : ""}
-      </span>
+      {showSession && task.session ? (
+        <span className="ct-session ct-badge" title={`Open ${task.session}`}>
+          {task.session}
+        </span>
+      ) : (
+        <span className="ct-session">{!showSession && task.kind === "request" ? "request" : ""}</span>
+      )}
       <span className="office-visually-hidden">{taskStatusLabel(task.status)}</span>
     </button>
   );
@@ -185,6 +189,48 @@ function ByStatus({ tasks, open }: { tasks: CtoTask[]; open(task: CtoTask): void
         );
       })}
     </>
+  );
+}
+
+/** Where a routed request went: the card and session (on any host) whose session id it names. */
+function routedTarget(hosts: OfficeHost[], sid: string) {
+  for (const host of hosts)
+    for (const card of host.state?.cards ?? []) {
+      const session = card.sessions.find((item) => item.id === sid);
+      if (session) return { host: host.id, card, label: sessionLabel(card, session) };
+    }
+  return null;
+}
+
+/** The CTO's own requests as rows: a routed one names the session it went to; one routed nowhere names none. */
+export function ctoTodoTasks(hosts: OfficeHost[], cto: Card): CtoTask[] {
+  const session = cto.sessions[0];
+  if (!session) return [];
+  return itemsOf(sessionTodos(session)).map((item, index) => {
+    const target = item.routed_to ? routedTarget(hosts, item.routed_to) : null;
+    return {
+      key: `cto:${item.id || index}`,
+      office: target ? hostKey(target.host, target.card.key) : "",
+      host: target?.host ?? "",
+      card: target?.card ?? cto,
+      session: target?.label ?? (item.routed_to ? "ended session" : ""),
+      id: item.id || "",
+      title: item.title || item.id || "(untitled)",
+      status: bucketStatus(item),
+      kind: "request",
+    };
+  });
+}
+
+/** The CTO window's Workflow todos: its requests by status, each routed one with its session as a badge; a click on a
+ * routed row opens that session. */
+export function CtoTodos({ hosts, cto, open }: { hosts: OfficeHost[]; cto: Card; open(task: CtoTask): void }) {
+  const tasks = ctoTodoTasks(hosts, cto).filter((task) => SHOWN.has(task.status));
+  if (!tasks.length) return <p className="wf-empty">No requests yet: ask the CTO for something.</p>;
+  return (
+    <div className="office-tasks ct-todos">
+      <ByStatus tasks={tasks} open={(task) => (task.office ? open(task) : undefined)} />
+    </div>
   );
 }
 

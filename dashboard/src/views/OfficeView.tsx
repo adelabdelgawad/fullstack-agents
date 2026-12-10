@@ -18,7 +18,7 @@ import { CTO_ID, CTO_TEAM, officeOfHosts, unhost, type OfficeHost } from "./offi
 import { PaperclipOffice } from "./paperclip/PaperclipOffice";
 import { OfficeSlotsContext } from "./paperclip/officeSlots";
 import { RunningSessions } from "./office/RunningSessions";
-import { CtoTasks, type CtoTask } from "./office/CtoTasks";
+import { CtoTasks, CtoTodos, type CtoTask } from "./office/CtoTasks";
 import { useOfficeHosts } from "./office/useOfficeHosts";
 import { AGENT_MENU_EVENT, type AgentMenuDetail } from "./paperclip/Character";
 import { useStore as useOfficeStore } from "../../vendor/paperclip-office/src/adapters/store";
@@ -359,8 +359,12 @@ function agentTab(model: BuildingModel, state: DashState | null, tab: AgentTab, 
     : agent.id === CTO_ID
       ? ctoCard(state?.cards)
       : state?.cards.find((item) => item.key === agent.cardKey);
+  const todos =
+    agent?.id === CTO_ID && card ? (
+      <CtoTodos hosts={model.hosts} cto={card} open={(task) => openTaskSession(model, task, close)} />
+    ) : undefined;
   return card && state && content ? (
-    <WithSidebar card={card} state={state}>
+    <WithSidebar card={card} state={state} todos={todos}>
       {content}
     </WithSidebar>
   ) : (

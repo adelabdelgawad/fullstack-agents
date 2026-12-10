@@ -84,16 +84,32 @@ def _mark_capture_failed(cwd, error):
         pass
 
 
+HARNESS_NOTICES = ("[Cross-session idle notice]", "[Cross-session delivery notice]")
+PEER_MESSAGE = "<cross-session-message"
+
+
+def _in_cto_folder(cwd):
+    try:
+        import cto_session
+        return coordination_log._project_root(cwd) == coordination_log._project_root(str(cto_session.cto_dir()))
+    except (ImportError, OSError):
+        return False
+
+
+def _not_a_request(text, cto_folder):
+    """Harness idle/delivery notices are never the user's words; in the CTO's folder neither is a peer session's
+    message (a reply or a status note from a session it routed to), so neither becomes a request there."""
+    head = text.lstrip()
+    return head.startswith(HARNESS_NOTICES) or (cto_folder and head.startswith(PEER_MESSAGE))
+
+
 def _cto_origin(cwd, text):
     """(origin, verified) for a prompt relayed by the CTO (`cto:R<n>` in the text), checked against the CTO's own
     request log; (None, False) otherwise and inside the CTO folder itself (docs/CTO_ROUTER_DESIGN.md §4.4)."""
-    if "cto:R" not in text:
+    if "cto:R" not in text or _in_cto_folder(cwd):
         return None, False
     try:
         import cto_route
-        import cto_session
-        if coordination_log._project_root(cwd) == coordination_log._project_root(str(cto_session.cto_dir())):
-            return None, False
         return cto_route.verify(text)
     except (ImportError, OSError, ValueError):
         return None, False
@@ -109,7 +125,7 @@ def capture(hook):
     session, cwd, text = hook.get("session_id"), hook.get("cwd"), hook.get("prompt")
     if not isinstance(session, str) or not isinstance(cwd, str) or not isinstance(text, str) or not text.strip():
         return None
-    if coordination_log.is_notification(text):
+    if coordination_log.is_notification(text) or _not_a_request(text, PEER_MESSAGE in text and _in_cto_folder(cwd)):
         return None
     capped = _cap(text)
     digest = _digest(capped)
@@ -260,18 +276,34 @@ def _request_title(entry):
     return f"Request {entry['id']}" if understood else f"Understanding request {entry['id']}…"
 
 
+def _ledger_item(entry, session):
+    """One request row; a request this session handed to another (`claim --to`) stays in its list, marked with the
+    session it went to and in progress there until this session closes it."""
+    routed = entry["owner"] if entry["owner"] != session else ""
+    status = _request_status(entry)
+    item = {"id": entry["id"], "title": _request_title(entry), "status": status, "note": "",
+            "owner": "", "activity": "", "active_until": "", "is_active": False}
+    if routed:
+        item.update({"routed_to": routed, "status": "in_progress" if status == "pending" else status})
+    return item
+
+
 def session_ledgers(cwd):
     """Each session's own requests as a task list, so a session's Workflow shows its work from the first prompt,
     before it tracks any task. Keyed by owning session; the newest SESSION_LEDGER_LIMIT requests, oldest first."""
     by_session = {}
+    cto_folder = _in_cto_folder(cwd)
     for entry in sorted(_fold(coordination_log.read(cwd)["events"]).values(), key=lambda r: r["seq"]):
+        if _not_a_request(entry["text"], cto_folder):
+            continue
         if isinstance(entry["owner"], str):
             by_session.setdefault(entry["owner"], []).append(entry)
+        if isinstance(entry["session"], str) and entry["owner"] != entry["session"]:
+            by_session.setdefault(entry["session"], []).append(entry)
     ledgers = {}
     for session, entries in by_session.items():
-        items = [{"id": entry["id"], "title": _request_title(entry), "status": _request_status(entry), "note": "",
-                  "owner": "", "activity": "", "active_until": "", "is_active": False}
-                 for entry in entries[-SESSION_LEDGER_LIMIT:]]
+        entries.sort(key=lambda r: r["seq"])
+        items = [_ledger_item(entry, session) for entry in entries[-SESSION_LEDGER_LIMIT:]]
         counts = {status: sum(item["status"] == status for item in items) for status in task_rules.LEGACY_STATUSES}
         ledgers[session] = {"format": "requests", "title": "Requests", "updated": entries[-1]["at"], "items": items,
                             "counts": counts, "total": len(items), "completed": counts["done"], "active": 0}
