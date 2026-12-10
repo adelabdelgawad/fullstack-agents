@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Card } from "../../lib/types";
-import { ctoSession, sessionsToAssist, messagesToAssist } from "./AssistChat";
+import { ctoCard, ctoSession, sessionsToAssist, messagesToAssist } from "./AssistChat";
 import { AssistDataProvider, useConversations, useTurns } from "../../../vendor/andalusia-assist/glue/chat-provider";
 
 const card: Card = { key: "team", updated: 1, runs: [], now: [], sessions: [{ id: "sid", name: "Session title", state: "working" }], needs_you: [], phase: "implement" };
@@ -49,4 +49,10 @@ it("the CTO chat targets the session named cto, never a worker or another sessio
   const sessions = sessionsToAssist([{ id: "", label: "Local host", cards: [card, cto] }], () => ({ "cto-sid": "%3" }));
   expect(ctoSession(sessions)).toMatchObject({ cardKey: "cto-card", sid: "cto-sid", pane: "%3" });
   expect(ctoSession(sessionsToAssist([{ id: "", label: "Local host", cards: [card] }], () => ({})))).toBeUndefined();
+});
+
+it("the CTO Console shows the cto session's card", () => {
+  const cto: Card = { ...card, key: "cto-card", sessions: [{ id: "cto-sid", name: "cto", state: "idle" }] };
+  expect(ctoCard([card, cto])?.key).toBe("cto-card");
+  expect(ctoCard([card])).toBeUndefined();
 });

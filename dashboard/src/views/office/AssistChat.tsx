@@ -40,12 +40,17 @@ export function messagesToAssist(messages: ReturnType<typeof useConversation>, i
   }));
 }
 
+/** The card of the host's CTO session (named `cto`), for its Console tab. */
+export function ctoCard<T extends { sessions: { name?: string }[] }>(cards: T[] | undefined): T | undefined {
+  return cards?.find((card) => card.sessions[0]?.name === "cto");
+}
+
 /** The host's CTO session (`fsa-cto start`, named `cto`): the CTO chat talks to it unless another session is picked. */
 export function ctoSession(sessions: AssistSession[]): AssistSession | undefined {
   return sessions.find((session) => !session.workerId && session.conversation.title === "cto");
 }
 
-function StartCto() {
+export function StartCto() {
   const [status, setStatus] = useState("");
   const start = async () => {
     setStatus("Starting…");

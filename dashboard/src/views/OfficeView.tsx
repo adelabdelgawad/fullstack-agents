@@ -6,7 +6,7 @@ import { CardTerminal } from "../terminal/CardTerminal";
 import { IssuesPanel } from "./office/IssuesPanel";
 import { closePanel, focusNode, openCard, setView, store, toggleFavourite, useStore } from "../store";
 import { AgentTabsProvider, type AgentTab } from "./paperclip/AgentTabs";
-import { AssistChat } from "./office/AssistChat";
+import { AssistChat, ctoCard, StartCto } from "./office/AssistChat";
 import { HostHerdr } from "./paperclip/HostHerdr";
 import { openNewSession } from "../terminal/HerdrOverlay";
 import "../styles/office.css";
@@ -332,7 +332,7 @@ function OfficeBuilding({ hosts }: { hosts: OfficeHost[] }) {
             render,
             tabsFor: (id) =>
               id === CTO_ID
-                ? ["Information", "Tasks", "Chat", "Herdr"]
+                ? ["Information", "Console", "Tasks", "Chat", "Herdr"]
                 : model.office.teams.flatMap((team) => team.employees).find((agent) => agent.id === id)?.role === "lead"
                   ? ["Information", "Console", "Chat", "Status", "Issues", "Runs"]
                   : ["Information", "Console", "Chat", "Status", "Runs"],
@@ -380,6 +380,10 @@ function agentTabBody(
   if (agent.id === CTO_ID) {
     if (tab === "Chat") return <AssistChat mode="cto" />;
     if (tab === "Herdr") return <HostHerdr />;
+    if (tab === "Console") {
+      const cto = ctoCard(state?.cards);
+      return cto ? <CardTerminal card={cto} /> : <StartCto />;
+    }
     if (tab === "Tasks") return <CtoTasks hosts={model.hosts} open={(task) => openTaskSession(model, task, close)} />;
     return <UsagePanel />;
   }
