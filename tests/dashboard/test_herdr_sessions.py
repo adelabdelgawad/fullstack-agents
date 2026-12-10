@@ -76,6 +76,28 @@ class HerdrSessionTests(unittest.TestCase):
                 self.assertEqual(built["builtin_tasks"], mirror if bound else {})
                 fallback.assert_called_once_with("lead")
 
+    def test_session_requests_sit_beside_its_ledger_once(self):
+        snap = snapshot(("x9:p1", "claude", "working", self.home))
+        snap["panes"][0]["agent_session"] = {"agent": "claude", "kind": "id", "value": "lead"}
+        session = dash.pane_session(snap["panes"][0], str(self.home), time.time())
+        session.update(id="lead")
+        requests = {"format": "requests", "items": [{"id": "R7", "title": "Explain the router", "status": "pending"}]}
+        ledger = {"file": "/r/tasks.md", "title": "Router", "items": [], "counts": {}}
+        for bound, shown in ((ledger, requests), ({}, {})):
+            with self.subTest(bound=bool(bound)), \
+                    mock.patch.object(dash, "collect_sessions", return_value=[dict(session)]), \
+                    mock.patch.object(dash, "collect_codex_sessions", return_value=[]), \
+                    mock.patch.object(dash, "fresh_sessions", return_value=[]), \
+                    mock.patch.object(dash, "collect_runs", return_value=[]), \
+                    mock.patch.object(dash, "judge_turns"), \
+                    mock.patch.object(dash, "load_tasks", return_value=bound), \
+                    mock.patch.object(dash.task_mirror, "as_ledger", return_value={}), \
+                    mock.patch.object(dash.request_inbox, "session_ledgers", return_value={"lead": requests}):
+                built = self.build(snap)["cards"][0]["sessions"][0]
+                # Without a ledger the requests are the session's list, so they are not repeated beside it.
+                self.assertEqual(built["task_tracking"].get("format"), None if bound else "requests")
+                self.assertEqual(built["requests"], shown)
+
     def test_ledger_open_counts_builtin_tasks_without_a_file(self):
         for status in ("pending", "in_progress", "done"):
             with self.subTest(status=status):

@@ -1,9 +1,23 @@
+import { useState } from "react";
 import { bucketStatus, sessionTodos, toneStatus } from "../../lib/taskStatus";
-import type { Card } from "../../lib/types";
+import type { Card, Session } from "../../lib/types";
 import { taskStatusIcon, taskStatusLabel } from "../../panel/TaskList";
 import { cardLabel, hostKey, type OfficeHost } from "./model";
 
-export type CtoTask = { key: string; office: string; host: string; card: Card; session: string; id: string; title: string; status: string };
+export type CtoTask = {
+  key: string;
+  office: string;
+  host: string;
+  card: Card;
+  session: string;
+  id: string;
+  title: string;
+  status: string;
+  kind: "request" | "task";
+};
+
+/** One session's place on the board: its scope line, what it waits on the user for, and its rows. */
+export type CtoSession = { key: string; label: string; scope: string; need: string; tasks: CtoTask[] };
 
 const GROUPS: [string, string][] = [
   ["in_progress", "In progress"],
@@ -14,34 +28,147 @@ const GROUPS: [string, string][] = [
   ["scheduled", "Scheduled"],
   ["done", "Done"],
 ];
-const SHOWN = new Set(GROUPS.map(([bucket]) => bucket));
+const ORDER = GROUPS.map(([bucket]) => bucket);
+const SHOWN = new Set(ORDER);
+const OPEN_REQUEST = new Set(["pending", "in_progress"]);
+
+type Item = Record<string, string>;
+const itemsOf = (list: unknown): Item[] => ((list as { items?: Item[] } | undefined)?.items ?? []) as Item[];
+
+/** A session's rows: its open requests (explanation-only ones too), then its ledger and built-in tasks. */
+function sessionTasks(host: OfficeHost, card: Card, session: Session): CtoTask[] {
+  const office = hostKey(host.id, card.key);
+  const row = (item: Item, index: number, kind: CtoTask["kind"]): CtoTask => ({
+    key: `${office}:${session.id}:${kind}:${item.id || index}`,
+    office,
+    host: host.id,
+    card,
+    session: sessionLabel(card, session),
+    id: item.id || "",
+    title: item.title || item.id || "(untitled)",
+    status: bucketStatus(item),
+    kind,
+  });
+  const requests = itemsOf(session.requests).filter((item) => OPEN_REQUEST.has(item.status || ""));
+  const todos = sessionTodos(session);
+  const kind = todos?.format === "requests" ? "request" : "task";
+  return [
+    ...requests.map((item, index) => row(item, index, "request")),
+    ...itemsOf(todos).map((item, index) => row(item, index, kind)),
+  ].filter((task) => SHOWN.has(task.status));
+}
+
+const sessionLabel = (card: Card, session: Session): string =>
+  card.sessions.length > 1 ? session.name || cardLabel(card) : cardLabel(card);
+
+/** The scope line: the session's ledger title (scope cards replace it in U2a). */
+const scopeOf = (session: Session): string => {
+  const tracking = session.task_tracking as { format?: string; title?: string } | undefined;
+  return tracking?.format === "requests" ? "" : tracking?.title || "";
+};
+
+/** What a waiting session asks the user; the card's live view (`now`) carries the question, its sessions do not. */
+const needOf = (card: Card, session: Session): string => {
+  const live = card.now?.find((entry) => entry.id === session.id) ?? session;
+  return live.state === "waiting" ? live.need || live.question || "Waiting on you" : "";
+};
 
 /** Every session's merged task list on every host, each row naming its session. */
 export function ctoTasks(hosts: OfficeHost[]): CtoTask[] {
+  return ctoSessions(hosts).flatMap((entry) => entry.tasks);
+}
+
+/** Every session on every host with its rows, unfinished first; sessions with nothing to show are left out. */
+export function ctoSessions(hosts: OfficeHost[]): CtoSession[] {
   return hosts.flatMap((host) =>
     (host.state?.cards ?? []).flatMap((card) =>
-      card.sessions.flatMap((session) =>
-        ((sessionTodos(session)?.items ?? []) as Record<string, string>[]).map((item, index) => ({
-          key: `${hostKey(host.id, card.key)}:${session.id}:${item.id || index}`,
-          office: hostKey(host.id, card.key),
-          host: host.id,
-          card,
-          session: cardLabel(card),
-          id: item.id || "",
-          title: item.title || item.id || "(untitled)",
-          status: bucketStatus(item),
-        })),
-      ),
+      card.sessions.flatMap((session) => {
+        const tasks = sessionTasks(host, card, session).sort(
+          (a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status),
+        );
+        const need = needOf(card, session);
+        if (!tasks.length && !need) return [];
+        const key = `${hostKey(host.id, card.key)}:${session.id}`;
+        return [{ key, label: sessionLabel(card, session), scope: scopeOf(session), need, tasks }];
+      }),
     ),
   );
 }
 
-/** The CTO's Tasks tab: all tasks grouped by status; a click opens the task's session. */
-export function CtoTasks({ hosts, open }: { hosts: OfficeHost[]; open(task: CtoTask): void }) {
-  const tasks = ctoTasks(hosts).filter((task) => SHOWN.has(task.status));
-  if (!tasks.length) return <div className="office-tasks"><p>No tasks in any session.</p></div>;
+function TaskRow({ task, open, showSession }: { task: CtoTask; open(task: CtoTask): void; showSession: boolean }) {
   return (
-    <div className="office-tasks cto-tasks">
+    <button type="button" className="ct-row" onClick={() => open(task)}>
+      <span dangerouslySetInnerHTML={{ __html: taskStatusIcon(toneStatus({ status: task.status }), false, false) }} />
+      <span className="ct-title">
+        {task.id && <b>{task.id}</b>} {task.title}
+      </span>
+      <span className="ct-session" title={`Open ${task.session}`}>
+        {showSession ? task.session : task.kind === "request" ? "request" : ""}
+      </span>
+      <span className="office-visually-hidden">{taskStatusLabel(task.status)}</span>
+    </button>
+  );
+}
+
+function SessionGroup({ entry, open }: { entry: CtoSession; open(task: CtoTask): void }) {
+  const active = entry.tasks.filter((task) => task.status !== "done");
+  const done = entry.tasks.filter((task) => task.status === "done");
+  return (
+    <section className="ct-session-group" aria-label={entry.label}>
+      <h3 className="ot-group">
+        {entry.label} <span>{active.length}</span>
+      </h3>
+      {entry.scope && <p className="ct-scope">{entry.scope}</p>}
+      {entry.need && <p className="ct-need">{entry.need}</p>}
+      {active.map((task) => (
+        <TaskRow key={task.key} task={task} open={open} showSession={false} />
+      ))}
+      {done.length > 0 && (
+        <details className="ct-done">
+          <summary>{done.length} done</summary>
+          {done.map((task) => (
+            <TaskRow key={task.key} task={task} open={open} showSession={false} />
+          ))}
+        </details>
+      )}
+    </section>
+  );
+}
+
+function BySession({ sessions, open }: { sessions: CtoSession[]; open(task: CtoTask): void }) {
+  const waiting = sessions.filter((entry) => entry.need);
+  const working = sessions.filter((entry) => !entry.need && entry.tasks.some((task) => task.status !== "done"));
+  const finished = sessions.filter((entry) => !entry.need && entry.tasks.every((task) => task.status === "done"));
+  return (
+    <>
+      {waiting.length > 0 && (
+        <section className="ct-needs-you" aria-label="Needs you">
+          <h3 className="ot-group">
+            Needs you <span>{waiting.length}</span>
+          </h3>
+          {waiting.map((entry) => (
+            <SessionGroup key={entry.key} entry={entry} open={open} />
+          ))}
+        </section>
+      )}
+      {working.map((entry) => (
+        <SessionGroup key={entry.key} entry={entry} open={open} />
+      ))}
+      {finished.length > 0 && (
+        <details className="ct-done">
+          <summary>{finished.length} finished sessions</summary>
+          {finished.map((entry) => (
+            <SessionGroup key={entry.key} entry={entry} open={open} />
+          ))}
+        </details>
+      )}
+    </>
+  );
+}
+
+function ByStatus({ tasks, open }: { tasks: CtoTask[]; open(task: CtoTask): void }) {
+  return (
+    <>
       {GROUPS.map(([bucket, label]) => {
         const rows = tasks.filter((task) => task.status === bucket);
         if (!rows.length) return null;
@@ -51,22 +178,36 @@ export function CtoTasks({ hosts, open }: { hosts: OfficeHost[]; open(task: CtoT
               {label} <span>{rows.length}</span>
             </h3>
             {rows.map((task) => (
-              <button key={task.key} type="button" className="ct-row" onClick={() => open(task)}>
-                <span
-                  dangerouslySetInnerHTML={{ __html: taskStatusIcon(toneStatus({ status: task.status }), false, false) }}
-                />
-                <span className="ct-title">
-                  {task.id && <b>{task.id}</b>} {task.title}
-                </span>
-                <span className="ct-session" title={`Open ${task.session}`}>
-                  {task.session}
-                </span>
-                <span className="office-visually-hidden">{taskStatusLabel(task.status)}</span>
-              </button>
+              <TaskRow key={task.key} task={task} open={open} showSession />
             ))}
           </section>
         );
       })}
+    </>
+  );
+}
+
+/** The CTO's Tasks tab: tasks and open requests grouped by session, Needs you first; a click opens the session. */
+export function CtoTasks({ hosts, open }: { hosts: OfficeHost[]; open(task: CtoTask): void }) {
+  const [view, setView] = useState<"session" | "status">("session");
+  const sessions = ctoSessions(hosts);
+  const tasks = sessions.flatMap((entry) => entry.tasks);
+  if (!sessions.length)
+    return (
+      <div className="office-tasks">
+        <p>No tasks in any session.</p>
+      </div>
+    );
+  return (
+    <div className="office-tasks cto-tasks">
+      <label className="ct-view">
+        Group by{" "}
+        <select value={view} onChange={(event) => setView(event.target.value as "session" | "status")}>
+          <option value="session">Session</option>
+          <option value="status">Status</option>
+        </select>
+      </label>
+      {view === "session" ? <BySession sessions={sessions} open={open} /> : <ByStatus tasks={tasks} open={open} />}
     </div>
   );
 }

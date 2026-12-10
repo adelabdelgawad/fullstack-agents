@@ -1712,3 +1712,31 @@ html.office-page aside#panel {
   font-size: 12px;
   text-align: right;
 }
+/* Grouped by session: a group names its scope and, when the session waits on the user, the question. */
+.ct-view {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.ct-scope,
+.ct-need {
+  margin: -4px 0 8px;
+  font-size: 12px;
+}
+.ct-scope {
+  color: var(--muted);
+}
+.ct-need {
+  padding: 6px 10px;
+  border-left: 3px solid var(--amber, var(--blue));
+  background: var(--blue-bg);
+  color: var(--ink);
+}
+.ct-done > summary {
+  margin: 4px 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
