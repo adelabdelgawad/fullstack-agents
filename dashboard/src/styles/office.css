@@ -1730,7 +1730,12 @@ html.office-page aside#panel {
   border-color: var(--amber, #f2c46d);
   color: var(--amber, #f2c46d);
 }
-/* In the CTO window's narrow Workflow column the badge sits top right, above the title. */
+/* In the CTO window's Workflow column the list spans the pane, edge to edge with the Todos/History tabs. */
+.office-tasks.ct-todos {
+  max-width: none;
+  padding: 0;
+}
+/* In the CTO window's Workflow column the badge sits top right, above the title. */
 .ct-todos .ct-row {
   grid-template-columns: auto minmax(0, 1fr);
   row-gap: 4px;
