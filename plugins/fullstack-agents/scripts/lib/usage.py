@@ -293,7 +293,16 @@ def handoff_line(context, at, adopt=None, repeat=False):
             f"paths of the checkpoint and authoritative files).{first} \"Yes, clear context\" continues it in a fresh "
             "context; in a herdr pane the auto-handoff hook selects it. If the plan is kept in context or declined, "
             "continue; automatic compaction summarises the conversation, so reread the ledger, checkpoint and "
-            "authoritative files when needed." + again)
+            "authoritative files when needed." + _cto_handoff() + again)
+
+
+def _cto_handoff():
+    """The CTO has Edit and Write disabled: it writes the plan file from Bash, which its write guard allows."""
+    if os.environ.get("FSA_CTO") != "1":
+        return ""
+    return (" CTO: your checkpoint is $FSA_CTO_DIR/CHECKPOINT.md (your open requests stay in your request log). Edit "
+            "and Write are off for you, so after EnterPlanMode write the resume plan with a Bash heredoc to the plan "
+            "file path plan mode names (`cat > ~/.claude/plans/<name>.md <<'EOF'`), then call ExitPlanMode.")
 
 
 def resume_scan(path, saved):

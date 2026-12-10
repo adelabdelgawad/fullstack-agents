@@ -131,6 +131,67 @@ class CtoRouteTests(unittest.TestCase):
             self.assertEqual(0, cto_session.main(["fsa-cto", "verify", "--text-file", "-"]))
         self.assertEqual({"origin": f"cto:{self.rid}", "verified": True}, json.loads(out.getvalue()))
 
+    def cli(self, *argv):
+        out = io.StringIO()
+        with patch.object(cto_route, "_cto_actor", return_value="cto-sid"), contextlib.redirect_stdout(out):
+            code = cto_session.main(["fsa-cto", *argv])
+        return code, json.loads(out.getvalue())
+
+    def folded(self):
+        return request_inbox._fold(coordination_log.read(str(self.cto))["events"])
+
+    def test_dispatch_classifies_claims_and_returns_the_message(self):
+        self.card(SID_A, "ucm-templates", "templates list page and export")
+        code, result = self.cli("dispatch", "--request", self.rid, "--reason", "fits", "--to", "ucm-templates")
+        self.assertEqual((0, SID_A, "ucm-templates"), (code, result["session"], result["to"]))
+        self.assertIn(f"cto:{self.rid}", result["message"])
+        self.assertIn(ASK, result["message"])
+        entry = self.folded()[self.rid]
+        self.assertEqual(("queued", SID_A), (entry["class"], entry["owner"]))
+
+    def test_dispatch_refuses_an_unknown_target(self):
+        code, result = self.cli("dispatch", "--request", self.rid, "--reason", "x", "--to", "nobody")
+        self.assertEqual(1, code)
+
+    def test_close_several_and_list_open(self):
+        second = request_inbox.capture({"session_id": "cto-sid", "cwd": str(self.cto), "prompt": "what is running?",
+                                        "prompt_id": "p2"})
+        third = request_inbox.capture({"session_id": "cto-sid", "cwd": str(self.cto), "prompt": "status of billing",
+                                       "prompt_id": "p3"})
+        listed = request_inbox.cmd_list(types.SimpleNamespace(open_only=True, limit=2, all=False, issues=False,
+                                                              session="cto-sid"), str(self.cto))
+        self.assertEqual((3, 2), (listed["open"], listed["shown"]))
+        self.assertTrue(listed["requests"][0].startswith(third))
+        code, result = self.cli("close", self.rid, second)
+        self.assertEqual((0, [self.rid, second]), (code, result["closed"]))
+        requests = self.folded()
+        self.assertEqual((True, True, False), tuple(requests[r]["_done"] is not None for r in (self.rid, second, third)))
+
+    def test_close_dropped_needs_a_reason(self):
+        self.assertEqual(1, self.cli("close", self.rid, "--dropped")[0])
+
+
+class CtoUsageTests(unittest.TestCase):
+    def test_rounds_counts_calls_prompts_idle_and_tools(self):
+        import cto_usage
+        lines = [{"type": "user", "message": {"content": "route this"}},
+                 {"type": "assistant", "message": {"id": "m1", "content": [
+                     {"type": "tool_use", "id": "t1", "name": "Bash"}]}},
+                 {"type": "assistant", "message": {"id": "m1", "content": [
+                     {"type": "tool_use", "id": "t1", "name": "Bash"}]}},
+                 {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1"}]}},
+                 {"type": "assistant", "message": {"id": "m2", "content": [
+                     {"type": "tool_use", "id": "t2", "name": "SendMessage"}]}},
+                 {"type": "user", "message": {"content": [{"type": "text", "text": "Idle notice from ucm"}]}},
+                 {"type": "assistant", "message": {"id": "m3", "content": [{"type": "text", "text": "ok"}]}}]
+        with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as handle:
+            handle.write("\n".join(json.dumps(line) for line in lines))
+        self.addCleanup(os.unlink, handle.name)
+        got = cto_usage.rounds(handle.name)
+        self.assertEqual((3, 2, 1, 1.5, 2), (got["api_calls"], got["prompts"], got["idle_notices"],
+                                             got["rounds_per_prompt"], got["tool_calls"]))
+        self.assertEqual({"Bash": 1, "SendMessage": 1}, got["tools"])
+
 
 if __name__ == "__main__":
     unittest.main()

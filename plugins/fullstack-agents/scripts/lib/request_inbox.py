@@ -355,8 +355,18 @@ def cmd_list(args, root):
                             "(no understanding recorded)"} for entry in entries]}
     requests = _fold(coordination_log.read(root)["events"])
     ordered = sorted(requests.values(), key=lambda entry: entry["seq"])
+    if getattr(args, "open_only", False):
+        return _open_brief(ordered, args.limit)
     return {"requests": [{"id": r["id"], "class": r["class"], "execution": r["execution"], "open": r["open"],
                            "preview": _preview(r["text"])} for r in ordered]}
+
+
+def _open_brief(ordered, limit):
+    """One short line per request not yet closed, newest first, at most `limit`: the cheap view for a busy session."""
+    rows = [entry for entry in ordered if entry["_done"] is None][::-1]
+    lines = [f"{e['id']} {_request_status(e)}{' -> ' + e['owner'][:8] if e['owner'] != e['session'] else ''} "
+             f"{_preview(e['note'] or ' '.join(e['text'].split()))[:70]}" for e in rows[:limit]]
+    return {"open": len(rows), "shown": len(lines), "requests": lines}
 
 
 def cmd_show(args, root):
@@ -429,6 +439,9 @@ def add_arguments(command, sub):
     listing.add_argument("--all", action="store_true")
     listing.add_argument("--session", dest="issue_session", default=None)
     listing.add_argument("--ack-capture-failure", dest="ack_capture_failure", action="store_true")
+    listing.add_argument("--open", dest="open_only", action="store_true",
+                         help="one short line per request not yet closed, newest first")
+    listing.add_argument("--limit", type=int, default=15)
     show = actions.add_parser("show")
     show.add_argument("--id", required=True)
     classify = actions.add_parser("classify")

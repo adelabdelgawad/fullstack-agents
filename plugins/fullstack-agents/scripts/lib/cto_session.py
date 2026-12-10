@@ -12,6 +12,9 @@ from pathlib import Path
 
 NAME = "cto"
 COMMAND = "cc -n cto --agent fullstack-agents:cto"
+# The CTO hands over at 100k context, not the lead's 200k: its requests live in its folder's log, so a fresh session
+# loses nothing, and every tool round re-reads the whole context.
+CTO_HANDOFF_TOKENS = 100_000
 
 
 def cto_dir():
@@ -77,7 +80,7 @@ def start(run=run_herdr):
     if pane and pane.get("agent"):
         return {"ok": True, "state": "running", "pane_id": pane.get("pane_id"), "error": ""}
     if pane is None:
-        made = run("workspace", "create", "--cwd", str(folder), "--label", NAME, "--env", "FSA_CTO=1",
+        made = run("workspace", "create", "--cwd", str(folder), "--label", NAME, "--env", "FSA_CTO=1", "--env", f"FSA_HANDOFF_TOKENS={CTO_HANDOFF_TOKENS}",
                    "--env", f"FSA_CTO_DIR={folder}", "--no-focus")
         if not _ok(made):
             return {"ok": False, "state": "error", "pane_id": None, "error": _error(made, "workspace create failed")}
@@ -99,14 +102,14 @@ def _error(result, fallback):
 
 
 def main(argv):
-    if argv[1:2] and argv[1] in ("route", "relay", "spawn", "verify"):
+    if argv[1:2] and argv[1] in ("route", "relay", "spawn", "verify", "dispatch", "close", "usage"):
         import cto_route
         return cto_route.main(argv[1:])
     if argv[1:2] == ["peer"]:
         import cto_peer
         return cto_peer.main(argv[2:])
     if argv[1:] not in (["start"], ["status"]):
-        print("usage: fsa-cto start|status|route|relay|spawn|verify|peer", file=sys.stderr)
+        print("usage: fsa-cto start|status|route|relay|dispatch|close|spawn|verify|usage|peer", file=sys.stderr)
         return 2
     if argv[1] == "status":
         snap = snapshot()

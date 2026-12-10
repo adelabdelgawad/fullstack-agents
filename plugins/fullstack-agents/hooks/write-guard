@@ -37,6 +37,9 @@ refuse_bad_conf() {
 
 # A heredoc body is data, not commands; its redirect target still precedes the marker.
 CMD="${CMD%%<<*}"
+# The command with quoted spans dropped: a quoted argument ("--reason 'used sed -i'") is text, not a sed call.
+UNQUOTED=$(printf '%s\n' "$CMD" | sed -E "s/'[^']*'//g; s/\"[^\"]*\"//g")
+SED_I='(^|[;&|(`]|\$\()[[:space:]]*(sudo[[:space:]]+)?sed\b[^|;&]*[[:space:]]-i'
 # Quotes only wrap the targets we look for, so drop them before scanning.
 CMD="${CMD//\"/}"
 CMD="${CMD//\'/}"
@@ -50,7 +53,9 @@ if [ "${FSA_CTO:-0}" = "1" ]; then
     cto_allowed() {
         case "$1" in
             /dev/null|/dev/stdout|/dev/stderr|"&"*|[0-9]) return 0 ;;
-            "$cto_dir"/*|"${TMPDIR:-/tmp}"/*|/tmp/*) case "$1" in *..*) return 1 ;; esac; return 0 ;;
+            # ~/.claude*/plans: Claude Code's own plan files; the HANDOFF resume plan is written there before ExitPlanMode.
+            "$cto_dir"/*|"${TMPDIR:-/tmp}"/*|/tmp/*|"$HOME"/.claude*/plans/*.md|"~"/.claude*/plans/*.md|"${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/plans/*.md)
+                case "$1" in *..*) return 1 ;; esac; return 0 ;;
         esac
         return 1
     }
@@ -61,7 +66,7 @@ if [ "${FSA_CTO:-0}" = "1" ]; then
     for t in $(printf '%s\n' "$CMD" | grep -oE "\btee\b([[:space:]]+-[^[:space:]]+)*[[:space:]]+${TOKEN}" | awk '{print $NF}'); do
         cto_allowed "$t" || cto_hits="${cto_hits}${t} "
     done
-    if printf '%s\n' "$CMD" | grep -qE '\bsed\b[^|;]*[[:space:]]-i'; then
+    if printf '%s\n' "$UNQUOTED" | grep -qE "$SED_I"; then
         cto_hits="${cto_hits}(sed -i) "
     fi
     if [ -n "$cto_hits" ]; then
@@ -89,7 +94,7 @@ done
 for t in $(printf '%s\n' "$CMD" | grep -oE "\btee\b([[:space:]]+-[^[:space:]]+)*[[:space:]]+${TOKEN}" | awk '{print $NF}'); do
     gated "$t" && hits="${hits}${t} "
 done
-if printf '%s\n' "$CMD" | grep -qE '\bsed\b[^|;]*[[:space:]]-i\b'; then
+if printf '%s\n' "$UNQUOTED" | grep -qE "${SED_I}\b"; then
     ext_alt=$(printf '%s' "$gated_extensions" | tr ' \n' '||' | sed -E 's/^\|+//; s/\|+$//')
     [ -n "$ext_alt" ] && for t in $(printf '%s\n' "$CMD" | grep -oE "${TOKEN}\.(${ext_alt})\b"); do
         hits="${hits}${t} "

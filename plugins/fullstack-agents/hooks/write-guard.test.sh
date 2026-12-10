@@ -85,6 +85,15 @@ cto 0 "echo x > $T/cto/route.json"
 cto 0 'ls -la 2>&1 >/dev/null'
 cto 0 'echo x > /tmp/scratch.txt'
 cto 0 'fsa-task scope list'
+cto 0 'fsa-cto close R1 --reason "it ran sed -i on the file"'
+cto 2 'cd x && sed -i s/a/b/ config.yaml'
+cto 2 'git status | sed -n 1p; sed -i.bak s/a/b/ a.yaml'
+HOME=/home/nobody cto 0 'cat > /home/nobody/.claude/plans/cto-handoff.md'
+HOME=/home/nobody cto 2 'echo x > /home/nobody/.claude/settings.json'
+HOME=/home/nobody cto 2 'echo x > /home/nobody/.claude/plans/../settings.json'
+HOME=/home/nobody cto 2 'echo x > /home/nobody/.claude/plans/x.json'
+cto 0 "cat > ~/.claude/plans/cto-handoff.md <<'EOF'"
+cto 2 'echo x > ~/.claude/settings.json'
 check 0 'echo x > notes.md'
 unset FSA_CTO_DIR
 

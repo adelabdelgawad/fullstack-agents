@@ -236,6 +236,52 @@ def cmd_spawn(args):
     return spawn(args.name, str(Path(args.cwd).expanduser().resolve()), args.request, args.scope)
 
 
+def _target(name_or_id):
+    """The session id and name a request goes to: a full session id, else the one scope card with that name."""
+    import request_inbox
+    if request_inbox.SESSION_ID_RE.match(name_or_id or ""):
+        card = scope_cards.read(name_or_id) or {}
+        return name_or_id, card.get("name") or name_or_id
+    card = scope_cards.find(name_or_id)
+    if not card:
+        raise ValueError(f"No single session named {name_or_id!r}: pass its full session id")
+    return card["session_id"], card.get("name") or name_or_id
+
+
+def _cto_actor():
+    import agent_config
+    return agent_config.current_session() or "cto"
+
+
+def cmd_dispatch(args):
+    """relay + classify queued + claim --to in one call: prints the message to send and the session it goes to."""
+    import request_inbox as inbox
+    sid, name = _target(args.to)
+    message = relay_message(args.request, args.reason)
+    root, actor = str(cto_session.cto_dir()), _cto_actor()
+    ns = argparse.Namespace(id=args.request, as_class="queued", rows=None, note=args.note or args.reason,
+                            session=actor, to=sid)
+    inbox.cmd_classify(ns, root)
+    inbox.cmd_claim(ns, root)
+    return {"request": args.request, "to": name, "session": sid, "message": message}
+
+
+def cmd_close(args):
+    """Close several of the CTO's requests at once (answered, finished, folded or withdrawn)."""
+    if args.dropped and not (args.reason or "").strip():
+        raise ValueError("--dropped requires --reason")
+    import request_inbox as inbox
+    root, actor = str(cto_session.cto_dir()), _cto_actor()
+    closed = [inbox.cmd_done(argparse.Namespace(id=rid, dropped=args.dropped, reason=args.reason or "", session=actor),
+                             root)["id"] for rid in args.requests]
+    return {"closed": closed}
+
+
+def cmd_usage(args):
+    import cto_usage
+    return cto_usage.report(args.session)
+
+
 def cmd_verify(args):
     text = sys.stdin.read() if args.text_file == "-" else Path(args.text_file).read_text(encoding="utf-8")
     origin, verified = verify(text)
@@ -255,13 +301,25 @@ def parser():
         start.add_argument(flag, required=True)
     check = sub.add_parser("verify")
     check.add_argument("--text-file", required=True)
+    send = sub.add_parser("dispatch")
+    send.add_argument("--request", required=True)
+    send.add_argument("--reason", required=True)
+    send.add_argument("--to", required=True, help="the target's full session id or its scope-card name")
+    send.add_argument("--note", help="your understanding of the request (default: the reason)")
+    close = sub.add_parser("close")
+    close.add_argument("requests", nargs="+")
+    close.add_argument("--reason")
+    close.add_argument("--dropped", action="store_true")
+    spend = sub.add_parser("usage")
+    spend.add_argument("--session", help="a CTO session id (default: this session, else the newest CTO transcript)")
     return top
 
 
 def main(argv):
     """argv without the program name. Prints one JSON object; exit 1 on a refused or failed action."""
     args = parser().parse_args(argv)
-    handlers = {"route": cmd_route, "relay": cmd_relay, "spawn": cmd_spawn, "verify": cmd_verify}
+    handlers = {"route": cmd_route, "relay": cmd_relay, "spawn": cmd_spawn, "verify": cmd_verify,
+                "dispatch": cmd_dispatch, "close": cmd_close, "usage": cmd_usage}
     try:
         result = handlers[args.action](args)
     except (ValueError, RuntimeError, OSError) as error:
