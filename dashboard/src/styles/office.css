@@ -1752,6 +1752,15 @@ html.office-page aside#panel {
   grid-column: 2;
   grid-row: 2;
 }
+/* The CTO's own wait on the user: one full-width line whose question wraps. */
+.ct-todos .ct-cto-need {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ct-todos .ct-cto-need .ct-title {
+  grid-column: 1;
+  grid-row: 1;
+  white-space: normal;
+}
 /* Grouped by session: a group names its scope and, when the session waits on the user, the question. */
 .ct-view {
   display: flex;

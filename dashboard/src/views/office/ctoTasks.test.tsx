@@ -127,3 +127,18 @@ it("lists the CTO folder's requests across restarts, not the new session's own t
   });
   expect(ctoTodoTasks(hosts, cto).map((t) => [t.id, t.session])).toEqual([["R4", "Alpha"]]);
 });
+
+it("shows the CTO's own question first, yellow, while the CTO waits on the user", () => {
+  const cto = card("cto", "CTO", [], {
+    task_tracking: { format: "requests", items: [{ id: "R1", title: "Fix the build", status: "in_progress" }] },
+  });
+  const element = document.createElement("div");
+  const root = createRoot(element);
+  act(() => root.render(<CtoTodos hosts={hosts} cto={cto} open={vi.fn()} />));
+  expect(element.querySelector(".ct-waiting")).toBeNull();
+  (cto as unknown as { now: unknown[] }).now = [{ id: "cto-s", state: "waiting", need: "Pick option A or B?" }];
+  act(() => root.render(<CtoTodos hosts={hosts} cto={{ ...cto }} open={vi.fn()} />));
+  const first = element.querySelector(".ct-todos")!.firstElementChild as HTMLElement;
+  expect(first.classList.contains("ct-waiting")).toBe(true);
+  expect(first.textContent).toBe("Waiting on you Pick option A or B?");
+});

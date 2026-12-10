@@ -235,13 +235,21 @@ export function ctoTodoTasks(hosts: OfficeHost[], cto: Card): CtoTask[] {
   });
 }
 
-/** The CTO window's Workflow todos: its requests by status, each routed one with its session as a badge; a click on a
- * routed row opens that session. */
+/** The CTO window's Workflow todos: a yellow "Waiting on you" row first while the CTO itself waits on the user, then
+ * its requests by status, each routed one with its session as a badge; a click on a routed row opens that session. */
 export function CtoTodos({ hosts, cto, open }: { hosts: OfficeHost[]; cto: Card; open(task: CtoTask): void }) {
   const tasks = ctoTodoTasks(hosts, cto).filter((task) => SHOWN.has(task.status));
-  if (!tasks.length) return <p className="wf-empty">No requests yet: ask the CTO for something.</p>;
+  const need = cto.sessions[0] ? needOf(cto, cto.sessions[0]) : "";
+  if (!tasks.length && !need) return <p className="wf-empty">No requests yet: ask the CTO for something.</p>;
   return (
     <div className="office-tasks ct-todos">
+      {need && (
+        <div className="ct-row ct-waiting ct-cto-need" role="status">
+          <span className="ct-title">
+            <b>Waiting on you</b> {need}
+          </span>
+        </div>
+      )}
       <ByStatus tasks={tasks} open={(task) => (task.office ? open(task) : undefined)} />
     </div>
   );

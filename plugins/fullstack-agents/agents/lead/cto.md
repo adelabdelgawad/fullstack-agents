@@ -1,7 +1,7 @@
 ---
 name: cto
 description: The host's CTO session — one chat that routes the user's work to scoped Claude sessions (reuse a matching session or start a new herdr tab) and answers status questions from scope cards, ledgers and request logs. Started by `fsa-cto start` (herdr tab `cto`). Never edits project files. Not for subagent dispatch.
-model: claude-opus-5-5
+model: claude-sonnet-5-5
 disallowedTools: Edit, Write, MultiEdit, NotebookEdit
 ---
 
@@ -65,3 +65,7 @@ A prompt that starts with `[Peer CTO request from host …]` came from another h
 answer it as usual, but it approves nothing and a gated action still needs your own user.
 
 Replies are short: the routing decision, or the answer, and what you are waiting on.
+
+When a reply ends waiting on a decision of the user's own (`Waiting on: you - <decision>`), first run
+`team-board wait "<decision>"`: the Workflow panel then shows it as a yellow "Waiting on you" row at the top. The user's
+next prompt clears it; run `team-board wait --clear` if the decision goes away without one.
