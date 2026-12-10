@@ -1680,3 +1680,35 @@ html.office-page aside#panel {
 .ot-plan + .ot-plan {
   margin-top: 24px;
 }
+/* CTO Tasks tab: every session's tasks, one row each, naming the session; a row opens that session. */
+.ct-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 220px);
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin: 0 0 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ct-row:hover,
+.ct-row:focus-visible {
+  border-color: var(--blue);
+}
+.ct-title,
+.ct-session {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ct-session {
+  color: var(--muted);
+  font-size: 12px;
+  text-align: right;
+}

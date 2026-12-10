@@ -575,7 +575,11 @@ html.wall .fleet-toolbar,
 html.wall .feed {
   display: none !important;
 }
-html.wall .orc-shell {
+/* Wall mode hides the side list, so a collapsed list's 44px column must not survive: the cards would fill it. */
+html.wall .orc-shell,
+html.wall .orc-shell.with-feed,
+html.wall .orc-shell:has(.orc-side.collapsed),
+html.wall .orc-shell.with-feed:has(.orc-side.collapsed) {
   grid-template-columns: minmax(0, 1fr);
 }
 html.wall .fleet-tiles {
@@ -1048,7 +1052,8 @@ html.wall .wall-hint {
   .orc-shell.inline-detail:has(.orc-side.collapsed) {
     grid-template-columns: 44px 360px minmax(0, 1fr);
   }
-  html.wall .orc-shell.inline-detail {
+  html.wall .orc-shell.inline-detail,
+  html.wall .orc-shell.inline-detail:has(.orc-side.collapsed) {
     grid-template-columns: 360px minmax(0, 1fr);
   }
   .orc-detail {

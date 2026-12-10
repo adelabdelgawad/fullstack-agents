@@ -99,6 +99,9 @@ export interface OfficeHost extends OfficeHall {
 }
 
 /** A linked host's keys and agent ids carry its id, so sessions on two hosts never share a desk, an office or a pane. */
+/** The name a session goes by in the Office: its session name, else the card's title, label or key. */
+export const cardLabel = (card: Card): string => card.sessions[0]?.name || card.title || card.label || card.key;
+
 export const hostKey = (host: string, key: string): string => (host ? `${host}::${key}` : key);
 
 /** The key or id as that host knows it. */
@@ -269,7 +272,7 @@ function sessionOffice(card: Card, panes: Record<string, string>): OfficeTeam | 
       (member) => member.role !== "lead" && (isShell(member) ? WORKING.includes(member.pose) : member.pose !== "idle"),
     )
     .map((member) => ({ ...member, sessions: WORKING.includes(member.pose) ? 1 : 0, total: 1 }));
-  const label = card.sessions[0]?.name || card.title || card.label || card.key;
+  const label = cardLabel(card);
   // A leader whose background work still runs has not finished: it keeps working with the lamp on.
   const busy = workers.some((member) => WORKING.includes(member.pose));
   const pose: OfficePose = busy && !WORKING.includes(lead.pose) ? "typing" : lead.pose;

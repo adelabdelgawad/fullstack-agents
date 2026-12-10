@@ -4,7 +4,7 @@ import { InfoTab, RunsList, prepareRunLog } from "../panel/InfoTab";
 import { WithSidebar } from "../panel/SessionSidebar";
 import { CardTerminal } from "../terminal/CardTerminal";
 import { IssuesPanel } from "./office/IssuesPanel";
-import { closePanel, focusNode, openCard, setView, store, useStore } from "../store";
+import { closePanel, focusNode, openCard, setView, store, toggleFavourite, useStore } from "../store";
 import { AgentTabsProvider, type AgentTab } from "./paperclip/AgentTabs";
 import { AssistChat } from "./office/AssistChat";
 import { HostHerdr } from "./paperclip/HostHerdr";
@@ -18,6 +18,8 @@ import { CTO_ID, CTO_TEAM, officeOfHosts, unhost, type OfficeHost } from "./offi
 import { PaperclipOffice } from "./paperclip/PaperclipOffice";
 import { OfficeSlotsContext } from "./paperclip/officeSlots";
 import { RunningSessions } from "./office/RunningSessions";
+import { CtoTasks, type CtoTask } from "./office/CtoTasks";
+import { useOfficeHosts } from "./office/useOfficeHosts";
 import { AGENT_MENU_EVENT, type AgentMenuDetail } from "./paperclip/Character";
 import { useStore as useOfficeStore } from "../../vendor/paperclip-office/src/adapters/store";
 
@@ -121,6 +123,7 @@ const NO_PANES: Record<string, string> = {};
 
 function OfficeMenu({
   menu,
+  host,
   card,
   pane,
   close,
@@ -128,6 +131,7 @@ function OfficeMenu({
   settings,
 }: {
   menu: { key: string; x: number; y: number };
+  host: string;
   card: Card | undefined;
   pane: Record<string, string>;
   close(): void;
@@ -159,6 +163,17 @@ function OfficeMenu({
       <button
         type="button"
         role="menuitem"
+        onClick={run(() => {
+          // The favourite is stored on the session's own host, which toggleFavourite posts to.
+          focusNode(host);
+          void toggleFavourite(card.key);
+        })}
+      >
+        {card.favourite ? "Remove from favourites" : "Add to favourites"}
+      </button>
+      <button
+        type="button"
+        role="menuitem"
         disabled={!sessionPane}
         onClick={(event) => {
           const anchor = event.currentTarget;
@@ -186,21 +201,7 @@ function OfficeMenu({
 }
 
 export function OfficeView() {
-  const node = useStore((s) => s.node);
-  const nodes = useStore((s) => s.nodes);
-  const nodeStates = useStore((s) => s.nodeStates);
-  const state = useStore((s) => s.state);
-  const hosts = useMemo<OfficeHost[]>(
-    () =>
-      [{ id: "", label: "Local host" }, ...nodes].map((host) => ({
-        id: host.id,
-        label: host.label,
-        state: host.id === node ? state : (nodeStates[host.id]?.state ?? null),
-        offline: host.id !== node && Boolean(nodeStates[host.id]?.offline),
-      })),
-    [node, nodes, nodeStates, state],
-  );
-  return <OfficeBuilding hosts={hosts} />;
+  return <OfficeBuilding hosts={useOfficeHosts()} />;
 }
 
 function useOfficeBuilding(hosts: OfficeHost[]) {
@@ -242,6 +243,7 @@ function useOfficeBuilding(hosts: OfficeHost[]) {
     }
   };
   return {
+    hosts,
     office,
     selected,
     chat,
@@ -330,7 +332,7 @@ function OfficeBuilding({ hosts }: { hosts: OfficeHost[] }) {
             render,
             tabsFor: (id) =>
               id === CTO_ID
-                ? ["Information", "Chat", "Herdr"]
+                ? ["Information", "Tasks", "Chat", "Herdr"]
                 : model.office.teams.flatMap((team) => team.employees).find((agent) => agent.id === id)?.role === "lead"
                   ? ["Information", "Console", "Chat", "Status", "Issues", "Runs"]
                   : ["Information", "Console", "Chat", "Status", "Runs"],
@@ -378,6 +380,7 @@ function agentTabBody(
   if (agent.id === CTO_ID) {
     if (tab === "Chat") return <AssistChat mode="cto" />;
     if (tab === "Herdr") return <HostHerdr />;
+    if (tab === "Tasks") return <CtoTasks hosts={model.hosts} open={(task) => openTaskSession(model, task, close)} />;
     return <UsagePanel />;
   }
   const card = state?.cards.find((item) => item.key === agent.cardKey);
@@ -427,6 +430,18 @@ function agentTabBody(
   );
 }
 
+/** A CTO task row swaps the window to its session's agent, or opens the session's dashboard when it has no office. */
+function openTaskSession(model: BuildingModel, task: CtoTask, close: () => void) {
+  const leader = model.office.teams.find((team) => team.key === task.office)?.employees[0];
+  if (leader) {
+    useOfficeStore.setState({ selectedId: leader.id });
+    return;
+  }
+  close();
+  focusNode(task.host);
+  openCard(task.card.key);
+}
+
 function OfficeMenus({ model }: { model: BuildingModel }) {
   const { menu, setMenu, setChat, setUsage, setHistory, setAgentSettings, menuSession } = model;
   return (
@@ -444,6 +459,7 @@ function OfficeMenus({ model }: { model: BuildingModel }) {
       {menu && menu.key !== CTO_TEAM && (
         <OfficeMenu
           menu={menu}
+          host={menuSession?.host || ""}
           card={menuSession?.card}
           pane={menuSession?.panes || NO_PANES}
           close={() => setMenu(null)}

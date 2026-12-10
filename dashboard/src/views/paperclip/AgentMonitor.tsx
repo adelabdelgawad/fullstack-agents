@@ -317,7 +317,7 @@ function MonitorShell({
             <div className={`am-crt${poweredOn ? " is-on" : ""}`}>
               <div className="am-scanlines" aria-hidden="true" />
               <div className="am-vignette" aria-hidden="true" />
-              <MonitorScreen companyId={companyId} agentId={renderedId} onClose={close} />
+              <MonitorScreen key={renderedId} companyId={companyId} agentId={renderedId} onClose={close} />
             </div>
           </div>
           <div className="am-chin">
