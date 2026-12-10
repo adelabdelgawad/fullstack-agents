@@ -11,10 +11,11 @@ import sys
 from pathlib import Path
 
 NAME = "cto"
-COMMAND = "cc -n cto --agent fullstack-agents:cto"
 # The CTO hands over at 100k context, not the lead's 200k: its requests live in its folder's log, so a fresh session
-# loses nothing, and every tool round re-reads the whole context.
+# loses nothing, and every tool round re-reads the whole context. Set on the typed command too, so a reused pane whose
+# shell predates the setting still gets it.
 CTO_HANDOFF_TOKENS = 100_000
+COMMAND = f"FSA_HANDOFF_TOKENS={CTO_HANDOFF_TOKENS} cc -n cto --agent fullstack-agents:cto"
 
 
 def cto_dir():
