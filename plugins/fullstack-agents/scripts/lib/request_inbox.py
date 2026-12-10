@@ -276,10 +276,10 @@ def _request_title(entry):
     return f"Request {entry['id']}" if understood else f"Understanding request {entry['id']}…"
 
 
-def _ledger_item(entry, session):
-    """One request row; a request this session handed to another (`claim --to`) stays in its list, marked with the
-    session it went to and in progress there until this session closes it."""
-    routed = entry["owner"] if entry["owner"] != session else ""
+def _ledger_item(entry, own):
+    """One request row; a request handed to a session outside `own` (`claim --to`) stays in the sender's list, marked
+    with the session it went to and in progress there until the sender closes it."""
+    routed = entry["owner"] if entry["owner"] not in own else ""
     status = _request_status(entry)
     item = {"id": entry["id"], "title": _request_title(entry), "status": status, "note": "",
             "owner": "", "activity": "", "active_until": "", "is_active": False}
@@ -288,29 +288,41 @@ def _ledger_item(entry, session):
     return item
 
 
+def _ledger(entries, own):
+    """Every open request plus the newest SESSION_LEDGER_LIMIT, oldest first, as a task list."""
+    entries = sorted(entries, key=lambda r: r["seq"])
+    recent = entries[-SESSION_LEDGER_LIMIT:]
+    kept = [e for e in entries[:-SESSION_LEDGER_LIMIT] if e["_done"] is None] + recent
+    items = [_ledger_item(entry, own) for entry in kept]
+    counts = {status: sum(item["status"] == status for item in items) for status in task_rules.LEGACY_STATUSES}
+    return {"format": "requests", "title": "Requests", "updated": entries[-1]["at"], "items": items,
+            "counts": counts, "total": len(items), "completed": counts["done"], "active": 0}
+
+
+def _requests(cwd):
+    """The folder's requests in log order, harness and peer notices left out."""
+    cto_folder = _in_cto_folder(cwd)
+    return [entry for entry in sorted(_fold(coordination_log.read(cwd)["events"]).values(), key=lambda r: r["seq"])
+            if not _not_a_request(entry["text"], cto_folder)]
+
+
 def session_ledgers(cwd):
     """Each session's own requests as a task list, so a session's Workflow shows its work from the first prompt,
-    before it tracks any task. Keyed by owning session; every open request plus the newest SESSION_LEDGER_LIMIT, oldest
-    first."""
+    before it tracks any task. Keyed by owning session; a request it handed on stays in its list too."""
     by_session = {}
-    cto_folder = _in_cto_folder(cwd)
-    for entry in sorted(_fold(coordination_log.read(cwd)["events"]).values(), key=lambda r: r["seq"]):
-        if _not_a_request(entry["text"], cto_folder):
-            continue
+    for entry in _requests(cwd):
         if isinstance(entry["owner"], str):
             by_session.setdefault(entry["owner"], []).append(entry)
         if isinstance(entry["session"], str) and entry["owner"] != entry["session"]:
             by_session.setdefault(entry["session"], []).append(entry)
-    ledgers = {}
-    for session, entries in by_session.items():
-        entries.sort(key=lambda r: r["seq"])
-        recent = entries[-SESSION_LEDGER_LIMIT:]
-        kept = [e for e in entries[:-SESSION_LEDGER_LIMIT] if e["_done"] is None] + recent
-        items = [_ledger_item(entry, session) for entry in kept]
-        counts = {status: sum(item["status"] == status for item in items) for status in task_rules.LEGACY_STATUSES}
-        ledgers[session] = {"format": "requests", "title": "Requests", "updated": entries[-1]["at"], "items": items,
-                            "counts": counts, "total": len(items), "completed": counts["done"], "active": 0}
-    return ledgers
+    return {session: _ledger(entries, {session}) for session, entries in by_session.items()}
+
+
+def folder_ledger(cwd):
+    """Every request the folder's sessions received, as one list: the CTO's, across its restarts. A request handed to
+    a session outside the folder names it as `routed_to`."""
+    entries = [entry for entry in _requests(cwd) if isinstance(entry["session"], str)]
+    return _ledger(entries, {entry["session"] for entry in entries}) if entries else {}
 
 
 # ---------------------------------------------------------------- CLI

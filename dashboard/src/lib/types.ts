@@ -42,6 +42,8 @@ export interface Session {
   docs?: Doc[];
   agents?: unknown[];
   task_tracking?: Record<string, unknown>;
+  /** The CTO session only: every request the CTO folder received, across CTO restarts (request ledger format). */
+  cto_requests?: Record<string, unknown>;
   builtin_tasks?: Record<string, unknown>;
   /** Scope card (docs/CTO_ROUTER_DESIGN.md §4.2): what the session works on; `draft` when built from its ledger. */
   scope?: { scope?: string; draft?: boolean; state?: string; paths?: string[]; requests?: string[] };

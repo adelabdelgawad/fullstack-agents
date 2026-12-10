@@ -120,3 +120,10 @@ it("puts a request whose session waits on the user under Waiting, yellow, with t
   expect(row.textContent).toContain("R7");
   expect(row.title).toBe("Approve the release?");
 });
+
+it("lists the CTO folder's requests across restarts, not the new session's own task list", () => {
+  const cto = card("cto", "CTO", [{ id: "1", title: "Own task", status: "in_progress" }], {
+    cto_requests: { format: "requests", items: [{ id: "R4", title: "Canvas", status: "in_progress", routed_to: "a-s" }] },
+  });
+  expect(ctoTodoTasks(hosts, cto).map((t) => [t.id, t.session])).toEqual([["R4", "Alpha"]]);
+});

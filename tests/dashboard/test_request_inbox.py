@@ -339,6 +339,15 @@ class RequestCliTests(RequestInboxTestCase):
         self.assertEqual(ids[0], old)
         self.assertEqual(len(ids), request_inbox.SESSION_LEDGER_LIMIT + 1)
 
+    def test_folder_ledger_keeps_requests_across_a_session_restart(self):
+        editor = "7f93e8c7-92fd-4fb2-a1c5-82d6ec3e54d7"
+        routed = request_inbox.capture(self.hook("route this", host_id="h1"))
+        self.call("classify", "--id", routed, "--as", "queued", "--note", "Editor work")
+        self.call("claim", "--id", routed, "--to", editor)
+        later = request_inbox.capture(self.hook("after the restart", host_id="h2", session="new-cto-session"))
+        items = request_inbox.folder_ledger(str(self.root))["items"]
+        self.assertEqual([(i["id"], i.get("routed_to", "")) for i in items], [(routed, editor), (later, "")])
+
     def test_harness_notices_are_never_captured(self):
         for notice in ("[Cross-session idle notice] cto went idle", "[Cross-session delivery notice] held"):
             self.assertIsNone(request_inbox.capture(self.hook(notice, host_id=notice)))

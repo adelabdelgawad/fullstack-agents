@@ -2832,6 +2832,7 @@ def build_state(repo, gc, only=None, extra=(), pane_bindings=None):
                     s["need"] = ""
         sessions = list(by_session.values())
     requested = {}
+    cto_home = cto_session.cto_dir().resolve()
 
     def requests_of(session):
         cwd = session.get("cwd") or str(repo.root)
@@ -2853,6 +2854,9 @@ def build_state(repo, gc, only=None, extra=(), pane_bindings=None):
         # The CTO board lists a session's requests beside its ledger rows; when they are its list already, not again.
         session["requests"] = {} if placeholder or session["task_tracking"].get("format") == "requests" \
             else requests_of(session)
+        # The CTO's Workflow lists every request its folder received, so a restart (a new session id) keeps them.
+        if not placeholder and session.get("cwd") and Path(session["cwd"]).resolve() == cto_home:
+            session["cto_requests"] = request_inbox.folder_ledger(session["cwd"])
         # The scope line: the session's card, else a draft from its ledger title and requests (not written).
         session["scope"] = {} if placeholder else scope_cards.read(session["id"]) or scope_cards.draft(
             session["id"], session["task_tracking"], session["requests"])

@@ -210,12 +210,13 @@ function routedTarget(hosts: OfficeHost[], sid: string) {
   return null;
 }
 
-/** The CTO's own requests as rows: a routed one names the live session it went to, and is Waiting while that session
+/** The CTO's own requests as rows (every request its folder received, across restarts, when the server sends them;
+ * else its session's list): a routed one names the live session it went to, and is Waiting while that session
  * waits on the user; one routed nowhere, or to a session no host lists any more, names none. */
 export function ctoTodoTasks(hosts: OfficeHost[], cto: Card): CtoTask[] {
   const session = cto.sessions[0];
   if (!session) return [];
-  return itemsOf(sessionTodos(session)).map((item, index) => {
+  return itemsOf(session.cto_requests ?? sessionTodos(session)).map((item, index) => {
     const target = item.routed_to ? routedTarget(hosts, item.routed_to) : null;
     const status = bucketStatus(item);
     const need = status !== "done" ? target?.need || "" : "";
