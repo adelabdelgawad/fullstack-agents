@@ -35,6 +35,8 @@ it("filters to favourite sessions and opens the session menu on right-click", as
   act(() => root.render(<RosterSidebar data={data} isFavourite={(a) => a.id === "fav"} />));
   const names = () => Array.from(element.querySelectorAll("span"), (s) => s.textContent).filter((t) => ["cto", "fav", "other"].includes(t!));
   expect(names()).toEqual(["cto", "fav", "other"]);
+  const marked = Array.from(element.querySelectorAll('[aria-label="Favourite"]'), (s) => s.parentElement!.textContent);
+  expect(marked).toEqual(["lead★"]); // only the favourite row, on its role line
   const star = element.querySelector<HTMLButtonElement>('button[aria-label="Favourites only"]')!;
   act(() => star.click());
   expect(star.getAttribute("aria-pressed")).toBe("true");

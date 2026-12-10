@@ -80,7 +80,7 @@ function Avatar({ agentId }: { agentId: string }) {
   return <canvas ref={canvasRef} width={27} height={42} style={{ width: 22, height: 34, borderRadius: 4, flex: "none", background: tokens.accent }} />;
 }
 
-function Row({ agent, onPick }: { agent: OfficeAgent; onPick: (id: string) => void }) {
+function Row({ agent, favourite, onPick }: { agent: OfficeAgent; favourite: boolean; onPick: (id: string) => void }) {
   const scores = agent.scores;
   const subtitle = [agent.title, agent.role].find((x) => x && x.toLowerCase() !== agent.name.toLowerCase());
   return (
@@ -97,9 +97,12 @@ function Row({ agent, onPick }: { agent: OfficeAgent; onPick: (id: string) => vo
           <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{agent.name}</span>
           {scores?.flag && <span title={scores.flag} style={{ color: tokens.destructive }}>⚑</span>}
         </div>
-        {subtitle && (
-          <div style={{ fontSize: 11, color: tokens.mutedForeground, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textTransform: subtitle === agent.role ? "capitalize" : undefined }}>
-            {subtitle}
+        {(subtitle || favourite) && (
+          <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: tokens.mutedForeground }}>
+            <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textTransform: subtitle === agent.role ? "capitalize" : undefined }}>
+              {subtitle}
+            </span>
+            {favourite && <span aria-label="Favourite" title="Favourite" style={{ flex: "none", color: tokens.foreground }}>★</span>}
           </div>
         )}
         <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11, color: tokens.mutedForeground, marginTop: 2 }}>
@@ -116,7 +119,7 @@ function Row({ agent, onPick }: { agent: OfficeAgent; onPick: (id: string) => vo
   );
 }
 
-function DeptGroup({ name, agents, onPick }: { name: string; agents: OfficeAgent[]; onPick: (id: string) => void }) {
+function DeptGroup({ name, agents, isFavourite, onPick }: { name: string; agents: OfficeAgent[]; isFavourite: (agent: OfficeAgent) => boolean; onPick: (id: string) => void }) {
   const [open, setOpen] = useState(true);
   return (
     <div>
@@ -127,7 +130,7 @@ function DeptGroup({ name, agents, onPick }: { name: string; agents: OfficeAgent
         <span style={{ transform: open ? "rotate(90deg)" : "none", display: "inline-block", transition: "transform 0.1s" }}>›</span>
         {name} ({agents.length})
       </div>
-      {open && agents.map((a) => <Row key={a.id} agent={a} onPick={onPick} />)}
+      {open && agents.map((a) => <Row key={a.id} agent={a} favourite={isFavourite(a)} onPick={onPick} />)}
     </div>
   );
 }
@@ -216,7 +219,7 @@ export function RosterSidebar({ data, isFavourite }: { data: OfficeData | null; 
       <div style={{ overflowY: "auto", flex: 1 }}>
         {groups.length === 0 && <div style={{ padding: 12, fontSize: 12, color: tokens.mutedForeground }}>{favOnly && !query.trim() ? "No favourite sessions" : "No matches"}</div>}
         {groups.map(([name, list]) => (
-          <DeptGroup key={name} name={name} agents={list} onPick={pick} />
+          <DeptGroup key={name} name={name} agents={list} isFavourite={isFavourite} onPick={pick} />
         ))}
       </div>
     </div>
