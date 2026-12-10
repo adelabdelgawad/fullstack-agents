@@ -1721,13 +1721,22 @@ html.office-page aside#panel {
   border-radius: 999px;
   color: var(--blue);
 }
-/* In the CTO window's narrow Workflow column the badge goes under the title. */
+/* In the CTO window's narrow Workflow column the badge sits top right, above the title. */
 .ct-todos .ct-row {
   grid-template-columns: auto minmax(0, 1fr);
+  row-gap: 4px;
+}
+.ct-todos .ct-row > :first-child {
+  grid-row: 1 / span 2;
 }
 .ct-todos .ct-badge {
   grid-column: 2;
-  justify-self: start;
+  grid-row: 1;
+  justify-self: end;
+}
+.ct-todos .ct-title {
+  grid-column: 2;
+  grid-row: 2;
 }
 /* Grouped by session: a group names its scope and, when the session waits on the user, the question. */
 .ct-view {

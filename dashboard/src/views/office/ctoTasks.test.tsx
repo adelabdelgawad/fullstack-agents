@@ -83,7 +83,7 @@ it("lists the CTO's requests with the session each routed one went to as its bad
     task_tracking: {
       format: "requests",
       items: [
-        { id: "R1", title: "Fix the build", status: "in_progress", routed_to: "gpu::b-s" },
+        { id: "R1", title: "Fix the build", status: "in_progress", routed_to: "a-s" },
         { id: "R2", title: "Ship it", status: "in_progress", routed_to: "b-s" },
         { id: "R3", title: "Explain", status: "pending" },
         { id: "R4", title: "Gone", status: "in_progress", routed_to: "ended" },
@@ -91,9 +91,19 @@ it("lists the CTO's requests with the session each routed one went to as its bad
     },
   });
   expect(ctoTodoTasks(hosts, cto).map((t) => [t.id, t.office, t.session])).toEqual([
-    ["R1", "", "ended session"],
+    ["R1", "a", "Alpha"],
     ["R2", "gpu::b", "Beta"],
     ["R3", "", ""],
     ["R4", "", "ended session"],
   ]);
+});
+
+it("finds a routed request's session from the short id prefix the CTO records", () => {
+  const long = card("k", "Kappa", []);
+  long.sessions[0].id = "6d3242f0-aaaa-bbbb";
+  const cto = card("cto", "CTO", [], {
+    task_tracking: { format: "requests", items: [{ id: "R28", title: "Badge", status: "in_progress", routed_to: "6d3242" }] },
+  });
+  const local = [{ id: "", label: "Local host", state: { cards: [long] } as unknown as DashState }];
+  expect(ctoTodoTasks(local, cto).map((t) => [t.office, t.session])).toEqual([["k", "Kappa"]]);
 });

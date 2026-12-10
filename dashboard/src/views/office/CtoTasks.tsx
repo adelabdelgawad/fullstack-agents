@@ -192,11 +192,12 @@ function ByStatus({ tasks, open }: { tasks: CtoTask[]; open(task: CtoTask): void
   );
 }
 
-/** Where a routed request went: the card and session (on any host) whose session id it names. */
+/** Where a routed request went: the card and session (on any host) whose session id it names, in full or as the
+ * short prefix the CTO hands to `claim --to`. */
 function routedTarget(hosts: OfficeHost[], sid: string) {
   for (const host of hosts)
     for (const card of host.state?.cards ?? []) {
-      const session = card.sessions.find((item) => item.id === sid);
+      const session = card.sessions.find((item) => item.id === sid || (sid.length >= 6 && item.id.startsWith(sid)));
       if (session) return { host: host.id, card, label: sessionLabel(card, session) };
     }
   return null;
