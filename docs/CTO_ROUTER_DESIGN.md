@@ -118,6 +118,22 @@ This is the peer's hand-made list, produced from data, on every host.
 - Stall rule (from Magentic-One): a routed request with no ledger/transcript change for 30 min shows as stalled under
   Needs you; the CTO does not resend on its own.
 
+### 4.8 Peer CTOs on linked hosts (R297, approved 2026-12-10)
+
+Each linked host (a dashboard node, `nodes.py`) runs its own CTO; another host's CTO shows on the Office floor as that
+host's contact (U3). This CTO reaches it with `fsa-cto peer` (`scripts/lib/cto_peer.py`), through the linked
+dashboard and the token stored in this host's node registry. No new endpoint is needed:
+
+- `peer list`: the registry's nodes.
+- `peer send --node <id>`: `POST /api/cto/start` on the node (idempotent: starts its CTO when not running, returns
+  its pane), then `POST /api/herdr/send` with kind `prompt`. The text is wrapped as
+  `[Peer CTO request from host <name>]`: the peer records it as a request in its own folder, but it is never its
+  user's words and approves nothing (gated actions keep the peer user's gate).
+- `peer read --node <id>`: `GET /api/herdr/screen?source=recent` on that pane, tail only. The answer comes back by
+  pull, so the peer needs no link back to this host.
+
+A node whose dashboard predates `/api/cto/start` answers 403; `peer` reports that it needs 3.126 or later.
+
 ## 5. Units and acceptance
 
 | Unit | Deliverable | Acceptance |

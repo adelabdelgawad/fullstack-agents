@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Start or show the host's CTO session (herdr tab `cto`): fsa-cto start|status."""
+"""Start or show the host's CTO session (herdr tab `cto`): fsa-cto start|status; routing and peer CTOs: see cto_session.main."""
 import sys
 from pathlib import Path
 
