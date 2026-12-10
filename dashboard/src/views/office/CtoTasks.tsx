@@ -16,6 +16,8 @@ export type CtoTask = {
   kind: "request" | "task";
   /** The question the row's session waits on the user for (CTO todos only). */
   need?: string;
+  /** The session id a CTO request was routed to, when a host still lists that session (CTO todos only). */
+  target?: string;
 };
 
 /** One session's place on the board: its scope line, what it waits on the user for, and its rows. */
@@ -28,6 +30,7 @@ const GROUPS: [string, string][] = [
   ["verifying", "Verifying"],
   ["pending", "Pending"],
   ["scheduled", "Scheduled"],
+  ["queued", "On waiting"],
   ["done", "Done"],
 ];
 /** The CTO's requests: running now, waiting on the user, queued (routed to an idle session or not routed), done. */
@@ -38,7 +41,7 @@ const TODO_GROUPS: [string, string][] = [
   ["done", "Done"],
 ];
 const ORDER = GROUPS.map(([bucket]) => bucket);
-const SHOWN = new Set([...ORDER, "queued"]);
+const SHOWN = new Set(ORDER);
 /** Live session states that mean a turn is running (quiet: running, no output for a while). */
 const RUNNING = new Set(["working", "quiet"]);
 const OPEN_REQUEST = new Set(["pending", "in_progress"]);
@@ -91,14 +94,20 @@ export function ctoTasks(hosts: OfficeHost[]): CtoTask[] {
   return ctoSessions(hosts).flatMap((entry) => entry.tasks);
 }
 
-/** Every session on every host with its rows, unfinished first; sessions with nothing to show are left out. */
-export function ctoSessions(hosts: OfficeHost[]): CtoSession[] {
+/** Every session on every host with its rows, unfinished first; sessions with nothing to show are left out. With the
+ * CTO card, the CTO's open requests (live status, as in its Workflow panel) go under the session each was routed to,
+ * and the CTO's own group holds only the ones routed nowhere, in place of its raw request and todo lists. */
+export function ctoSessions(hosts: OfficeHost[], cto?: Card): CtoSession[] {
+  const ctoId = cto?.sessions[0]?.id;
+  const routed = cto ? ctoTodoTasks(hosts, cto).filter((task) => task.status !== "done") : [];
+  const rowsOf = (host: OfficeHost, card: Card, session: Session): CtoTask[] =>
+    session.id === ctoId
+      ? routed.filter((task) => !task.target)
+      : [...routed.filter((task) => task.target === session.id), ...sessionTasks(host, card, session)];
   return hosts.flatMap((host) =>
     (host.state?.cards ?? []).flatMap((card) =>
       card.sessions.flatMap((session) => {
-        const tasks = sessionTasks(host, card, session).sort(
-          (a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status),
-        );
+        const tasks = rowsOf(host, card, session).sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status));
         const need = needOf(card, session);
         if (!tasks.length && !need) return [];
         const key = `${hostKey(host.id, card.key)}:${session.id}`;
@@ -250,6 +259,7 @@ export function ctoTodoTasks(hosts: OfficeHost[], cto: Card): CtoTask[] {
       status,
       kind: "request",
       need,
+      target: target ? item.routed_to : undefined,
     };
   });
 }
@@ -275,9 +285,9 @@ export function CtoTodos({ hosts, cto, open }: { hosts: OfficeHost[]; cto: Card;
 }
 
 /** The CTO's Tasks tab: tasks and open requests grouped by session, Needs you first; a click opens the session. */
-export function CtoTasks({ hosts, open }: { hosts: OfficeHost[]; open(task: CtoTask): void }) {
+export function CtoTasks({ hosts, cto, open }: { hosts: OfficeHost[]; cto?: Card; open(task: CtoTask): void }) {
   const [view, setView] = useState<"session" | "status">("session");
-  const sessions = ctoSessions(hosts);
+  const sessions = ctoSessions(hosts, cto);
   const tasks = sessions.flatMap((entry) => entry.tasks);
   if (!sessions.length)
     return (

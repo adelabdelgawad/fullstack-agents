@@ -392,7 +392,10 @@ function agentTabBody(
       const cto = ctoCard(state?.cards);
       return cto ? <CardTerminal card={cto} /> : <StartCto />;
     }
-    if (tab === "Tasks") return <CtoTasks hosts={model.hosts} open={(task) => openTaskSession(model, task, close)} />;
+    if (tab === "Tasks")
+      return (
+        <CtoTasks hosts={model.hosts} cto={ctoCard(state?.cards)} open={(task) => openTaskSession(model, task, close)} />
+      );
     return <UsagePanel />;
   }
   const card = state?.cards.find((item) => item.key === agent.cardKey);

@@ -169,3 +169,23 @@ it("shows a routed request In progress only while its session runs; idle or unro
   const headings = [...element.querySelectorAll("h3")].map((h) => h.firstChild?.textContent?.trim());
   expect(headings).toEqual(["In progress", "On waiting", "Done"]);
 });
+
+it("the Tasks tab puts each open CTO request under its routed session with live status; unrouted ones stay with the CTO", () => {
+  const running = card("r", "Runner", [{ id: "U1", title: "Own row", status: "in_progress" }], {});
+  (running as unknown as { now: unknown[] }).now = [{ id: "r-s", state: "working" }];
+  const cto = card("cto", "CTO", [{ id: "1", title: "Stale todo", status: "in_progress" }], {
+    cto_requests: {
+      format: "requests",
+      items: [
+        { id: "R1", title: "Routed", status: "in_progress", routed_to: "r-s" },
+        { id: "R2", title: "Answered", status: "in_progress" },
+        { id: "R3", title: "Old", status: "done", routed_to: "r-s" },
+      ],
+    },
+  });
+  const local = [{ id: "", label: "Local host", state: { cards: [cto, running] } as unknown as DashState }];
+  expect(ctoSessions(local, cto).map((s) => [s.label, s.tasks.map((t) => [t.id, t.status])])).toEqual([
+    ["CTO", [["R2", "queued"]]],
+    ["Runner", [["R1", "in_progress"], ["U1", "in_progress"]]],
+  ]);
+});
