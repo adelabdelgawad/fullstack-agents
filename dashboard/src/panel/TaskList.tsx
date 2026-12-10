@@ -24,7 +24,6 @@ export const taskStatusLabel = (status: string): string =>
       done: "Done",
       skipped: "Skipped",
       canceled: "Canceled",
-      waiting: "Waiting",
       waiting_worker: "Waiting on worker",
       waiting_row: "Waiting on another task",
     }) as Record<string, string>
@@ -50,7 +49,7 @@ export function taskStatusIcon(status: string, active = false, standalone = true
     skipped: '<path d="m5 5 9 7-9 7ZM18 5v14"/>',
     canceled: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/>',
   };
-  const canonical = status === "running" || status === "waiting" || isWaiting(status) ? "in_progress" : status;
+  const canonical = status === "running" || isWaiting(status) ? "in_progress" : status;
   const label = taskStatusLabel(status) + (active ? " — actively executing (agent-reported)" : "");
   const a11y = standalone ? `role="img" aria-label="${esc(label)}" title="${esc(label)}"` : `aria-hidden="true"`;
   return (
@@ -99,7 +98,6 @@ export function taskProgressHtml(c: Card, compact = false): string {
         percent = t.total ? Math.round((t.completed / t.total) * 100) : 0;
       const counts =
         `${active.length} actively executing · ${t.counts.in_progress ?? t.counts.running ?? 0} in progress` +
-        `${t.counts.waiting ? ` · ${t.counts.waiting} waiting` : ""}` +
         `${t.format === "v2" ? ` · ${t.counts.verifying || 0} verifying` : ""} · ${t.counts.pending || 0} pending` +
         ` · ${t.counts.blocked || 0} blocked`;
       const timeline = compact
@@ -220,7 +218,7 @@ export function taskListHtml(c: Card): string {
       const t: any = sessionTodos(s);
       if (t.error) return `<div role="alert" class="snip"><b>${esc(s.name || s.id)}</b>: ${esc(t.error)}</div>`;
       const count = (key: string) => t.counts[key] ?? (key === "in_progress" ? t.counts.running : 0) ?? 0;
-      const tiles = ["in_progress", "waiting", "verifying", "blocked", "pending", "scheduled", "done", "skipped", "canceled"]
+      const tiles = ["in_progress", "verifying", "blocked", "pending", "scheduled", "done", "skipped", "canceled"]
         .filter((key) => count(key) || ["in_progress", "blocked", "pending", "done"].includes(key))
         .map((key) => {
           const hover = tileHoverText(key, t.items);
@@ -252,7 +250,6 @@ export function taskListHtml(c: Card): string {
 // The agent window's Tasks tab: always open, grouped by what needs attention, no tiles and no inner scroll box.
 const TAB_GROUPS: [string, string[]][] = [
   ["Now", ["in_progress", "running", "verifying"]],
-  ["Waiting", ["waiting"]],
   ["Blocked", ["blocked"]],
   ["Up next", ["pending"]],
   ["Scheduled", ["scheduled"]],

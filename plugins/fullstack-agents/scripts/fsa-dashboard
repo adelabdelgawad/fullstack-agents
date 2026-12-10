@@ -2734,7 +2734,7 @@ def _ledger_open(sessions):
         if state is not None:
             if state["state"] != "done":
                 return True
-        elif any(t.get("counts", {}).get(status, 0) for status in (*task_rules.OPEN, "waiting")):
+        elif any(t.get("counts", {}).get(status, 0) for status in task_rules.OPEN):
             return True
     return False
 
