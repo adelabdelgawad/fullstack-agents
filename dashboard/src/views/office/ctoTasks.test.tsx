@@ -142,3 +142,30 @@ it("shows the CTO's own question first, yellow, while the CTO waits on the user"
   expect(first.classList.contains("ct-waiting")).toBe(true);
   expect(first.textContent).toBe("Waiting on you Pick option A or B?");
 });
+
+it("shows a routed request In progress only while its session runs; idle or unrouted ones are On waiting", () => {
+  const running = card("r", "Runner", [], {});
+  (running as unknown as { now: unknown[] }).now = [{ id: "r-s", state: "working" }];
+  const local = [{ id: "", label: "Local host", state: { cards: [running, hosts[0].state.cards[0]] } as unknown as DashState }];
+  const cto = card("cto", "CTO", [], {
+    task_tracking: {
+      format: "requests",
+      items: [
+        { id: "R1", title: "Running", status: "in_progress", routed_to: "r-s" },
+        { id: "R2", title: "Idle session", status: "in_progress", routed_to: "a-s" },
+        { id: "R3", title: "Not routed", status: "pending" },
+        { id: "R4", title: "Answered", status: "done" },
+      ],
+    },
+  });
+  expect(ctoTodoTasks(local, cto).map((t) => [t.id, t.status])).toEqual([
+    ["R1", "in_progress"],
+    ["R2", "queued"],
+    ["R3", "queued"],
+    ["R4", "done"],
+  ]);
+  const element = document.createElement("div");
+  act(() => createRoot(element).render(<CtoTodos hosts={local} cto={cto} open={vi.fn()} />));
+  const headings = [...element.querySelectorAll("h3")].map((h) => h.firstChild?.textContent?.trim());
+  expect(headings).toEqual(["In progress", "On waiting", "Done"]);
+});

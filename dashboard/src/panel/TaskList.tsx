@@ -25,6 +25,7 @@ export const taskStatusLabel = (status: string): string =>
       skipped: "Skipped",
       canceled: "Canceled",
       waiting: "Waiting",
+      queued: "On waiting",
       waiting_worker: "Waiting on worker",
       waiting_row: "Waiting on another task",
     }) as Record<string, string>

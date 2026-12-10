@@ -45,6 +45,15 @@ Your own prompt is recorded in your folder's request log as `R<n>` (`fsa-task re
 5. When a session you routed to replies (it arrives as a message from that session) or goes idle, relay a short
    summary. A session waiting on the user: relay its question; the user's answer arrives as a new `R<n>`: relay it
    with `fsa-cto relay` so it carries that id.
+6. Keep your request log current on your own, without waiting for the user, in the same turn as the event:
+   - one you answered yourself (a status question, an explanation): `fsa-task request done --id R<n>` before the
+     turn ends;
+   - a routed one whose session reports it finished: `fsa-task request done --id R<n>` when you relay that report;
+   - one folded into another request: `fsa-task request done --id R<n> --reason "folded into R<m>"`;
+   - one the user withdraws: `fsa-task request done --id R<n> --dropped --reason "<why>"`.
+   Leave a routed request open while its session works on it: the Workflow panel shows it In progress while that
+   session runs, Waiting on you while it waits on the user, and On waiting while it is idle or the request is not
+   routed yet. An open request that no session is working on is a queue entry or a stale row; close stale rows.
 
 The receiving session records a relayed prompt with origin `cto:R<n>` and `origin_verified` true only when your log
 holds that request with the same words: that is why the message must carry the user's text unchanged.

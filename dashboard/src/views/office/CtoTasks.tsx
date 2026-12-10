@@ -30,8 +30,17 @@ const GROUPS: [string, string][] = [
   ["scheduled", "Scheduled"],
   ["done", "Done"],
 ];
+/** The CTO's requests: running now, waiting on the user, queued (routed to an idle session or not routed), done. */
+const TODO_GROUPS: [string, string][] = [
+  ["in_progress", "In progress"],
+  ["waiting", "Waiting on you"],
+  ["queued", "On waiting"],
+  ["done", "Done"],
+];
 const ORDER = GROUPS.map(([bucket]) => bucket);
-const SHOWN = new Set(ORDER);
+const SHOWN = new Set([...ORDER, "queued"]);
+/** Live session states that mean a turn is running (quiet: running, no output for a while). */
+const RUNNING = new Set(["working", "quiet"]);
 const OPEN_REQUEST = new Set(["pending", "in_progress"]);
 
 type Item = Record<string, string>;
@@ -71,8 +80,9 @@ const scopeOf = (session: Session): string => {
 };
 
 /** What a waiting session asks the user; the card's live view (`now`) carries the question, its sessions do not. */
+const liveOf = (card: Card, session: Session): Session => card.now?.find((entry) => entry.id === session.id) ?? session;
 const needOf = (card: Card, session: Session): string => {
-  const live = card.now?.find((entry) => entry.id === session.id) ?? session;
+  const live = liveOf(card, session);
   return live.state === "waiting" ? live.need || live.question || "Waiting on you" : "";
 };
 
@@ -178,10 +188,10 @@ function BySession({ sessions, open }: { sessions: CtoSession[]; open(task: CtoT
   );
 }
 
-function ByStatus({ tasks, open }: { tasks: CtoTask[]; open(task: CtoTask): void }) {
+function ByStatus({ tasks, open, groups = GROUPS }: { tasks: CtoTask[]; open(task: CtoTask): void; groups?: [string, string][] }) {
   return (
     <>
-      {GROUPS.map(([bucket, label]) => {
+      {groups.map(([bucket, label]) => {
         const rows = tasks.filter((task) => task.status === bucket);
         if (!rows.length) return null;
         return (
@@ -205,21 +215,30 @@ function routedTarget(hosts: OfficeHost[], sid: string) {
   for (const host of hosts)
     for (const card of host.state?.cards ?? []) {
       const session = card.sessions.find((item) => item.id === sid);
-      if (session) return { host: host.id, card, label: sessionLabel(card, session), need: needOf(card, session) };
+      if (session)
+        return {
+          host: host.id,
+          card,
+          label: sessionLabel(card, session),
+          need: needOf(card, session),
+          running: RUNNING.has(liveOf(card, session).state),
+        };
     }
   return null;
 }
 
 /** The CTO's own requests as rows (every request its folder received, across restarts, when the server sends them;
- * else its session's list): a routed one names the live session it went to, and is Waiting while that session
- * waits on the user; one routed nowhere, or to a session no host lists any more, names none. */
+ * else its session's list): a routed one names the live session it went to. An open one is In progress only while
+ * that session is running, Waiting while it waits on the user, and queued (On waiting) otherwise, as is one routed
+ * nowhere or to a session no host lists any more. */
 export function ctoTodoTasks(hosts: OfficeHost[], cto: Card): CtoTask[] {
   const session = cto.sessions[0];
   if (!session) return [];
   return itemsOf(session.cto_requests ?? sessionTodos(session)).map((item, index) => {
     const target = item.routed_to ? routedTarget(hosts, item.routed_to) : null;
-    const status = bucketStatus(item);
-    const need = status !== "done" ? target?.need || "" : "";
+    const done = bucketStatus(item) === "done";
+    const need = done ? "" : target?.need || "";
+    const status = done ? "done" : need ? "waiting" : target?.running ? "in_progress" : "queued";
     return {
       key: `cto:${item.id || index}`,
       office: target ? hostKey(target.host, target.card.key) : "",
@@ -228,7 +247,7 @@ export function ctoTodoTasks(hosts: OfficeHost[], cto: Card): CtoTask[] {
       session: target?.label ?? "",
       id: item.id || "",
       title: item.title || item.id || "(untitled)",
-      status: need ? "waiting" : status,
+      status,
       kind: "request",
       need,
     };
@@ -250,7 +269,7 @@ export function CtoTodos({ hosts, cto, open }: { hosts: OfficeHost[]; cto: Card;
           </span>
         </div>
       )}
-      <ByStatus tasks={tasks} open={(task) => (task.office ? open(task) : undefined)} />
+      <ByStatus tasks={tasks} groups={TODO_GROUPS} open={(task) => (task.office ? open(task) : undefined)} />
     </div>
   );
 }
