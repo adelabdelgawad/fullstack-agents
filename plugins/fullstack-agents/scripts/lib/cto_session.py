@@ -48,6 +48,16 @@ def find(snap):
         or next((p for p in panes if p.get("workspace_id") in spaces), None)
 
 
+def prepare_folder():
+    """The CTO's working folder, a local git repository so the dashboard builds its card and its request log lives
+    in its own .git (the log a relayed `cto:R<n>` id is checked against)."""
+    folder = cto_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    if not (folder / ".git").exists():
+        subprocess.run(["git", "init", "-q", str(folder)], check=False, capture_output=True, timeout=10)
+    return folder
+
+
 def _ok(result):
     return result is not None and result.returncode == 0
 
@@ -62,12 +72,11 @@ def start(run=run_herdr):
     snap = snapshot(run)
     if snap is None:
         return {"ok": False, "state": "error", "pane_id": None, "error": "herdr is not running"}
+    folder = prepare_folder()
     pane = find(snap)
     if pane and pane.get("agent"):
         return {"ok": True, "state": "running", "pane_id": pane.get("pane_id"), "error": ""}
     if pane is None:
-        folder = cto_dir()
-        folder.mkdir(parents=True, exist_ok=True)
         made = run("workspace", "create", "--cwd", str(folder), "--label", NAME, "--env", "FSA_CTO=1",
                    "--env", f"FSA_CTO_DIR={folder}", "--no-focus")
         if not _ok(made):

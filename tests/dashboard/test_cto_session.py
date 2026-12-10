@@ -49,7 +49,7 @@ class CtoSessionTests(unittest.TestCase):
         create = next(c for c in calls if c[:2] == ("workspace", "create"))
         self.assertIn(f"{self.tmp.name}/cto", create)
         self.assertIn("FSA_CTO=1", create)
-        self.assertTrue(Path(f"{self.tmp.name}/cto").is_dir())
+        self.assertTrue(Path(f"{self.tmp.name}/cto/.git").is_dir())
         self.assertIn(("tab", "rename", "w2:t1", "cto"), calls)
         self.assertIn(("pane", "send-text", "w2:p1", "cc -n cto --agent fullstack-agents:cto"), calls)
         self.assertIn(("pane", "send-keys", "w2:p1", "enter"), calls)
