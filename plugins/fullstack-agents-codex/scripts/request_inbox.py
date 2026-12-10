@@ -9,6 +9,8 @@ import coordination_log
 
 CAP_BYTES = 64 * 1024
 DUP_WINDOW = 2.0
+REPLAY_WINDOW = 30 * 60.0
+REPLAY_MIN_CHARS = 40
 CLASSES = ("supplementary", "queued", "correction", "status", "pause", "cancel", "approval", "answer", "other")
 AS_VALUES = CLASSES + ("ambiguous",)
 
@@ -41,6 +43,21 @@ def _duplicate(events, session, host_id, digest, now):
             continue
         at = _parse_at(event.get("at"))
         if at is not None and now - at <= DUP_WINDOW:
+            return event
+    return None
+
+
+def _replay(events, text, now):
+    """Claude Code re-submits a queued prompt under a new prompt_id (into the next session after a context clear, and
+    again later), so a long text matching a recent request of any session, ignoring whitespace, is that request."""
+    words = " ".join(text.split())
+    if len(words) < REPLAY_MIN_CHARS:
+        return None
+    for event in reversed(events):
+        if event.get("type") != "request.received" or " ".join(str(event.get("text", "")).split()) != words:
+            continue
+        at = _parse_at(event.get("at"))
+        if at is not None and now - at <= REPLAY_WINDOW:
             return event
     return None
 
@@ -86,7 +103,7 @@ def capture(hook):
     try:
         with coordination_log.locked(cwd) as path:
             events = coordination_log.read_path(path)["events"]
-            duplicate = _duplicate(events, session, host_id, digest, moment)
+            duplicate = _duplicate(events, session, host_id, digest, moment) or _replay(events, capped, moment)
             if duplicate is not None:
                 coordination_log.append_locked(path, session, "request.duplicate_delivery", id=duplicate["id"])
                 return duplicate["id"]

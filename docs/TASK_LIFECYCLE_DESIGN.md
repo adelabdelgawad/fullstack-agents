@@ -994,7 +994,7 @@ Status: **implemented** for §15.1–15.4; §15.5 (result outbox) and the cross-
 | Fact | Evidence | Consequence |
 |---|---|---|
 | A handover plan accepted with "clear context" arrives with `origin.kind = "auto-continuation"`; no UserPromptSubmit hook fires for it; SessionStart(`clear`) does | observed: the new session had no prompt-history, stop-guard or deploy-hold state | state keyed by session id and written at UserPromptSubmit does not survive a handover; controls live in the project log and are reported at SessionStart |
-| Hook input carries `prompt_id` (docs); no timestamp, no origin field | documentation and the field name in the installed program; not captured from a live payload | used as the duplicate key when present, else same session + same text within 2 s |
+| Hook input carries `prompt_id` (docs); no timestamp, no origin field | documentation and the field name in the installed program; not captured from a live payload | used as the duplicate key when present, else same session + same text within 2 s; a replayed long text under a new `prompt_id` is caught by text within 30 min (§15.3) |
 | UserPromptSubmit also fires for scheduled tasks, subagent reports and peer messages | documentation | marked notifications are skipped; unmarked ones are captured and the lead classifies them `other` |
 | Stop gets `last_assistant_message`; nothing proves the user saw a reply | documentation | no "received" state exists anywhere |
 | No hook can interrupt a running worker | documentation | a worker stops only through the dispatcher's TERM trap (`codex-task.sh stop`) |
@@ -1009,7 +1009,10 @@ and reports a torn line, and the writer starts a new line after one. State is de
 ### 15.3 Request inbox (enforced)
 
 Every genuine prompt is appended as `request.received` (`R<n>`, full text up to 64 KiB, `host_id`) before any ledger row exists.
-Duplicate hook delivery is one request; the same text sent again is a new one. The stop guard holds the turn while a request of
+Duplicate hook delivery is one request; the same text sent again is a new one, except that a text of 40 or more characters
+matching, whitespace ignored, a request any session of the repository received in the last 30 minutes is a host replay
+(Claude Code re-submits a queued prompt under a new `prompt_id` after a context clear and later) and is recorded as
+`request.duplicate_delivery` of that request. The stop guard holds the turn while a request of
 the session is `unclassified` (within `MAX_BLOCKS`). Classification is the lead's:
 `fsa-task request list|show|classify --id R3 --as supplementary|queued|correction|status|pause|cancel|approval|answer|other|ambiguous [--rows] [--note]|link|done [--dropped --reason]`.
 `ambiguous` stays listed as open and does not hold the turn. A capture failure never breaks the hook: one stderr line and a

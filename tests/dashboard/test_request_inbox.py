@@ -149,6 +149,23 @@ class CaptureTests(RequestInboxTestCase):
         received = [e for e in self.events() if e["type"] == "request.received"]
         self.assertEqual(len(received), 2)
 
+    def test_host_replay_of_a_long_prompt_is_one_request_across_sessions_and_reflow(self):
+        text = "also align these 2 horizontal lines like with a splitter not one upper the other"
+        first = request_inbox.capture(self.hook(text, host_id="h1", session="old-session"))
+        reflowed = request_inbox.capture(self.hook(text.replace(" the other", "  \n  the other"), host_id="h2"))
+        again = request_inbox.capture(self.hook(text, host_id="h3"))
+        self.assertEqual({first, reflowed, again}, {first})
+        types = [e["type"] for e in self.events()]
+        self.assertEqual(types, ["request.received", "request.duplicate_delivery", "request.duplicate_delivery"])
+
+    def test_long_prompt_sent_again_after_replay_window_is_a_new_request(self):
+        text = "also align these 2 horizontal lines like with a splitter not one upper the other"
+        first = request_inbox.capture(self.hook(text, host_id="h1"))
+        later = time.time() + request_inbox.REPLAY_WINDOW + 60
+        with patch.object(request_inbox.time, "time", return_value=later):
+            second = request_inbox.capture(self.hook(text, host_id="h2"))
+        self.assertNotEqual(first, second)
+
     def test_capture_failure_never_raises_and_writes_one_stderr_line(self):
         blocked = Path(self.scratch.name) / "blocked-state"
         blocked.write_text("not a directory")
