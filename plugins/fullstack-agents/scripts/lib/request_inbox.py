@@ -290,7 +290,8 @@ def _ledger_item(entry, session):
 
 def session_ledgers(cwd):
     """Each session's own requests as a task list, so a session's Workflow shows its work from the first prompt,
-    before it tracks any task. Keyed by owning session; the newest SESSION_LEDGER_LIMIT requests, oldest first."""
+    before it tracks any task. Keyed by owning session; every open request plus the newest SESSION_LEDGER_LIMIT, oldest
+    first."""
     by_session = {}
     cto_folder = _in_cto_folder(cwd)
     for entry in sorted(_fold(coordination_log.read(cwd)["events"]).values(), key=lambda r: r["seq"]):
@@ -303,7 +304,9 @@ def session_ledgers(cwd):
     ledgers = {}
     for session, entries in by_session.items():
         entries.sort(key=lambda r: r["seq"])
-        items = [_ledger_item(entry, session) for entry in entries[-SESSION_LEDGER_LIMIT:]]
+        recent = entries[-SESSION_LEDGER_LIMIT:]
+        kept = [e for e in entries[:-SESSION_LEDGER_LIMIT] if e["_done"] is None] + recent
+        items = [_ledger_item(entry, session) for entry in kept]
         counts = {status: sum(item["status"] == status for item in items) for status in task_rules.LEGACY_STATUSES}
         ledgers[session] = {"format": "requests", "title": "Requests", "updated": entries[-1]["at"], "items": items,
                             "counts": counts, "total": len(items), "completed": counts["done"], "active": 0}

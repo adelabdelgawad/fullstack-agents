@@ -331,6 +331,14 @@ class RequestCliTests(RequestInboxTestCase):
         self.assertEqual([(i["id"], i["routed_to"], i["status"]) for i in sent], [(rid, editor, "in_progress")])
         self.assertNotIn("routed_to", ledgers[editor]["items"][0])
 
+    def test_an_old_open_request_stays_listed_past_the_ledger_limit(self):
+        old = request_inbox.capture(self.hook("old but still open", host_id="old"))
+        for n in range(request_inbox.SESSION_LEDGER_LIMIT + 2):
+            self.call("done", "--id", request_inbox.capture(self.hook(f"finished {n}", host_id=f"f{n}")))
+        ids = [item["id"] for item in request_inbox.session_ledgers(str(self.root))[SESSION]["items"]]
+        self.assertEqual(ids[0], old)
+        self.assertEqual(len(ids), request_inbox.SESSION_LEDGER_LIMIT + 1)
+
     def test_harness_notices_are_never_captured(self):
         for notice in ("[Cross-session idle notice] cto went idle", "[Cross-session delivery notice] held"):
             self.assertIsNone(request_inbox.capture(self.hook(notice, host_id=notice)))
