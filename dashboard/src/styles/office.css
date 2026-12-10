@@ -1721,6 +1721,15 @@ html.office-page aside#panel {
   border-radius: 999px;
   color: var(--blue);
 }
+/* A row waiting on the user is yellow. */
+.ct-row.ct-waiting {
+  border-color: var(--amber, #f2c46d);
+  background: color-mix(in srgb, var(--amber, #f2c46d) 12%, transparent);
+}
+.ct-row.ct-waiting .ct-badge {
+  border-color: var(--amber, #f2c46d);
+  color: var(--amber, #f2c46d);
+}
 /* In the CTO window's narrow Workflow column the badge sits top right, above the title. */
 .ct-todos .ct-row {
   grid-template-columns: auto minmax(0, 1fr);

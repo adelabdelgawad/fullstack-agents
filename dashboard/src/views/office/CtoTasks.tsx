@@ -14,6 +14,8 @@ export type CtoTask = {
   title: string;
   status: string;
   kind: "request" | "task";
+  /** The question the row's session waits on the user for (CTO todos only). */
+  need?: string;
 };
 
 /** One session's place on the board: its scope line, what it waits on the user for, and its rows. */
@@ -98,7 +100,12 @@ export function ctoSessions(hosts: OfficeHost[]): CtoSession[] {
 
 function TaskRow({ task, open, showSession }: { task: CtoTask; open(task: CtoTask): void; showSession: boolean }) {
   return (
-    <button type="button" className="ct-row" onClick={() => open(task)}>
+    <button
+      type="button"
+      className={task.status === "waiting" ? "ct-row ct-waiting" : "ct-row"}
+      title={task.need || undefined}
+      onClick={() => open(task)}
+    >
       <span dangerouslySetInnerHTML={{ __html: taskStatusIcon(toneStatus({ status: task.status }), false, false) }} />
       <span className="ct-title">
         {task.id && <b>{task.id}</b>} {task.title}
@@ -198,18 +205,20 @@ function routedTarget(hosts: OfficeHost[], sid: string) {
   for (const host of hosts)
     for (const card of host.state?.cards ?? []) {
       const session = card.sessions.find((item) => item.id === sid);
-      if (session) return { host: host.id, card, label: sessionLabel(card, session) };
+      if (session) return { host: host.id, card, label: sessionLabel(card, session), need: needOf(card, session) };
     }
   return null;
 }
 
-/** The CTO's own requests as rows: a routed one names the live session it went to; one routed nowhere, or to a
- * session no host lists any more, names none. */
+/** The CTO's own requests as rows: a routed one names the live session it went to, and is Waiting while that session
+ * waits on the user; one routed nowhere, or to a session no host lists any more, names none. */
 export function ctoTodoTasks(hosts: OfficeHost[], cto: Card): CtoTask[] {
   const session = cto.sessions[0];
   if (!session) return [];
   return itemsOf(sessionTodos(session)).map((item, index) => {
     const target = item.routed_to ? routedTarget(hosts, item.routed_to) : null;
+    const status = bucketStatus(item);
+    const need = status !== "done" ? target?.need || "" : "";
     return {
       key: `cto:${item.id || index}`,
       office: target ? hostKey(target.host, target.card.key) : "",
@@ -218,8 +227,9 @@ export function ctoTodoTasks(hosts: OfficeHost[], cto: Card): CtoTask[] {
       session: target?.label ?? "",
       id: item.id || "",
       title: item.title || item.id || "(untitled)",
-      status: bucketStatus(item),
+      status: need ? "waiting" : status,
       kind: "request",
+      need,
     };
   });
 }

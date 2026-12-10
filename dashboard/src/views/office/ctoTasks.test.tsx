@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Card, DashState } from "../../lib/types";
-import { CtoTasks, ctoSessions, ctoTasks, ctoTodoTasks } from "./CtoTasks";
+import { CtoTasks, CtoTodos, ctoSessions, ctoTasks, ctoTodoTasks } from "./CtoTasks";
 
 const card = (key: string, name: string, items: unknown[], extra: Record<string, unknown> = {}) =>
   ({
@@ -98,3 +98,25 @@ it("lists the CTO's requests with the session each routed one went to as its bad
   ]);
 });
 
+
+it("puts a request whose session waits on the user under Waiting, yellow, with the question", () => {
+  const cto = card("cto", "CTO", [], {
+    task_tracking: {
+      format: "requests",
+      items: [
+        { id: "R7", title: "Release", status: "in_progress", routed_to: "d-s" },
+        { id: "R8", title: "Old", status: "done", routed_to: "d-s" },
+      ],
+    },
+  });
+  const local = [{ id: "", label: "Local host", state: { cards: [waiting] } as unknown as DashState }];
+  expect(ctoTodoTasks(local, cto).map((t) => [t.id, t.status, t.need])).toEqual([
+    ["R7", "waiting", "Approve the release?"],
+    ["R8", "done", ""],
+  ]);
+  const element = document.createElement("div");
+  act(() => createRoot(element).render(<CtoTodos hosts={local} cto={cto} open={vi.fn()} />));
+  const row = element.querySelector<HTMLElement>(".ct-row.ct-waiting")!;
+  expect(row.textContent).toContain("R7");
+  expect(row.title).toBe("Approve the release?");
+});
