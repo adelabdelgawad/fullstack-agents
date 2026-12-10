@@ -84,6 +84,21 @@ def _mark_capture_failed(cwd, error):
         pass
 
 
+def _cto_origin(cwd, text):
+    """(origin, verified) for a prompt relayed by the CTO (`cto:R<n>` in the text), checked against the CTO's own
+    request log; (None, False) otherwise and inside the CTO folder itself (docs/CTO_ROUTER_DESIGN.md §4.4)."""
+    if "cto:R" not in text:
+        return None, False
+    try:
+        import cto_route
+        import cto_session
+        if coordination_log._project_root(cwd) == coordination_log._project_root(str(cto_session.cto_dir())):
+            return None, False
+        return cto_route.verify(text)
+    except (ImportError, OSError, ValueError):
+        return None, False
+
+
 def capture(hook):
     """Append `request.received` for a genuine prompt; idempotent on duplicate hook delivery. The read, duplicate
     check and append all happen under one held lock so two concurrent captures can neither pick the same id nor
@@ -101,6 +116,7 @@ def capture(hook):
     host_id = hook.get("prompt_id")
     host_id = host_id if isinstance(host_id, str) and host_id else None
     moment = time.time()
+    origin = _cto_origin(cwd, capped)
     try:
         with coordination_log.locked(cwd) as path:
             events = coordination_log.read_path(path)["events"]
@@ -109,7 +125,9 @@ def capture(hook):
                 coordination_log.append_locked(path, session, "request.duplicate_delivery", id=duplicate["id"])
                 return duplicate["id"]
             rid = _next_request_id(events)
-            fields = {"id": rid, "text": capped, "text_sha256": digest, "host_id": host_id, "origin": None}
+            fields = {"id": rid, "text": capped, "text_sha256": digest, "host_id": host_id, "origin": origin[0]}
+            if origin[0]:
+                fields["origin_verified"] = origin[1]
             if host_id is not None and _mid_turn(events, session, host_id):
                 fields["mid_turn"] = True
             coordination_log.append_locked(path, session, "request.received", **fields)
@@ -144,7 +162,8 @@ def _fold(events):
             requests[rid] = {"id": rid, "seq": event.get("seq"), "session": event.get("session"),
                               "at": event.get("at"), "text": event.get("text", ""),
                               "text_sha256": event.get("text_sha256"), "host_id": event.get("host_id"),
-                              "mid_turn": bool(event.get("mid_turn")),
+                              "mid_turn": bool(event.get("mid_turn")), "origin": event.get("origin"),
+                              "origin_verified": bool(event.get("origin_verified")),
                               "class": "unclassified", "note": "", "rows": [], "linked_rows": [], "_done": None,
                               "owner": event.get("session"), "started": False, "done_at": None}
             continue

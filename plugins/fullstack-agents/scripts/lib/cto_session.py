@@ -99,8 +99,11 @@ def _error(result, fallback):
 
 
 def main(argv):
+    if argv[1:2] and argv[1] in ("route", "relay", "spawn", "verify"):
+        import cto_route
+        return cto_route.main(argv[1:])
     if argv[1:] not in (["start"], ["status"]):
-        print("usage: fsa-cto start|status", file=sys.stderr)
+        print("usage: fsa-cto start|status|route|relay|spawn|verify", file=sys.stderr)
         return 2
     if argv[1] == "status":
         snap = snapshot()

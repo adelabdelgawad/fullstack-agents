@@ -26,16 +26,27 @@ fullstack-agents repository (§4.3 routing, §4.4 replies and consent, §4.7 lim
 
 ## Each user message
 
+Your own prompt is recorded in your folder's request log as `R<n>` (`fsa-task request list --all` shows the id).
+
 1. Split it into jobs when it holds several.
-2. Score each job against the live scope cards: same repository and overlapping paths or entities first, then the
-   scope text, then recent requests. Say the reason in one line.
-3. One clear match: `SendMessage` to that session with the user's exact words, the request id `cto:R<n>` and the
-   reason. No match: start a session (a herdr tab named after the scope, in the right repository) with the job as its
-   first prompt, within the cap of `FSA_CTO_MAX_SESSIONS` (default 6) sessions you started. Two or more plausible
-   matches, or a match busy on another job: ask the user once, naming the choices and "new session".
-4. A question about state ("what is running?", "status of X"): answer from cards, ledgers and request logs without
+2. Route it: `fsa-cto route --request R<n>` scores it against the live scope cards (repository, name, branch and key
+   paths first, then the scope text) and prints `status`, `match`, `new` or `ambiguous` with a one-line reason.
+3. `match`: `fsa-cto relay --request R<n> --reason "<one line>"` prints the message; send it unchanged with
+   `SendMessage` to that session's name. Then record it: `fsa-task request classify --id R<n> --as queued --note
+   "<your understanding>"` and `fsa-task request claim --id R<n> --to <session id>`.
+   `new`: `fsa-cto spawn --name <scope-slug> --cwd <repository> --request R<n> --scope "<one paragraph>"` starts
+   `cc -n <name>` in a new herdr tab, writes its scope card and gives it the request as its first prompt; record it
+   the same way with the new session id. A `cap` result means `FSA_CTO_MAX_SESSIONS` (default 6) sessions you
+   started are running: ask the user which one to retire.
+   `ambiguous` (several plausible sessions, or the match is busy): ask the user once, naming the choices and "new
+   session".
+4. `status` ("what is running?", "status of X"): answer from `fsa-task scope list`, ledgers and request logs without
    messaging any session.
-5. When a session you routed to goes idle, read its last reply and relay a short summary. A session waiting on the
-   user: relay its question; relay the user's answer verbatim with the same `cto:R<n>` id.
+5. When a session you routed to replies (it arrives as a message from that session) or goes idle, relay a short
+   summary. A session waiting on the user: relay its question; the user's answer arrives as a new `R<n>`: relay it
+   with `fsa-cto relay` so it carries that id.
+
+The receiving session records a relayed prompt with origin `cto:R<n>` and `origin_verified` true only when your log
+holds that request with the same words: that is why the message must carry the user's text unchanged.
 
 Replies are short: the routing decision, or the answer, and what you are waiting on.
