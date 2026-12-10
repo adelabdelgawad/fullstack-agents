@@ -629,7 +629,26 @@ class WaitingRowTests(unittest.TestCase):
         self.assertNotIn("display_status", by_id["S3"])
         self.assertNotIn("display_status", by_id["S5"])
         self.assertEqual(t["counts"]["blocked"], 2)
-        self.assertEqual(t["counts"]["in_progress"], 3)
+        self.assertEqual(t["counts"]["waiting"], 2)
+        self.assertEqual(t["counts"]["in_progress"], 1)
+
+    def test_waiting_rows_never_count_as_in_progress(self):
+        """A ledger of seven blocked rows, six of them only waiting on a row or a worker, has nothing in progress."""
+        rows = ["WC1", "WC2", "WC3", "WC4", "WC5", "WC6", "WC7"]
+        t = {
+            "items": [{"id": "WC0", "status": "done"}] + [{"id": row, "status": "blocked"} for row in rows],
+            "blockers": {
+                "B12": {"kind": "worker", "text": "DB test run in background", "rows": ["WC3", "WC4"], "status": "open"},
+                "B5": {"kind": "row", "text": "WC4", "rows": ["WC5", "WC2"], "status": "open"},
+                "B6": {"kind": "row", "text": "WC2", "rows": ["WC6"], "status": "open"},
+                "B7": {"kind": "external", "class": "other", "text": "peer edits", "rows": ["WC7"], "status": "open"},
+                "B8": {"kind": "row", "text": "WC2", "rows": ["WC1"], "status": "open"},
+            },
+            "counts": {"pending": 0, "in_progress": 0, "verifying": 0, "blocked": 7, "scheduled": 0, "done": 1,
+                       "skipped": 0, "canceled": 0},
+        }
+        dash.task_rules.apply_display_status(t)
+        self.assertEqual((t["counts"]["in_progress"], t["counts"]["waiting"], t["counts"]["blocked"]), (0, 6, 1))
 
 
 class RowDetailTests(unittest.TestCase):

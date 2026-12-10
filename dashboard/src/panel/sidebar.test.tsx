@@ -34,6 +34,20 @@ function render(c: Card) {
   return element;
 }
 
+it("counts a row that waits on a worker or another row as waiting, not as in progress", () => {
+  const waiting = {
+    ...tracking,
+    items: [
+      { id: "W1", title: "Waits on W2", status: "blocked", display_status: "waiting_row", waiting_on: "W2" },
+      { id: "W2", title: "Waits on tests", status: "blocked", display_status: "waiting_worker", waiting_on: "worker" },
+      { id: "W3", title: "Peer edits", status: "blocked" },
+    ],
+  };
+  const element = render(card(waiting));
+  expect(element.querySelector(".wf-summary")?.textContent).toContain("0 in progress · 2 waiting · 1 blocked");
+  expect(element.querySelectorAll(".wf-todo.is-now").length).toBe(0);
+});
+
 it("shows the todos with progress, the current one marked and done ones struck, and no percentages", () => {
   const element = render(card(tracking));
   expect(element.querySelector(".wf-count")?.textContent).toBe("1/3");

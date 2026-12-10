@@ -2927,7 +2927,8 @@ aside .tracked-plan progress::-moz-progress-bar {
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
 }
-.tt-tile.in_progress .tt-n {
+.tt-tile.in_progress .tt-n,
+.tt-tile.waiting .tt-n {
   color: var(--blue);
 }
 .tt-tile.verifying .tt-n {
