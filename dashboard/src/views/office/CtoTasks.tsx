@@ -61,8 +61,9 @@ function sessionTasks(host: OfficeHost, card: Card, session: Session): CtoTask[]
 const sessionLabel = (card: Card, session: Session): string =>
   card.sessions.length > 1 ? session.name || cardLabel(card) : cardLabel(card);
 
-/** The scope line: the session's ledger title (scope cards replace it in U2a). */
+/** The scope line: the session's scope card, else its ledger title. */
 const scopeOf = (session: Session): string => {
+  if (session.scope?.scope) return session.scope.scope;
   const tracking = session.task_tracking as { format?: string; title?: string } | undefined;
   return tracking?.format === "requests" ? "" : tracking?.title || "";
 };

@@ -45,6 +45,7 @@ import procinfo
 import herdr_web
 import goals
 import request_inbox
+import scope_cards
 import nodes
 import slash_commands
 REACT = HERE / "lib" / "dashboard-react"
@@ -2851,6 +2852,9 @@ def build_state(repo, gc, only=None, extra=(), pane_bindings=None):
         # The CTO board lists a session's requests beside its ledger rows; when they are its list already, not again.
         session["requests"] = {} if placeholder or session["task_tracking"].get("format") == "requests" \
             else requests_of(session)
+        # The scope line: the session's card, else a draft from its ledger title and requests (not written).
+        session["scope"] = {} if placeholder else scope_cards.read(session["id"]) or scope_cards.draft(
+            session["id"], session["task_tracking"], session["requests"])
         session["builtin_tasks"] = {} if placeholder else task_mirror.beside(session["id"], session["task_tracking"])
         task_rules.apply_display_status(session["builtin_tasks"])
         task_rules.apply_live_shell(session["task_tracking"], [
@@ -2927,7 +2931,7 @@ def build_state(repo, gc, only=None, extra=(), pane_bindings=None):
         title = (owner or {}).get("name") or label or (latest_run or {}).get("goal", "")[:90] or key
         card = {"key": key, "repo": main_root, "title": title, "label": label, "tree": tree, "worktree": tree_key if tree else "",
                 "goal": (latest_run or {}).get("goal", ""), "desc": (latest_run or {}).get("desc", ""),
-                "sessions": [{**{k: s.get(k) for k in ("id", "name", "state", "updated", "branch", "model", "workflow_phase", "workflow_at", "workflow_history", "workflow_checks", "workflow_summary", "workflow_auditor", "workflow_runs", "task_tracking", "builtin_tasks", "requests", "usage", "previous")},
+                "sessions": [{**{k: s.get(k) for k in ("id", "name", "state", "updated", "branch", "model", "workflow_phase", "workflow_at", "workflow_history", "workflow_checks", "workflow_summary", "workflow_auditor", "workflow_runs", "task_tracking", "builtin_tasks", "requests", "scope", "usage", "previous")},
                               "engine": s.get("engine") or "claude"} for s in g["sessions"]],
                 "workflow_runs": [r for s in g["sessions"] for r in s.get("workflow_runs", [])],
                 "runs": g["runs"][-6:],

@@ -45,6 +45,12 @@ it("puts a session's open requests, explanation-only ones too, beside its ledger
   expect([delta.scope, delta.need]).toEqual(["Delta scope", "Approve the release?"]);
 });
 
+it("prefers the session's scope card over its ledger title", () => {
+  const scoped = card("e", "Echo", [{ id: "T5", title: "Wire", status: "pending" }], { scope: { scope: "UCM templates editor", draft: false } });
+  const [echo] = ctoSessions([{ id: "", label: "Local host", state: { cards: [scoped] } as unknown as DashState }]);
+  expect(echo.scope).toBe("UCM templates editor");
+});
+
 it("shows Needs you first, then each session with its scope; a request-only session shows its request", () => {
   const { element, root } = render(board as typeof hosts);
   const sections = Array.from(element.querySelectorAll<HTMLElement>(":scope .cto-tasks > section"), (s) => s.getAttribute("aria-label"));

@@ -43,6 +43,8 @@ export interface Session {
   agents?: unknown[];
   task_tracking?: Record<string, unknown>;
   builtin_tasks?: Record<string, unknown>;
+  /** Scope card (docs/CTO_ROUTER_DESIGN.md §4.2): what the session works on; `draft` when built from its ledger. */
+  scope?: { scope?: string; draft?: boolean; state?: string; paths?: string[]; requests?: string[] };
   engine?: string;
   updated?: number;
   previous?: string;

@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# scope-card — SessionStart/Stop hook: refresh this session's scope card for the CTO (docs/CTO_ROUTER_DESIGN.md §4.2).
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
+source "${SCRIPT_DIR}/lib.sh"
+PYTHON_BIN=$(find_python || true)
+[ -n "$PYTHON_BIN" ] || exit 0
+"$PYTHON_BIN" -I "${SCRIPT_DIR}/../scripts/lib/scope_cards.py" hook >/dev/null 2>&1 || true
+exit 0
