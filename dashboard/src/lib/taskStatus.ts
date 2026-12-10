@@ -1,7 +1,7 @@
 // One rule for how a ledger row reads in every view. The server (task_rules.apply_display_status) marks a `blocked`
 // row whose open blockers are only worker blockers or row dependencies with display_status waiting_worker or
-// waiting_row (and waiting_on); such a row is labelled with what it waits on and keeps the in-progress colour, but
-// every count and group uses the status the ledger stores, so a waiting row counts as blocked.
+// waiting_row (and waiting_on); such a row reads as waiting: never as blocked, and never as in progress, because
+// nothing is working on it.
 
 type Row = { status?: string; display_status?: string };
 
@@ -13,12 +13,17 @@ export const isWaiting = (status: string): boolean => WAITING.has(status);
 export const effectiveStatus = (item: Row): string =>
   item.display_status && isWaiting(item.display_status) ? item.display_status : item.status || "";
 
-/** The status bucket a view counts and groups a row in: the stored status ("running" is in progress). */
-export const bucketStatus = (item: Row): string => (item.status === "running" ? "in_progress" : item.status || "");
+/** The status bucket a view counts and groups a row in: a waiting row is "waiting", a running row in progress. */
+export const bucketStatus = (item: Row): string => {
+  const status = effectiveStatus(item);
+  return isWaiting(status) ? "waiting" : status === "running" ? "in_progress" : status;
+};
 
-/** The colour a view gives a row: a waiting row has the in-progress colour, any other row its bucket's. */
-export const toneStatus = (item: Row): string =>
-  isWaiting(effectiveStatus(item)) ? "in_progress" : bucketStatus(item);
+/** The colour a view gives a row: a waiting row keeps the in-progress colour, so it never looks blocked. */
+export const toneStatus = (item: Row): string => {
+  const bucket = bucketStatus(item);
+  return bucket === "waiting" ? "in_progress" : bucket;
+};
 
 const ROW_PREFIX = /^([A-Za-z][A-Za-z0-9-]*):\s/;
 const counted = (item: any) => !item.parent && item.status !== "skipped" && item.status !== "canceled";

@@ -604,7 +604,7 @@ class WaitingRowTests(unittest.TestCase):
         self.assertIsNone(wait([{"kind": "external", "class": "capacity", "text": ""}]))
         self.assertIsNone(wait([]))
 
-    def test_apply_display_status_marks_waiting_rows_and_keeps_the_stored_counts(self):
+    def test_apply_display_status_moves_only_waiting_rows_out_of_blocked(self):
         t = {
             "items": [
                 {"id": "S1", "status": "blocked"},
@@ -628,27 +628,27 @@ class WaitingRowTests(unittest.TestCase):
         self.assertEqual((by_id["S2"]["display_status"], by_id["S2"]["waiting_on"]), ("waiting_row", "S4"))
         self.assertNotIn("display_status", by_id["S3"])
         self.assertNotIn("display_status", by_id["S5"])
-        self.assertEqual((t["counts"]["blocked"], t["counts"]["in_progress"]), (4, 1))
+        self.assertEqual(t["counts"]["blocked"], 2)
+        self.assertEqual(t["counts"]["waiting"], 2)
+        self.assertEqual(t["counts"]["in_progress"], 1)
 
-    def test_counts_stay_the_ledger_statuses_when_blocked_rows_only_wait(self):
-        """Two verifying rows and five blocked ones, four of them waiting on another row: 2 verifying, 5 blocked."""
-        status = {"WC0": "done", "WC3": "verifying", "WC4": "verifying"}
-        rows = ["WC0", "WC1", "WC2", "WC3", "WC4", "WC5", "WC6", "WC7"]
+    def test_waiting_rows_never_count_as_in_progress(self):
+        """A ledger of seven blocked rows, six of them only waiting on a row or a worker, has nothing in progress."""
+        rows = ["WC1", "WC2", "WC3", "WC4", "WC5", "WC6", "WC7"]
         t = {
-            "items": [{"id": row, "status": status.get(row, "blocked")} for row in rows],
+            "items": [{"id": "WC0", "status": "done"}] + [{"id": row, "status": "blocked"} for row in rows],
             "blockers": {
+                "B12": {"kind": "worker", "text": "DB test run in background", "rows": ["WC3", "WC4"], "status": "open"},
                 "B5": {"kind": "row", "text": "WC4", "rows": ["WC5", "WC2"], "status": "open"},
                 "B6": {"kind": "row", "text": "WC2", "rows": ["WC6"], "status": "open"},
                 "B7": {"kind": "external", "class": "other", "text": "peer edits", "rows": ["WC7"], "status": "open"},
                 "B8": {"kind": "row", "text": "WC2", "rows": ["WC1"], "status": "open"},
             },
-            "counts": {"pending": 0, "in_progress": 0, "verifying": 2, "blocked": 5, "scheduled": 0, "done": 1,
+            "counts": {"pending": 0, "in_progress": 0, "verifying": 0, "blocked": 7, "scheduled": 0, "done": 1,
                        "skipped": 0, "canceled": 0},
         }
-        stored = dict(t["counts"])
         dash.task_rules.apply_display_status(t)
-        self.assertEqual(t["counts"], stored)
-        self.assertEqual(sum("display_status" in item for item in t["items"]), 4)
+        self.assertEqual((t["counts"]["in_progress"], t["counts"]["waiting"], t["counts"]["blocked"]), (0, 6, 1))
 
 
 class RowDetailTests(unittest.TestCase):

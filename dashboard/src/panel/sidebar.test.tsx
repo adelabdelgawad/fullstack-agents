@@ -34,19 +34,18 @@ function render(c: Card) {
   return element;
 }
 
-it("counts each row by its stored status: waiting rows are blocked and verifying rows are not in progress", () => {
+it("counts a row that waits on a worker or another row as waiting, not as in progress", () => {
   const waiting = {
     ...tracking,
     items: [
       { id: "W1", title: "Waits on W2", status: "blocked", display_status: "waiting_row", waiting_on: "W2" },
       { id: "W2", title: "Waits on tests", status: "blocked", display_status: "waiting_worker", waiting_on: "worker" },
       { id: "W3", title: "Peer edits", status: "blocked" },
-      { id: "W4", title: "Tests running", status: "verifying" },
     ],
   };
   const element = render(card(waiting));
-  expect(element.querySelector(".wf-summary")?.textContent).toContain("0 in progress · 1 verifying · 3 blocked");
-  expect(element.querySelectorAll(".wf-todo.is-now").length).toBe(1);
+  expect(element.querySelector(".wf-summary")?.textContent).toContain("0 in progress · 2 waiting · 1 blocked");
+  expect(element.querySelectorAll(".wf-todo.is-now").length).toBe(0);
 });
 
 it("shows the todos with progress, the current one marked and done ones struck, and no percentages", () => {

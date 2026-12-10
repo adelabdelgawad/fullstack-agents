@@ -107,15 +107,23 @@ def row_wait(open_blockers):
 
 
 def apply_display_status(tracking):
-    """Mark each blocked row that only waits (row_wait) with display_status/waiting_on, so a view can say what
-    the row waits on. The counts stay the ledger's own: a waiting row is still counted as blocked."""
+    """Mark each blocked row that only waits (row_wait) with display_status/waiting_on and move it from the
+    blocked count to its own `waiting` count: no view counts it as blocked, and none counts it as in progress,
+    because nothing is working on a row that waits."""
     items, blockers = tracking.get("items") or [], tracking.get("blockers") or {}
+    moved = 0
     for item in items:
         if item["status"] != "blocked":
             continue
         wait = row_wait([e for e in blockers.values() if e.get("status", "open") == "open" and item["id"] in e["rows"]])
         if wait:
             item["display_status"], item["waiting_on"] = wait
+            moved += 1
+    if moved:
+        counts = dict(tracking["counts"])
+        counts["blocked"] = max(0, counts.get("blocked", 0) - moved)
+        counts["waiting"] = counts.get("waiting", 0) + moved
+        tracking["counts"] = counts
 
 
 STALE_NOTE_SECONDS = 15 * 60

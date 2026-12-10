@@ -73,7 +73,7 @@ describe("task status tiles show the ledger behind each count on hover", () => {
 
 describe("a row waiting on a live worker reads as waiting, not blocked", () => {
   const items = [{ id: "T1", status: "blocked", display_status: "waiting_worker", title: "Ship it", owner: "lead" }];
-  const counts = { blocked: 1 };
+  const counts = { waiting: 1 };
 
   it("renders the row in the in-progress colour with the 'Waiting on worker' label, not its stored status", () => {
     const html = taskListHtml(card(items, counts));
@@ -84,16 +84,15 @@ describe("a row waiting on a live worker reads as waiting, not blocked", () => {
     expect(row).not.toContain("Blocked");
   });
 
-  it("counts the row under the blocked tile, its stored status, not the in-progress tile", () => {
+  it("lists the row under the waiting tile, not the in-progress or blocked tile", () => {
     const html = taskListHtml(card(items, counts));
-    expect(html).toContain('<div class="tt-tile blocked" title="Blocked (1)\nT1: Ship it"');
+    expect(html).toContain('<div class="tt-tile waiting" title="Waiting (1)\nT1: Ship it"');
     expect(html).toContain('<div class="tt-tile in_progress" title="In progress (0)"');
+    expect(html).toContain('<div class="tt-tile blocked" title="Blocked (0)"');
   });
 
-  it("counts the row as blocked in the progress header, with nothing in progress", () => {
-    const html = taskProgressHtml(card(items, counts));
-    expect(html).toContain("0 actively executing · 0 in progress");
-    expect(html).toContain(" · 1 blocked");
+  it("counts the row as waiting in the progress header, with nothing in progress", () => {
+    expect(taskProgressHtml(card(items, counts))).toContain("0 actively executing · 0 in progress · 1 waiting");
   });
 
   it("renders the stage timeline entry as in-progress, never blocked", () => {
