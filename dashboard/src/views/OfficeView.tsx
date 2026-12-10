@@ -350,11 +350,15 @@ function OfficeBuilding({ hosts }: { hosts: OfficeHost[] }) {
 }
 
 type BuildingModel = ReturnType<typeof useOfficeBuilding>;
-/** A session's tab, with its sidebar (Workflow, Questions) docked beside it; the CTO's tabs have none. */
+/** A session's tab, with its sidebar (Workflow, Questions) docked beside it; the CTO's comes from its `cto` session. */
 function agentTab(model: BuildingModel, state: DashState | null, tab: AgentTab, agentId: string, close: () => void) {
   const content = agentTabBody(model, state, tab, agentId, close);
   const agent = model.office.teams.flatMap((team) => team.employees).find((item) => item.id === agentId);
-  const card = agent && agent.id !== CTO_ID ? state?.cards.find((item) => item.key === agent.cardKey) : undefined;
+  const card = !agent
+    ? undefined
+    : agent.id === CTO_ID
+      ? ctoCard(state?.cards)
+      : state?.cards.find((item) => item.key === agent.cardKey);
   return card && state && content ? (
     <WithSidebar card={card} state={state}>
       {content}
