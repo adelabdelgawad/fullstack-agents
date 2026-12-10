@@ -192,18 +192,19 @@ function ByStatus({ tasks, open }: { tasks: CtoTask[]; open(task: CtoTask): void
   );
 }
 
-/** Where a routed request went: the card and session (on any host) whose session id it names, in full or as the
- * short prefix the CTO hands to `claim --to`. */
+/** Where a routed request went: the card and session (on any host) whose session id it names (`claim --to` takes
+ * only a full session id). */
 function routedTarget(hosts: OfficeHost[], sid: string) {
   for (const host of hosts)
     for (const card of host.state?.cards ?? []) {
-      const session = card.sessions.find((item) => item.id === sid || (sid.length >= 6 && item.id.startsWith(sid)));
+      const session = card.sessions.find((item) => item.id === sid);
       if (session) return { host: host.id, card, label: sessionLabel(card, session) };
     }
   return null;
 }
 
-/** The CTO's own requests as rows: a routed one names the session it went to; one routed nowhere names none. */
+/** The CTO's own requests as rows: a routed one names the live session it went to; one routed nowhere, or to a
+ * session no host lists any more, names none. */
 export function ctoTodoTasks(hosts: OfficeHost[], cto: Card): CtoTask[] {
   const session = cto.sessions[0];
   if (!session) return [];
@@ -214,7 +215,7 @@ export function ctoTodoTasks(hosts: OfficeHost[], cto: Card): CtoTask[] {
       office: target ? hostKey(target.host, target.card.key) : "",
       host: target?.host ?? "",
       card: target?.card ?? cto,
-      session: target?.label ?? (item.routed_to ? "ended session" : ""),
+      session: target?.label ?? "",
       id: item.id || "",
       title: item.title || item.id || "(untitled)",
       status: bucketStatus(item),

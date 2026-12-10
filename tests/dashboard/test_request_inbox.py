@@ -323,11 +323,13 @@ class RequestCliTests(RequestInboxTestCase):
     def test_claim_to_another_session_keeps_the_row_in_the_senders_list_with_its_target(self):
         rid = request_inbox.capture(self.hook("route this to the editor session", host_id="h1"))
         self.call("classify", "--id", rid, "--as", "queued", "--note", "Editor work")
-        self.call("claim", "--id", rid, "--to", "editor-session")
+        self.assertIn("full session id", self.call_fail("claim", "--id", rid, "--to", "6d3242"))
+        editor = "7f93e8c7-92fd-4fb2-a1c5-82d6ec3e54d7"
+        self.call("claim", "--id", rid, "--to", editor)
         ledgers = request_inbox.session_ledgers(str(self.root))
         sent = ledgers[SESSION]["items"]
-        self.assertEqual([(i["id"], i["routed_to"], i["status"]) for i in sent], [(rid, "editor-session", "in_progress")])
-        self.assertNotIn("routed_to", ledgers["editor-session"]["items"][0])
+        self.assertEqual([(i["id"], i["routed_to"], i["status"]) for i in sent], [(rid, editor, "in_progress")])
+        self.assertNotIn("routed_to", ledgers[editor]["items"][0])
 
     def test_harness_notices_are_never_captured(self):
         for notice in ("[Cross-session idle notice] cto went idle", "[Cross-session delivery notice] held"):

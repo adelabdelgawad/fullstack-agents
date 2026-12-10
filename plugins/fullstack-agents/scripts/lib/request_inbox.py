@@ -392,8 +392,13 @@ def cmd_start(args, root):
     return {"id": args.id, "status": "in_progress"}
 
 
+SESSION_ID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+
 def cmd_claim(args, root):
     destination = args.to or args.session
+    if args.to is not None and not SESSION_ID_RE.match(args.to):
+        raise ValueError(f"claim --to needs a full session id, not {args.to!r} (a ListAgents ref is not a session id)")
     with coordination_log.locked(root) as path:
         entry = _require_issue(_fold(coordination_log.read_path(path)["events"]), args.id)
         _transfer(path, args.session, entry, destination)
