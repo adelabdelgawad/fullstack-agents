@@ -16,7 +16,7 @@ WARN_FILL = 0.8
 HANDOFF_FILL = 0.85
 HANDOFF_TOKENS = 200_000
 PLAN_HANDOFF_TOKENS = 100_000
-PERSIST = ("ino", "offset", "model", "context", "window", "compactions", "compact_pre", "compact_min")
+PERSIST = ("ino", "offset", "model", "context", "window", "compactions", "compact_pre", "compact_min", "started")
 DEFAULT_PRICES = {
     "claude-fable-5-1": {"input": 10.0, "output": 50.0, "cache_read": 0.25, "window": 1_000_000},
     "claude-mythos-5-1": {"input": 10.0, "output": 50.0, "cache_read": 0.25, "window": 1_000_000},
@@ -31,6 +31,7 @@ DEFAULT_PRICES = {
     "claude-haiku-4": {"input": 1.0, "output": 5.0, "cache_read": 0.1, "window": 200_000},
 }
 _CACHE, _LOCK = {}, threading.Lock()
+USER_RE = re.compile(rb'"type":\s*"user"')
 _PRICES = {"mtime": None, "table": DEFAULT_PRICES}
 
 SECRET_RES = [
@@ -105,7 +106,8 @@ def cost_of(model, t):
 
 def _blank():
     return {"ino": None, "offset": 0, "ids": [], "seen": set(), "models": {}, "model": "", "context": 0,
-            "window": 0, "compactions": 0, "compact_pre": 0, "compact_min": 0, "samples": [], "daily": {}, "codex_prev": {}, "agent": False}
+            "window": 0, "compactions": 0, "compact_pre": 0, "compact_min": 0, "samples": [], "daily": {}, "codex_prev": {}, "agent": False,
+            "started": False}
 
 
 def _iso(ts):
@@ -128,6 +130,9 @@ def _add(st, model, at, t):
 
 
 def _claude_line(st, d):
+    if d.get("type") == "user":
+        st["started"] = True
+        return
     if d.get("type") == "system" and d.get("subtype") == "compact_boundary":
         meta = d.get("compactMetadata") or {}
         st["compactions"] += 1
@@ -139,6 +144,9 @@ def _claude_line(st, d):
     msg = d.get("message") or {}
     u = msg.get("usage")
     if d.get("type") != "assistant" or not isinstance(u, dict):
+        return
+    # A cleared session's transcript opens with a copy of the previous conversation's last reply: not this session's.
+    if not st["started"]:
         return
     key = msg.get("id") or d.get("requestId") or d.get("uuid")
     if key in st["seen"]:
@@ -183,7 +191,7 @@ def _codex_line(st, d):
 
 def new_tally():
     """Empty usage state for a caller that feeds transcript lines itself (tally_line)."""
-    return _blank()
+    return {**_blank(), "started": True}
 
 
 def tally_line(st, d, engine="claude"):
@@ -220,7 +228,7 @@ def _scan(path, engine):
         marks = (b'"usage"', b"compact_boundary") if claude else (b"token_count", b"turn_context")
         handle = _claude_line if claude else _codex_line
         for line in chunk[:end].splitlines():
-            if not any(m in line for m in marks):
+            if not any(m in line for m in marks) and (st["started"] or not claude or not USER_RE.search(line)):
                 continue
             try:
                 handle(st, json.loads(line))
@@ -309,6 +317,8 @@ def resume_scan(path, saved):
     """Lead context state advanced past a saved PERSIST subset; None when the transcript cannot be read."""
     st = _blank()
     st.update({k: saved[k] for k in PERSIST if k in saved})
+    if "started" not in saved and saved.get("offset"):
+        st["started"] = True  # state saved before this field existed was already past the first prompt
     with _LOCK:
         _CACHE[str(path)] = st
     st = _scan(path, "claude")

@@ -150,6 +150,10 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root=${FSA_CODEX_ROOT:-$(git rev-parse --show-toplevel)}
 . "$here/lib/runs-dir.sh"
 runs=$(fsa_runs_dir "$root"); mkdir -p "$runs"
+# A confirmed usage limit is never retried in a loop: the engine stays refused until one of its windows resets.
+if [ "${FSA_ACCEPT_USAGE_LIMIT:-0}" != 1 ] && ! limit_hold=$(python3 -I "$here/lib/usage_limit.py" gate "$runs" "$engine"); then
+  echo "$limit_hold"; exit 2
+fi
 schema="$root/.claude/codex-result.schema.json"; [ -f "$schema" ] || schema="$here/codex-result.schema.json"
 
 # Optional policy profile (conf key `policy_profile`): its "## Every agent" section is appended to the
@@ -508,12 +512,21 @@ if [ -n "${fsa_task_canon_id:-}" ]; then
 fi
 [ "$stale_revision" = 1 ] && echo "STATUS=STALE_REVISION (must reconcile: changes kept)"
 
-# Terminal state: the first that applies; `succeeded` means a valid in-scope result, never an accepted change.
+# The engine's own limit refusal is confirmed capacity exhaustion: recorded once, then the gate above refuses re-dispatch.
 engine_exit=$(cat "$runs/$id.engine_exit" 2>/dev/null || echo "$codex_exit")
+usage_limit=""
+if [ "$engine_exit" -ne 0 ] && usage_limit=$(python3 -I "$here/lib/usage_limit.py" detect "$engine" "$log"); then
+  limit_entry=$(python3 -I "$here/lib/usage_limit.py" record "$runs" "$engine" "$id" "$usage_limit")
+  printf 'STATUS=USAGE_LIMIT (%s refused the run: %s; credits %s. Codex already draws on credits once a plan window is full, so this refusal means credits did not carry the run. Do not re-dispatch: record a capacity blocker)\n' \
+    "$engine" "$usage_limit" "$(jq -r .credits <<<"$limit_entry")"
+fi
+
+# Terminal state: the first that applies; `succeeded` means a valid in-scope result, never an accepted change.
 details=()
 [ "$stale_revision" = 1 ] && details+=(stale_revision)
 [ "$cancelled" = 1 ] && details+=(cancelled)
 [ "$engine_exit" -ne 0 ] && details+=(engine_failed)
+[ -n "$usage_limit" ] && details+=(usage_limit)
 { [ ! -s "$last" ] || [ "${summary_len:-0}" -ge 11500 ]; } && details+=(invalid_output)
 [ -n "${outside:-}" ] && details+=(scope_violation)
 [ "$noop" = 1 ] && details+=(no_changes)

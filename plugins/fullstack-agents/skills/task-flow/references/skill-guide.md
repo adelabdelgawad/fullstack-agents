@@ -92,12 +92,19 @@ AFFECTED_TESTS:
 src/backend/crates/x/tests/journeys.rs
 ```
 
-- `check: <command>` needs `expect: <regex>` or `expect: none (<reason>)`, optionally `cwd: <dir>`;
-  `review:`, `inspection:`, `document: <path>` and `analysis: <path>` name non-command evidence. `BUILD:` becomes a
-  command check named `BUILD`.
+- `check: <command> expect: <regex> [cwd: <dir>]` or `check: <command> expect: none (<reason>) [cwd: <dir>]`. The
+  command ends at the last ` expect:` outside quotes; everything after it (up to a trailing ` cwd:`) is one regex, or
+  `none (<reason>)` in parentheses (`none: <reason>` is read as a regex). Several checks in one item are separated by
+  `;`. `review:`, `inspection:`, `document: <path>` and `analysis: <path>` name non-command evidence. `BUILD:` becomes
+  a command check named `BUILD` (expect from `BUILD_EXPECT:`, else none: compile success is silent).
+- `SCOPE_WHY:` is required: `fsa-task accept` refuses a brief without it ("Brief is missing SCOPE_WHY").
 - Verification scope = `ALLOWED_PATHS` ∪ `AFFECTED_TESTS` ∪ `DEPENDS` (+ `INPUTS`, `ENV`). Allowed edit paths are only
-  the start: list the shared code, manifests, lockfiles, configuration and test helpers the checks exercise. `code` needs
-  `DEPENDS:` or `DEPENDS: none (<reason>)`; `KIND:` defaults to `code`.
+  the start: list the shared code, manifests, lockfiles, configuration and test helpers the checks exercise. `KIND:`
+  defaults to `code`, and `accept` refuses a `code` brief with neither `DEPENDS:` paths nor `DEPENDS: none (<reason>)`.
+- `REVISION: <n>` is required once the brief's `TASK:` row has been revised (`fsa-task revise`): dispatch compares it
+  with the row's current revision and refuses any mismatch, a missing line included, with
+  `STATUS=STALE_REVISION (brief revision …, row revision …)`; a cancelled row refuses with `STATUS=ROW_CANCELLED`. A
+  row never revised needs no `REVISION:` line. A row revised while its run is going ends that run `STALE_REVISION`.
 - `AFFECTED_TESTS:` lists the tests and fixtures the change can break, found by grep before dispatch, including any that
   pin a default the brief changes; those that must change are also in `ALLOWED_PATHS`.
 - Before dispatch the lead runs `fsa-task accept --id <ROW> --from-brief <brief>`. An item without a tag is refused and

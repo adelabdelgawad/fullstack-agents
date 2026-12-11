@@ -276,6 +276,9 @@ wording:
   pending question never stops it.
 - The stop guard holds the turn only while work is executable. In `waiting_user` the final message must state each open
   question (its id or text) and why it blocks; other waits end the turn without forced wording.
+- `--kind user` blockers are the one pending-decision list: every product question for the user is recorded there
+  (with a ledger bound) and nowhere else; notes, checkpoints, briefs and scratch files name a question only by its
+  blocker id.
 - An implementer's exhausted quota is a capacity blocker, not a question. An engine switch is an `--offer`: waiting for
   capacity stays valid, and switching needs the user's authorization. Time passing proves nothing; resolve only after
   `fsa-usage` shows capacity. When usage is unknown (no fresh data, or the Codex edition, which does not ship the usage

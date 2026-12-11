@@ -23,9 +23,15 @@ def assistant(mid, model="claude-opus-5-5", inp=10, out=100, write=1000, read=50
                                              "cache_creation": {"ephemeral_1h_input_tokens": 0}}}}
 
 
+PROMPT = {"type": "user", "timestamp": NOW, "message": {"role": "user", "content": "go"}}
+
+
 def write_lines(path, rows):
+    """Append rows; a new transcript opens with the user prompt every real session starts with."""
+    first = [] if Path(path).exists() else [PROMPT]
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
     with open(path, "a") as f:
-        f.writelines(json.dumps(r) + "\n" for r in rows)
+        f.writelines(json.dumps(r) + "\n" for r in first + rows)
 
 
 class UsageTests(unittest.TestCase):
@@ -226,6 +232,21 @@ class PlanUsageTests(unittest.TestCase):
         self.assertEqual([(w["name"], w["pct"]) for w in p["windows"]], [("5 h", 12.5), ("week", 100.0)])
         self.assertTrue(p["windows"][0]["resets_at"].endswith("Z"))
         self.assertEqual(p["credits"], {"balance": 59210.46, "unlimited": False})
+        self.assertEqual(p["credit_state"], "yes")
+
+    def test_codex_credits_unknown_is_never_zero(self):
+        self.assertEqual(plan_usage.credit_state(None), "unknown")
+        self.assertEqual(plan_usage.credit_state({"has_credits": True, "balance": None}), "unknown")
+        self.assertEqual(plan_usage.credit_state({"has_credits": True, "balance": "n/a"}), "unknown")
+        self.assertEqual(plan_usage.credit_state({"has_credits": False, "balance": None}), "no")
+        self.assertEqual(plan_usage.credit_state({"has_credits": True, "unlimited": True}), "yes")
+        day = self.dir / "sessions/2026/10/17"
+        limits = {"plan_type": "plus", "primary": {"used_percent": 100.0, "window_minutes": 300, "resets_at": 1792238809}}
+        write_lines(day / "rollout-a.jsonl", [{"type": "event_msg", "payload": {"type": "token_count", "rate_limits": limits}}])
+        plan_usage.CODEX_HOME = self.dir
+        p = plan_usage.codex_plan()
+        self.assertEqual(p["credit_state"], "unknown")
+        self.assertNotIn("credits", p)
 
     def test_claude_code_copy_is_used_when_newer_and_expired_windows_blank(self):
         plan_usage.BASES = (str(self.dir),)
@@ -297,6 +318,28 @@ class ContextHandoffHookTests(unittest.TestCase):
 
     def notice(self, **extra):
         return context_handoff.notice({**self.hook, **extra}, self.dir)
+
+    def test_cleared_session_ignores_the_copied_previous_reply(self):
+        # Shape of a real cleared session: queued plan, SessionStart hook output, the old conversation's last reply, then the prompt.
+        copied = {**assistant("old", inp=4, write=612, read=237_272, out=778), "requestId": "req_old"}
+        with open(self.path, "w") as f:
+            f.writelines(json.dumps(r) + "\n" for r in [
+                {"type": "queue-operation", "operation": "enqueue", "timestamp": NOW, "content": "# HANDOFF RESUME"},
+                {"type": "attachment", "timestamp": NOW, "attachment": {"type": "hook_success", "hookName": "SessionStart:clear"}},
+                copied, copied, {"type": "queue-operation", "operation": "dequeue", "timestamp": NOW}])
+        self.assertIsNone(self.notice(tool_name="Bash"))
+        write_lines(self.path, [PROMPT, assistant("new", inp=2, write=18_138, read=24_310, out=335)])
+        self.assertIsNone(self.notice(tool_name="Bash"))
+        u = usage.transcript_usage(self.path)
+        self.assertEqual(u["context"], 2 + 18_138 + 24_310)
+        self.assertEqual(u["tokens"], 2 + 18_138 + 24_310 + 335)
+
+    def test_state_saved_before_the_started_field_keeps_counting(self):
+        write_lines(self.path, [assistant("m1", read=10_000)])
+        size = self.path.stat().st_size
+        write_lines(self.path, [assistant("m2", read=210_000)])
+        st = usage.resume_scan(self.path, {"ino": self.path.stat().st_ino, "offset": size, "context": 10_000})
+        self.assertEqual(st["context"], 10 + 1000 + 210_000)
 
     def test_fires_once_then_repeats_every_40k_per_compaction_cycle(self):
         write_lines(self.path, [assistant("m1", read=150_000)])

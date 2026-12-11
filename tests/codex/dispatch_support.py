@@ -39,6 +39,9 @@ if "sleep" in modes:
 if "fail" in modes:
     print("engine failed", file=sys.stderr)
     sys.exit(3)
+if "limit" in modes:
+    print("ERROR: You've hit your usage limit. Visit https://chatgpt.com/settings/usage to purchase more credits", file=sys.stderr)
+    sys.exit(1)
 result = {"summary": "done", "files": [], "tests": [], "open_risks": []}
 if "malformed" in modes:
     result = None

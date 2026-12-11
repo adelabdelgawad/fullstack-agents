@@ -50,5 +50,9 @@ run_outside() {
   brief_dir=$(cd "$(dirname "$4")" && pwd)
   brief_dir=${brief_dir#"$root"/}
   claimed=$( { cat "$runs/$id.allow"; concurrent_allow "$runs" "$id" "$root"; lead_edits "$runs" "$id" "$root"; } | grep -E '\S' | sort -u || true)
-  run_touched "$runs" "$id" | grep -vxF -f <(printf '%s\n' "$claimed") | awk -v p="$brief_dir/" 'index($0, p) != 1' || true
+  # An entry ending in / claims every path under that directory, as the brief's ALLOWED_PATHS means it.
+  run_touched "$runs" "$id" | awk -v p="$brief_dir/" -v c="$claimed" '
+    BEGIN { n = split(c, e, "\n"); for (i = 1; i <= n; i++) if (e[i] ~ /\/$/) dirs[e[i]] = 1; else exact[e[i]] = 1 }
+    index($0, p) == 1 || ($0 in exact) { next }
+    { for (d in dirs) if (index($0, d) == 1) next; print }' || true
 }

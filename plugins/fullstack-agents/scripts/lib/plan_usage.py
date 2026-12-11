@@ -150,6 +150,20 @@ def _window(limit, label):
     return {"name": label, "pct": float(limit["used_percent"]), "resets_at": iso}
 
 
+def credit_state(raw):
+    """'yes' when credits can carry a run past a full window, 'no' when has_credits is false, else 'unknown' (never zero)."""
+    if not isinstance(raw, dict) or "has_credits" not in raw:
+        return "unknown"
+    if raw.get("unlimited"):
+        return "yes"
+    if raw.get("has_credits") is False:
+        return "no"
+    try:
+        return "yes" if float(raw["balance"]) > 0 else "no"
+    except (KeyError, TypeError, ValueError):
+        return "unknown"
+
+
 def codex_plan():
     """Rate limits from the newest Codex rollout's last token_count event."""
     rollouts = sorted(CODEX_HOME.glob("sessions/*/*/*/rollout-*.jsonl"), key=lambda p: p.stat().st_mtime)[-1:]
@@ -167,10 +181,11 @@ def codex_plan():
                 continue
             windows = [w for w in (_window(limits.get("primary"), "5 h"), _window(limits.get("secondary"), "week")) if w]
             if windows:
-                credits = limits.get("credits") or {}
-                out = {"plan": limits.get("plan_type") or "", "windows": windows}
-                if credits.get("has_credits") and credits.get("balance") is not None:
-                    out["credits"] = {"balance": float(credits["balance"]), "unlimited": bool(credits.get("unlimited"))}
+                raw = limits.get("credits")
+                out = {"plan": limits.get("plan_type") or "", "windows": windows, "credit_state": credit_state(raw)}
+                if out["credit_state"] == "yes":
+                    out["credits"] = {"balance": float(raw["balance"]) if not raw.get("unlimited") else 0.0,
+                                      "unlimited": bool(raw.get("unlimited"))}
                 return out
     return {"error": "no Codex rate limits recorded yet"}
 

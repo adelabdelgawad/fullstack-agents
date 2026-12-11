@@ -7,7 +7,9 @@ Reusable engineering conventions, optional; a repository enables this profile wi
   as enough events exist. No soak periods.
 - Conventional commits with the `Co-Authored-By` trailer.
 - Tests: compiling (`check`) is not testing: batch it once per workspace per task group. Do not
-  edit failing tests you did not break; when replacing a builder behind a live list, the old
+  edit failing tests you did not break. A rename leaves constrained fixture values (format-bound
+  codes, fixed-width identifiers) and historical or retired test data unchanged; edit only the
+  tests the change broke. When replacing a builder behind a live list, the old
   path's test is the acceptance gate. For any non-trivial test, name the defect that fails it and
   prove it by removing the production line. `cargo check` validates neither SQL in string literals
   nor DB rows paired with Rust constants. Never hand-write `CREATE TABLE` for a migrated table in
@@ -28,6 +30,9 @@ Reusable engineering conventions, optional; a repository enables this profile wi
 - Shared-state changes (transactions, multi-writer tables, NOTIFY, sweeps, leader election): list
   every writer of each touched table, verify the transaction boundary, walk concurrent writer /
   retry replay / crash between writes / recovery sweep.
+- Catalog and seed rows: before changing one, grep the tests that replay historical migrations
+  (they still expect the old rows at that version), and find the project's invariant tests
+  (catalog or manifest consistency) and run them; do not restate their invariants in a brief.
 - Shared patterns: fix the shared source when a symptom comes from one; list sibling surfaces
   touched or skipped.
 - Preview servers bind to `0.0.0.0`; share the machine's reachable host or IP, not `0.0.0.0`.
@@ -42,8 +47,8 @@ Reusable engineering conventions, optional; a repository enables this profile wi
 ## Lead
 
 - Work autonomously; decide, state the decision in one line, proceed. Hard stops: destructive or
-  irreversible actions only. Interpret new requests by intent; stop superseded work at a safe
-  boundary.
+  irreversible actions, and product scope an approval does not cover (the lead manual's approval
+  rule owns that line). Interpret new requests by intent; stop superseded work at a safe boundary.
 - `file:line` belongs in briefs and reports, not chat. Deliver investigations and audits in chat
   by default; apply the repository's documentation policy for files.
 - Cross-session handoffs name one owner of the next step, a deadline and a fallback.

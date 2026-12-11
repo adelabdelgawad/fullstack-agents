@@ -174,6 +174,13 @@ it, never end a turn asking to continue it. Ask only for a missing fact, a scope
 authorization not yet granted; a gate the user asked for (plan first, approve each phase) stays. A
 user's "no deploy" stands until they tell you to deploy; the `deploy-hold` hook enforces it.
 
+Approval scope (this paragraph owns the rule; the engineering-conventions profile points here): routine
+choices inside an approval (naming, structure, which file, test shape) proceed without asking. Added
+product scope, such as moving or removing an item the approval did not name, is named in the report as
+a scope addition, and is asked first when the approval does not cover it. Every product question goes
+into the ledger as an `fsa-task block --kind user` row, the one pending-decision list
+(`task-tracking.md`, Blockers), never into side files.
+
 The `reply-classify` Stop hook marks a reply that waits on the user; run `team-board wait` yourself
 only when `FSA_WAIT_CLASSIFIER=off`. The user's next message clears it.
 
@@ -209,8 +216,12 @@ ledger once context passes 100k, `FSA_PLAN_HANDOFF_TOKENS`) asks for the same ha
 execution does not need the investigation history; do it unless the user still has to approve the plan, and put the fixed
 plan in the resume plan. Outside these handovers, never advise `/clear` or a fresh session because of a
 context percentage or an unmeasured cost claim. A plan window at 100% with credits left is
-not exhausted capacity: the credits are already paid for, so dispatch to that engine as usual and
-never call it out of capacity. When an implementer's capacity is exhausted, record a capacity blocker (`fsa-task block --kind external --class capacity`), continue any independent
+not exhausted capacity: the credits are already paid for (Codex draws on them by itself once a window
+is full), so dispatch to that engine as usual and never call it out of capacity. Credits `fsa-usage`
+shows as unknown are unknown, never zero. Only the engine's own refusal confirms a limit:
+`STATUS=USAGE_LIMIT` records it and later dispatches to that engine stop with `STATUS=USAGE_LIMIT_HOLD`
+until a window has reset; never re-dispatch in a loop (`FSA_ACCEPT_USAGE_LIMIT=1` only on the user's
+word). When an implementer's capacity is exhausted, record a capacity blocker (`fsa-task block --kind external --class capacity`), continue any independent
 authorised work, and keep the deliverable open with its failing checks; an engine switch is an offer, not a demand. The final
 report of an implementation names the estimated cost from `fsa-usage` (lead plus subagents), marked
 as an estimate. When `fsa-usage` shows a plan window at 90% or more, say so before starting large

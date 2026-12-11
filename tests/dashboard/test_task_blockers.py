@@ -311,9 +311,12 @@ class TaskBlockersTests(unittest.TestCase):
         self.call("block", "--id", "E1", "--rows", "S1", "--kind", "external", "--class", "capacity",
                    "--engine", "codex", "--text", "Codex window full")
         full = {"windows": [{"name": "5 h", "pct": 100.0, "resets_at": None}]}
-        with patch.object(plan_usage, "codex_plan", return_value=full):
+        with patch.object(plan_usage, "codex_plan", return_value={**full, "credit_state": "no"}):
             self.assertIn("100%", self.call_fail("resolve", "--id", "E1"))
-        with patch.object(plan_usage, "codex_plan", return_value={**full, "credits": {"balance": 45281.0, "unlimited": False}}):
+        with patch.object(plan_usage, "codex_plan", return_value={**full, "credit_state": "unknown"}):
+            self.assertIn("unknown", self.call_fail("resolve", "--id", "E1"))
+        with patch.object(plan_usage, "codex_plan", return_value={**full, "credit_state": "yes",
+                                                                  "credits": {"balance": 45281.0, "unlimited": False}}):
             result = self.call("resolve", "--id", "E1")
         self.assertEqual(result["resumed"], ["S1"])
 

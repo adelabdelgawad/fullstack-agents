@@ -70,6 +70,11 @@ run implement-6-clean "$root" $((now - 50)) $((now - 40)) src/clean.rs
 touch_paths implement-6-clean src/clean.rs
 chk "a run touching only its own paths has nothing out of scope" "" "$(run_outside "$runs" implement-6-clean "$root" "$brief")"
 
+run implement-9-dir "$root" $((now - 50)) $((now - 40)) src/feature/ src/exact.rs
+touch_paths implement-9-dir src/feature/a.rs src/feature/deep/b.rs src/exact.rs src/featurex.rs src/exact.rs.bak
+chk "a directory entry claims every path under it; exact entries stay exact" "src/exact.rs.bak src/featurex.rs " \
+  "$(run_outside "$runs" implement-9-dir "$root" "$brief" | tr '\n' ' ')"
+
 # A concurrent run recorded in a legacy registry directory still claims its paths.
 legacy="$tmp/legacy"
 mkdir -p "$legacy" "$root/.claude"
