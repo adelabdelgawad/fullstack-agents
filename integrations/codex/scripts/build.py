@@ -180,6 +180,8 @@ def render(output):
                         "Return concise source evidence and saved check logs; do not take over planning or call the Claude auditor yourself.\n")
         role = {"name": name, "description": description, "developer_instructions": instructions}
         readonly = relative.parts[0] == "review" or path.stem in {"bounded-extractor", "diff-reviewer"}
+        if path.stem == "bounded-extractor":
+            role.update(model="gpt-6-luna", model_reasoning_effort="low")
         if readonly:
             role["sandbox_mode"] = "read-only"
         # Test-runner writes only logs; it needs inherited workspace permissions.

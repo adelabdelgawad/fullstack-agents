@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 import tempfile
+import tomllib
 from pathlib import Path
 
 from handoff import BUNDLE, git, repo_path
@@ -113,6 +114,9 @@ def worker(args):
               "For implementation, edit only ALLOWED_PATHS. If another path is needed, stop and put it in open_risks. "
               "Run only the brief's authorized checks. Save full logs, return concise evidence.\n"
               + "SKILL_FILES:\n" + "\n".join(skills) + "\n\n" + text)
+    if args.mode == "investigate":
+        prompt = ("Read-only allows shell reads. Run rg -n via exec_command on FILES before reporting. "
+                  "Cite file:line for each fact. Leave diagnosis to the lead.\n" + prompt)
     run = Path(tempfile.mkdtemp(prefix="fsa-codex-worker-", dir=args.runs_dir)).resolve()
     before = snapshot(root, paths, exclude=run)
     (run / "prompt.txt").write_text(prompt)
@@ -121,6 +125,10 @@ def worker(args):
                "workspace-write" if args.mode == "implement" else "read-only",
                "--output-schema", str(BUNDLE / "schemas/worker.schema.json"),
                "--output-last-message", str(output), "--json"]
+    if args.mode == "investigate" and not args.model:
+        role = tomllib.loads((BUNDLE / "roles/fullstack-agents-bounded-extractor.toml").read_text())
+        args.model = role["model"]
+        command += ["-c", f"model_reasoning_effort={role['model_reasoning_effort']}"]
     if args.model:
         command += ["--model", args.model]
     # Prevent nested workers; explicit CLI runtime overrides win over defaults.
@@ -132,6 +140,7 @@ def worker(args):
     with (run / "events.jsonl").open("w") as stdout, (run / "stderr.txt").open("w") as stderr:
         try:
             process = subprocess.run(command, input=prompt, cwd=root, text=True,
+                                     env={**os.environ, "FSA_ROLE": "implementer"},
                                      stdout=stdout, stderr=stderr, timeout=args.timeout)
             returncode = process.returncode
         except subprocess.TimeoutExpired:

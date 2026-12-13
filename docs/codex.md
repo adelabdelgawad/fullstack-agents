@@ -63,8 +63,8 @@ Installation writes only:
 
 - `.codex/fullstack-agents/`: generated standalone bundle and its inventory.
 - `.agents/skills/fullstack-agents-*`: discoverable links to bundle skills.
-- `.codex/agents/fullstack-agents-*.toml`: native roles, inheriting your Codex
-  model; analysis/review roles use a read-only sandbox.
+- `.codex/agents/fullstack-agents-*.toml`: native roles inherit your Codex
+  model except for the bounded extractor (GPT-6 Luna, low effort); analysis/review roles use a read-only sandbox.
 - `.codex/hooks.json`: Codex-only hooks, preserving unrelated existing groups.
 - `.codex/config.toml`: a default only when no file exists; existing model,
   permissions, MCP and other configuration are preserved.
@@ -207,8 +207,10 @@ worker is told to read the listed skill files instead of receiving every skill
 in its prompt. `investigate` requires a `FILES:` block and uses a read-only
 sandbox. Planning remains the lead's job.
 
-Workers cannot spawn nested agents. Model selection inherits Codex settings
-unless `--model` is given. Changed content is compared before and after the run,
+Workers cannot spawn nested agents. Implementation inherits Codex settings.
+Read-only investigation uses the bounded extractor’s GPT-6 Luna model at low
+effort. An explicit `--model` uses the selected model with configured effort.
+Keep small searches local and verify evidence on the lead before drawing conclusions. Changed content is compared before and after the run,
 including files already dirty and untracked files. An out-of-scope change
 returns exit 3 and a manifest; no changes are reverted automatically. This is
 post-run scope detection, not a filesystem allowlist. Use isolated worktrees

@@ -70,12 +70,16 @@ class BundleTests(unittest.TestCase):
             self.assertTrue(metadata["description"])
             self.assertLessEqual(len(name), 64)
 
-    def test_native_roles_have_valid_toml_and_inherit_models(self):
+    def test_only_extractor_selects_a_lightweight_model(self):
         for record in self.inventory["agents"]:
             role = tomllib.loads((self.bundle / "roles" / (record["name"] + ".toml")).read_text())
             self.assertEqual(role["name"], record["name"])
             self.assertTrue(role["developer_instructions"])
-            self.assertNotIn("model", role)
+            if record["name"] == "fullstack-agents-bounded-extractor":
+                self.assertEqual(role["model"], "gpt-6-luna")
+                self.assertEqual(role["model_reasoning_effort"], "low")
+            else:
+                self.assertNotIn("model", role)
             if record["read_only"]:
                 self.assertEqual(role["sandbox_mode"], "read-only")
 
@@ -284,7 +288,7 @@ print(os.environ["FSA_TEST_RESPONSE"])
 '''
 FAKE_CODEX = '''import json, os, sys
 from pathlib import Path
-Path(os.environ["FSA_TEST_CALL"]).write_text(json.dumps({"args": sys.argv[1:], "input": sys.stdin.read()}))
+Path(os.environ["FSA_TEST_CALL"]).write_text(json.dumps({"args": sys.argv[1:], "input": sys.stdin.read(), "role": os.getenv("FSA_ROLE")}))
 for name, value in json.loads(os.environ.get("FSA_TEST_WRITES", "{}")).items():
     path = Path(name)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -653,13 +657,13 @@ class CLITests(unittest.TestCase):
                 handoff.audit(args)
         self.assertFalse(self.call.exists())
 
-    def worker(self, writes=None, mode="implement", brief_text=None, runs_dir=None):
+    def worker(self, writes=None, mode="implement", brief_text=None, runs_dir=None, extra=()):
         self.env["FSA_TEST_RESPONSE"] = json.dumps({"summary": "unit complete", "files": ["app.py"], "tests": [], "open_risks": []})
         self.env["FSA_TEST_WRITES"] = json.dumps(writes or {})
         brief = Path(self.scratch.name) / "brief.md"
         brief.write_text(brief_text or "PLAN: none: lead planned\nALLOWED_PATHS:\n- app.py\n\nSKILLS: fastapi\nTASK: change value\n")
         return run([sys.executable, str(self.bundle / "scripts/worker.py"), mode, str(brief),
-                    "--root", str(self.root), "--runs-dir", str(runs_dir or self.runs)], env=self.env)
+                    "--root", str(self.root), "--runs-dir", str(runs_dir or self.runs), *extra], env=self.env)
 
     def test_run_records_own_worker_and_audit_results(self):
         self.env.pop("FSA_CLAUDE_AUDIT_MODEL", None)
@@ -732,6 +736,16 @@ class CLITests(unittest.TestCase):
         self.assertEqual(result.returncode, 3, result.stderr)
         call = json.loads(self.call.read_text())
         self.assertEqual(call["args"][call["args"].index("--sandbox") + 1], "read-only")
+
+    def test_investigation_defaults_and_override(self):
+        for extra, model in [((), "gpt-6-luna"), (("--model", "custom"), "custom")]:
+            result = self.worker(mode="investigate", brief_text="FILES:\n- app.py\n\nREPORT: value", extra=extra)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            call = json.loads(self.call.read_text())
+            self.assertEqual(call["role"], "implementer")
+            args = call["args"]
+            self.assertEqual(args[args.index("--model") + 1], model)
+            self.assertEqual("model_reasoning_effort=low" in args, not extra)
 
     def test_worker_rejects_invalid_brief_before_model_call(self):
         result = self.worker(brief_text="PLAN: none: lead planned\nALLOWED_PATHS:\n- ../escape.py\n\n")

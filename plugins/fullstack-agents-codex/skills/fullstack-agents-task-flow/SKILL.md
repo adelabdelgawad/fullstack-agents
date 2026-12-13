@@ -79,9 +79,11 @@ ACCEPTANCE: concrete observable behavior
 CHECKS: the exact bounded commands, or lead validates
 ```
 
-Use exact repository-relative paths, at most eight by default. Workers inherit
-the configured Codex model unless explicitly overridden. Investigations are
-read-only. Implementation scope is audited after execution; the workspace
+Use exact repository-relative paths, at most eight by default. Keep small searches local.
+For larger fact tables when delegation is authorized, use the read-only
+bounded-extractor or `scripts/worker.py investigate` (GPT-6 Luna, low effort).
+Verify cited lines and keep diagnosis with the lead. Implementation inherits
+the configured model. Worker `--model` overrides the model and uses configured effort. Implementation scope is audited after execution; the workspace
 sandbox is not a per-file allowlist. Isolate concurrent writers in worktrees
 unless project instructions bind development to an existing bare-metal checkout;
 that same-checkout binding wins and no additional worktree is created.

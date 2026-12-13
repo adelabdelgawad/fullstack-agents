@@ -95,7 +95,10 @@ at most without new evidence. Run at most two parallel workers.
   project restrictions. Resume idle workers with an execution-triggering follow-up.
 - One focused Claude audit per completed change; re-audit only a repair or new
   evidence. Do not send the whole repository or conversation to the auditor.
-- No fixed model names. Codex inherits its configured model. Claude auditing
+- Narrow with local search first. For larger mechanical scans when delegation
+  is authorized, use the read-only bounded-extractor or `scripts/worker.py investigate`
+  (GPT-6 Luna, low effort). Verify cited lines and diagnose on the configured
+  lead model. If Luna is unavailable, use local reads. Claude auditing
   defaults to the `opus` alias, configurable with `FSA_CLAUDE_AUDIT_MODEL`.
 
 ## Runtime
