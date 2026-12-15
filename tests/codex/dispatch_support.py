@@ -30,6 +30,13 @@ if "touch" in modes:
         if p:
             os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
             open(p, "a").write("x\n")
+if "commit" in modes:
+    import subprocess
+    for p in os.environ.get("FSA_FAKE_COMMIT_EDIT", "").split(":"):
+        if p:
+            open(p, "a").write("peer\n")
+    subprocess.run(["git", "-c", "user.email=p@example.invalid", "-c", "user.name=P", "add", "-A", "--", *os.environ["FSA_FAKE_COMMIT"].split(":")], check=True)
+    subprocess.run(["git", "-c", "user.email=p@example.invalid", "-c", "user.name=P", "commit", "-qm", "peer"], check=True)
 if "detach" in modes:
     import subprocess
     subprocess.Popen(["sleep", os.environ.get("FSA_FAKE_SLEEP", "30")], start_new_session=True,

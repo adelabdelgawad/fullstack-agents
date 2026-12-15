@@ -252,8 +252,10 @@ generated_count() {
 }
 
 # Content hashes, not status lines: a file already dirty before the run must still register; the dispatcher's own ledger never does.
+# The post snapshot re-hashes every pre path, so a file a peer commits unchanged mid-run is not counted as touched.
 snapshot() {
   { git -C "$root" diff HEAD --name-only
+    [ -n "${1:-}" ] && cut -d' ' -f2- "$1"
     if [ -n "$generated_globs" ]; then untracked_source; else git -C "$root" ls-files -o --exclude-standard; fi; } | sort -u |
   { if [ -n "$task_rel" ]; then grep -vxF -- "$task_rel" || true; else cat; fi; } |
   while IFS= read -r f; do printf '%s %s\n' "$(git -C "$root" hash-object -- "$root/$f" 2>/dev/null || echo absent)" "$f"; done | sort
@@ -465,7 +467,7 @@ trap - INT TERM
 set -e
 
 fsa_event "$runs" "$id" engine_exited "exit $codex_exit"
-snapshot > "$runs/$id.post.txt"
+snapshot "$runs/$id.pre.txt" > "$runs/$id.post.txt"
 touched=$(run_touched "$runs" "$id")
 [ "$engine" = "claude" ] || engine_sid=$(fsa_engine_session_id "$engine" "$log" "$id" "$root" "${opencode_bin:-opencode}")
 instructions_end=$(fsa_instruction_hashes "$root")
