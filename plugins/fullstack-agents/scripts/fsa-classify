@@ -239,6 +239,12 @@ def wait(hook):
         need = f"{out['awaiting']}: {out['need'].strip()}"
         subprocess.run([str(HERE / "team-board"), "--session", sid, "wait", need], capture_output=True, timeout=10,
                        cwd=hook.get("cwd") or None)
+        try:
+            sys.path.insert(0, str(HERE / "lib"))
+            import cto_results
+            cto_results.ask(sid, need, "waiting")
+        except Exception:
+            pass
     return 0
 
 

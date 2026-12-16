@@ -104,7 +104,7 @@ def _error(result, fallback):
 
 
 def main(argv):
-    if argv[1:2] in (["report"], ["result"]):
+    if argv[1:2] in (["report"], ["result"], ["ask"]):
         import cto_results
         return cto_results.main(argv[1:])
     if argv[1:] == ["metrics"]:
@@ -118,7 +118,7 @@ def main(argv):
         import cto_peer
         return cto_peer.main(argv[2:])
     if argv[1:] not in (["start"], ["status"]):
-        print("usage: fsa-cto start|status|route|relay|dispatch|close|spawn|report|result|verify|usage|peer", file=sys.stderr)
+        print("usage: fsa-cto start|status|route|relay|dispatch|close|spawn|report|result|ask|verify|usage|peer", file=sys.stderr)
         return 2
     if argv[1] == "status":
         snap = snapshot()

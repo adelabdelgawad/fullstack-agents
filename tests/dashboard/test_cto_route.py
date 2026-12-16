@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import os
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -234,6 +235,86 @@ class CtoRouteTests(unittest.TestCase):
             code, result = self.cli("dispatch", "--request", self.rid, "--reason", "fits", "--to", SID_A)
         self.assertEqual(0, code)
         return result["message"].split("]")[0].split()[1]
+
+    def test_failed_question_push_is_retried_and_listed_once(self):
+        self.dispatch_live()
+        failed = types.SimpleNamespace(returncode=1, stdout="", stderr="down")
+        with patch.object(cto_session, "snapshot", return_value=self.live()), patch.object(cto_results, "caller", return_value=True):
+            with patch.object(cto_session, "run_herdr", return_value=failed):
+                self.assertEqual({"asked": []}, cto_results.ask(SID_A, "Q: go?", "dialog"))
+            with patch.object(cto_session, "run_herdr", return_value=OK) as run:
+                self.assertEqual({"asked": [self.rid]}, cto_results.ask(SID_A, "Q: go?", "dialog"))
+                self.assertEqual({"asked": []}, cto_results.ask(SID_A, "Q: go?", "dialog"))
+                run.assert_called_once()
+        code, data = self.cli("ask", self.rid)
+        self.assertEqual((0, ["Q: go?"]), (code, [q["text"] for q in data["questions"]]))
+
+    def test_question_notifies_once_without_worker_text_or_approval(self):
+        self.dispatch_live()
+        body = "Q: restore files? [yes | no]"
+        with patch.object(cto_session, "snapshot", return_value=self.live()), patch.object(cto_results, "caller", return_value=True), \
+                patch.object(cto_session, "run_herdr", return_value=OK) as run:
+            self.assertEqual({"asked": [self.rid]}, cto_results.ask(SID_A, body, "dialog"))
+            self.assertEqual({"asked": []}, cto_results.ask(SID_A, body, "dialog"))
+            run.assert_called_once()
+            args = run.call_args.args
+            self.assertEqual(("agent", "prompt", "wA:p1"), args[:3])
+            self.assertIn(f"Question pending for {self.rid}", args[3])
+            self.assertNotIn("restore files", args[3])
+            self.assertTrue(request_inbox._not_a_request(args[3], True))
+        events = coordination_log.read(str(self.cto))["events"]
+        event, = [e for e in events if e["type"] == "cto.question"]
+        code, data = self.cli("ask", self.rid)
+        self.assertEqual((0, SID_A, False), (code, data["worker"], data["approval"]))
+        self.assertEqual([{"text": body, "source": "dialog", "at": event["at"]}], data["questions"])
+        self.dispatch_live()
+        self.assertEqual([], cto_results.questions(self.rid)["questions"])
+
+    def test_question_requires_open_assignment_and_worker_caller(self):
+        self.dispatch_live()
+        with patch.object(cto_session, "snapshot", return_value=self.live()), \
+                patch.object(cto_results, "caller", return_value=False) as caller, \
+                patch.object(cto_session, "run_herdr", return_value=OK) as run:
+            self.assertEqual({"asked": []}, cto_results.ask(SID_A, "question", "waiting"))
+            caller.return_value = True
+            self.assertEqual({"asked": []}, cto_results.ask(SID_NEW, "question", "waiting"))
+            with patch.dict(os.environ, FSA_CTO_ASK="off"):
+                self.assertEqual({"asked": []}, cto_results.ask(SID_A, "question", "waiting"))
+            self.cli("close", self.rid)
+            self.assertEqual({"asked": []}, cto_results.ask(SID_A, "question", "waiting"))
+            run.assert_not_called()
+        self.assertFalse(any(e["type"] == "cto.question" for e in coordination_log.read(str(self.cto))["events"]))
+        code, data = self.cli("ask", self.rid)
+        self.assertEqual((1, False), (code, data["ok"]))
+
+    def test_dialog_hook_formats_questions_and_fails_silently(self):
+        tool = {"questions": [{"question": "Restore?", "options": [{"label": "yes"}, {"label": "no"}]},
+                              {"question": "Which?", "options": [{"label": "a"}, {}, {"label": "b"}]}, {}]}
+        expected = "Q: Restore? [yes | no]\nQ: Which? [a | b]"
+        self.assertEqual(expected, cto_results.dialog_text(tool))
+        with patch.object(cto_results, "ask") as ask, contextlib.redirect_stdout(io.StringIO()) as out:
+            for raw in ("{", json.dumps({"session_id": SID_A, "tool_input": tool})):
+                with patch("sys.stdin", io.StringIO(raw)):
+                    self.assertEqual(0, cto_session.main(["fsa-cto", "ask", "--hook"]))
+            ask.assert_called_once_with(SID_A, expected, "dialog")
+            self.assertEqual("", out.getvalue())
+        hooks = json.loads((REPO / "plugins/fullstack-agents/hooks/hooks.json").read_text())["hooks"]
+        self.assertTrue(any(h.get("async") and h["command"].endswith(" cto-ask")
+                            for entry in hooks["PreToolUse"] if entry.get("matcher") == "AskUserQuestion"
+                            for h in entry["hooks"]))
+
+    def test_wait_relays_only_when_marking_board_waiting(self):
+        wait = runpy.run_path(str(REPO / "plugins/fullstack-agents/scripts/fsa-classify"))["wait"]
+        decision = {"awaiting": "answer", "confidence": 1, "need": "Which file?"}
+        stubs = {"last_assistant_text": lambda *_: "Which file?", "log": lambda *_: None,
+                 "ask_haiku": lambda *_: (decision, 0)}
+        with patch.dict(wait.__globals__, stubs), patch.object(sys, "path", sys.path.copy()), \
+                patch.object(subprocess, "run") as board, patch.object(cto_results, "ask") as ask:
+            wait({"session_id": SID_A})
+            decision["awaiting"] = "none"
+            wait({"session_id": SID_A})
+            board.assert_called_once()
+            ask.assert_called_once_with(SID_A, "answer: Which file?", "waiting")
 
     def test_report_only_notifies_dispatcher_once_no_payload_or_approval(self):
         token = self.dispatch_live()

@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+[ "${FSA_CTO_ASK:-on}" = off ] && exit 0
+exec python3 "$(dirname "$0")/../scripts/fsa-cto" ask --hook
