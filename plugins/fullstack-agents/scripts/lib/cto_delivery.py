@@ -23,8 +23,15 @@ def unwrap(text):
 
 def prepare(rid, target, message, dispatcher=None, pane=None):
     """pane: the worker's herdr pane, so a context-clear handoff (new session id, same pane) can still report."""
-    token = secrets.token_hex(12)
-    log.append(root(), target, "cto.sent", id=rid, token=token, dispatcher=dispatcher, pane=pane)
+    with log.locked(root()) as path:
+        events = log.read_path(path)["events"]
+        sent = next((e for e in reversed(events) if e["type"] == "cto.sent" and e.get("id") == rid), None)
+        if (sent and sent["session"] == target and sent.get("dispatcher") == dispatcher
+                and not any(e["type"] == "cto.result" and e.get("dispatch") == sent["seq"] for e in events)):
+            token = sent["token"]
+        else:
+            token = secrets.token_hex(12)
+        log.append_locked(path, target, "cto.sent", id=rid, token=token, dispatcher=dispatcher, pane=pane)
     return f"[delivery {token}] {message}"
 
 

@@ -84,6 +84,7 @@ For each user message the CTO:
 
 ### 4.4 Results and questions coming back
 
+- When the same dispatcher resends an open, unreported request to the same session, it reuses the delivery token.
 - Workers pinned to an older release delegate `fsa-cto report` and `fsa-cto ask` to the newest installed release.
 - The receiving session works as today. When it goes idle the CTO gets the notice, reads the session's last reply and
   relays a short summary to the user in the CTO chat, with a link that opens the session in Office/herdr.

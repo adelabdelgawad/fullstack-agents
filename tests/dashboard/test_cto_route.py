@@ -16,6 +16,7 @@ from unittest.mock import patch
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "plugins/fullstack-agents/scripts/lib"))
 import coordination_log
+import cto_delivery
 import cto_route
 import cto_results
 import cto_session
@@ -171,7 +172,6 @@ class CtoRouteTests(unittest.TestCase):
         self.assertEqual(("queued", SID_A), (entry["class"], entry["owner"]))
 
     def test_receipt(self):
-        import cto_delivery
         self.card(SID_A, "ucm-templates", "templates")
         _, result = self.cli("dispatch", "--request", self.rid, "--reason", "fits", "--to", SID_A)
         message = result["message"]
@@ -211,7 +211,6 @@ class CtoRouteTests(unittest.TestCase):
         self.assertIsNone(cto_session.find({**base, "panes": [self.live()["panes"][0]]}))
 
     def test_nested_paste_preserves_verbatim_origin_and_receipt(self):
-        import cto_delivery
         words = '<pasted_content id="inner">\n' + ASK + '\n</pasted_content id="inner">'
         self.rid = request_inbox.capture({"session_id": "cto-sid", "cwd": str(self.cto), "prompt": words,
                                           "prompt_id": "other"})
@@ -235,6 +234,30 @@ class CtoRouteTests(unittest.TestCase):
             code, result = self.cli("dispatch", "--request", self.rid, "--reason", "fits", "--to", SID_A)
         self.assertEqual(0, code)
         return result["message"].split("]")[0].split()[1]
+
+    def test_repeat_dispatch_accepts_first_token_until_reported(self):
+        token = self.dispatch_live()
+        self.assertEqual(token, self.dispatch_live())
+        sent = [e for e in coordination_log.read(str(self.cto))["events"] if e["type"] == "cto.sent"]
+        self.assertEqual(2, len(sent))
+        self.assertGreater(sent[1]["seq"], sent[0]["seq"])
+        with patch.object(cto_session, "snapshot", return_value=self.live()), \
+                patch.object(cto_results, "caller", return_value=True), \
+                patch.object(cto_session, "run_herdr", return_value=OK), \
+                patch("sys.stdin", io.StringIO("done")):
+            code, result = self.cli("report", self.rid, "--delivery", token)
+        self.assertEqual((0, True), (code, result["notified"]))
+        self.assertNotEqual(token, self.dispatch_live())
+
+    def test_delivery_token_changes_with_session(self):
+        token = self.dispatch_live()
+        message = cto_delivery.prepare(self.rid, SID_B, "retry", "cto-sid", pane="wA:p2")
+        self.assertNotIn(f"[delivery {token}]", message)
+
+    def test_delivery_token_changes_with_dispatcher(self):
+        token = self.dispatch_live()
+        message = cto_delivery.prepare(self.rid, SID_A, "retry", "other-cto", pane="wA:p2")
+        self.assertNotIn(f"[delivery {token}]", message)
 
     def test_failed_question_push_is_retried_and_listed_once(self):
         self.dispatch_live()
@@ -375,6 +398,7 @@ class CtoRouteTests(unittest.TestCase):
 
     def test_wrong_caller_stale_delivery_and_reassigned_worker_do_not_notify(self):
         old = self.dispatch_live()
+        cto_delivery.prepare(self.rid, SID_B, "reassigned", "cto-sid")
         token = self.dispatch_live()
         with patch.object(cto_session, "snapshot", return_value=self.live()), patch.object(cto_results, "caller", return_value=False) as caller, \
                 patch.object(cto_session, "run_herdr") as run:
