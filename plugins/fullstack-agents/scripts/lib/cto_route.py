@@ -211,6 +211,12 @@ def spawn(name, cwd, rid, scope, run=cto_session.run_herdr, sleep=time.sleep, ti
         return {"ok": False, "state": "no-agent", "pane_id": pane, "error": "Claude did not start in the new tab"}
     card = scope_cards.set_scope(session_id, cwd, scope, name=name, source="cto")
     scope_cards.write({**card, "started_by": "cto", "requests": sorted({*card.get("requests", []), rid})})
+    import cto_delivery
+    import request_inbox as inbox
+    ns = argparse.Namespace(id=rid, as_class="queued", rows=None, note=scope, session=_cto_actor(), to=session_id)
+    inbox.cmd_classify(ns, cto_delivery.root())
+    inbox.cmd_claim(ns, cto_delivery.root())
+    message = cto_delivery.prepare(rid, session_id, message)
     prompted = run("agent", "prompt", pane, message)
     return {"ok": cto_session._ok(prompted), "state": "started", "pane_id": pane, "session_id": session_id,
             "name": name, "error": "" if cto_session._ok(prompted) else cto_session._error(prompted, "prompt failed")}
@@ -263,6 +269,8 @@ def cmd_dispatch(args):
                             session=actor, to=sid)
     inbox.cmd_classify(ns, root)
     inbox.cmd_claim(ns, root)
+    import cto_delivery
+    message = cto_delivery.prepare(args.request, sid, message)
     return {"request": args.request, "to": name, "session": sid, "message": message}
 
 

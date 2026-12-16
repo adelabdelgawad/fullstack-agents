@@ -147,7 +147,13 @@ def capture(hook):
             if host_id is not None and _mid_turn(events, session, host_id):
                 fields["mid_turn"] = True
             coordination_log.append_locked(path, session, "request.received", **fields)
-            return rid
+        if origin[1]:
+            import cto_delivery
+            try:
+                cto_delivery.receipt(session, origin[0], text)
+            except (OSError, ValueError, TimeoutError):
+                pass  # The destination capture succeeded. A missed receipt stays visible.
+        return rid
     except OSError as error:
         _mark_capture_failed(cwd, error)
         return None

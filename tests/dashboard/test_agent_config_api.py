@@ -63,6 +63,49 @@ class AgentConfigApiTests(unittest.TestCase):
         conn.close()
         return resp.status, raw
 
+    def test_decision_inbox(self):
+        path = "/api/cto/inbox"
+        self.assertEqual(403, self.call("GET", path, token="bad")[0])
+        self.assertEqual(403, self.call("POST", path, {}, token="bad")[0])
+        with patch.dict(os.environ, FSA_TASKS_DIR=self.scratch.name, FSA_CTO_DIR=self.scratch.name):
+            dash.cto_web.board.log.append(self.scratch.name, "agent", "request.received", id="R1", text="task")
+            status, data = self.call("POST", path, dict(action="ask", request="R1", question="Why?"))
+            self.assertEqual(200, status)
+            key = json.loads(data)["id"]
+            args = dict(action="answer", decision=key, answer="yes")
+            release = threading.Event()
+            started = threading.Event()
+            workers = []
+
+            def review(*_):
+                workers.append(threading.current_thread())
+                started.set()
+                release.wait(5)
+
+            consult = dict(action="consult", decision=key, mode="independent")
+            with patch.object(dash.cto_web.cto_consult, "review", review):
+                self.assertEqual(200, self.call("POST", path, consult)[0])
+                self.assertTrue(started.wait(2))
+                try:
+                    self.assertEqual(key, json.loads(self.call("GET", path)[1])["consulting"])
+                    self.assertEqual(409, self.call("POST", path, consult)[0])
+                    self.assertEqual(409, self.call("POST", path, args)[0])
+                finally:
+                    release.set()
+                    workers[0].join(2)
+                state = json.loads(self.call("GET", path)[1])
+                self.assertIsNone(state["consulting"])
+                self.assertIsNone(state["failure"])
+            with patch.object(dash.cto_web.cto_consult, "review", side_effect=RuntimeError("private")), \
+                    patch.object(dash.cto_web, "_error", None):
+                dash.cto_web._review(key, "second", "")
+                self.assertIn("failed", dash.cto_web._error)
+                self.assertNotIn("private", dash.cto_web._error)
+            self.assertEqual(200, self.call("POST", path, args)[0])
+            self.assertEqual(409, self.call("POST", path, args)[0])
+            self.assertEqual("yes", json.loads(self.call("GET", path)[1])["decisions"][0]["answer"])
+            self.assertEqual(409, self.call("POST", path, dict(action="consult", decision=key, mode="second"))[0])
+
     def test_default_read_when_nothing_saved(self):
         status, raw = self.call("GET", "/api/agent-config")
         self.assertEqual(status, 200)

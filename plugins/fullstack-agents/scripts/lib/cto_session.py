@@ -103,6 +103,10 @@ def _error(result, fallback):
 
 
 def main(argv):
+    if argv[1:] == ["metrics"]:
+        import cto_delivery
+        print(json.dumps(cto_delivery.report()))
+        return 0
     if argv[1:2] and argv[1] in ("route", "relay", "spawn", "verify", "dispatch", "close", "usage"):
         import cto_route
         return cto_route.main(argv[1:])

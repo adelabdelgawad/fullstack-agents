@@ -1,0 +1,74 @@
+.decision-inbox {
+  width: min(670px, 94vw);
+  max-height: 88dvh;
+  overflow: auto;
+  box-sizing: border-box;
+  background: var(--panel);
+  color: var(--ink);
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  padding: 0 20px 18px;
+  overflow-wrap: anywhere;
+  font:
+    15px/1.5 system-ui,
+    sans-serif;
+}
+.decision-inbox::backdrop {
+  background: #071022aa;
+}
+.decision-inbox header {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 1;
+}
+.decision-inbox h2 {
+  font-size: 20px;
+}
+.decision-inbox h3 {
+  font-size: 16px;
+  margin: 12px 0;
+  white-space: pre-wrap;
+}
+.decision-inbox p {
+  white-space: pre-wrap;
+}
+.decision-inbox article,
+.decision-inbox details {
+  border: 1px solid var(--line);
+  padding: 12px;
+  margin: 10px 0;
+  border-radius: 7px;
+}
+.decision-inbox summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.decision-inbox :is(select, button, textarea) {
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid #65758e;
+  border-radius: 5px;
+  padding: 9px;
+  font: inherit;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: 5px 5px 5px 0;
+}
+.decision-inbox textarea {
+  width: 100%;
+  display: block;
+  min-height: 72px;
+}
+.decision-inbox button {
+  cursor: pointer;
+  background: #214b99;
+  color: white;
+}
+.decision-inbox button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}

@@ -47,6 +47,7 @@ import goals
 import request_inbox
 import scope_cards
 import cto_session
+import cto_web
 import nodes
 import slash_commands
 REACT = HERE / "lib" / "dashboard-react"
@@ -3495,6 +3496,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(200, (REACT / "index.html").read_bytes(), "text/html; charset=utf-8", {"Set-Cookie": cookie})
         if url.path.startswith(nodes.PROXY_PREFIX):
             return self.node_proxy(url)
+        if url.path == "/api/cto/inbox":
+            return self.send(200, json.dumps(cto_web.state()).encode())
         if url.path == "/api/nodes":
             return self.send(200, json.dumps({"nodes": nodes.public()}).encode())
         if url.path == "/api/fs/dirs":
@@ -3639,6 +3642,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.node_proxy(url)
         if self.authorised({}) and url.path in ("/api/nodes", "/api/nodes/remove"):
             return self.nodes_post(url.path)
+        if self.authorised({}) and url.path == "/api/cto/inbox":
+            valid, body = self.herdr_json_body()
+            if not valid:
+                return
+            try:
+                return self.send(200, json.dumps(cto_web.post(body)).encode())
+            except ValueError:
+                return self.send(409, b"Invalid or stale decision. Refresh the inbox.", "text/plain")
+            except (OSError, RuntimeError):
+                return self.send(503, b"Board unavailable", "text/plain")
         if not self.authorised({}) or url.path not in ("/api/favourite", "/api/agent-config", "/api/herdr/send", "/api/herdr/action",
                                                           "/api/herdr/live/input", "/api/herdr/live/file", "/api/herdr/file",
                                                           "/api/cto/start"):

@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Shared CLI for the CTO decision board."""
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
+import cto_board as board
+import cto_session
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    for command, fields in {"status": "", "start": "", "metrics": "", "inbox": "", "decision": "decision",
+                            "ask": "request question", "answer": "decision answer",
+                            "proof": "request change tests audit artifacts"}.items():
+        cmd = sub.add_parser(command)
+        for name in fields.split():
+            cmd.add_argument(name)
+    import cto_consult
+    consult = sub.add_parser("consult")
+    consult.add_argument("decision")
+    consult.add_argument("--mode", choices=cto_consult.MODES, default="second")
+    consult.add_argument("--context", default="")
+    import cto_planning
+    cto_planning.arguments(sub)
+    sub.add_parser("trends").add_argument("--days", type=int, default=14)
+    args = vars(parser.parse_args())
+    action = args.pop("command")
+    if action == "trends":
+        import cto_trends
+        print(json.dumps(cto_trends.compare(**args), indent=2))
+        return 0
+    if action in ("plan", "remember", "recall", "outcome", "recommend"):
+        print(json.dumps(cto_planning.run(action, args), indent=2))
+        return 0
+    if action in ("start", "status"):
+        return cto_session.main(["fsa-cto", action])
+    if action == "consult":
+        print(json.dumps(cto_consult.review(**args), ensure_ascii=False))
+        return 0
+    if action == "decision":
+        card = board.get_card(board.log.read(board.root())["events"], args["decision"])
+        print(json.dumps(card, ensure_ascii=False))
+        return 0
+    if action in ("inbox", "metrics"):
+        result = board.snapshot()
+        if action == "metrics":
+            result = result["metrics"]
+    else:
+        result = board.record("question" if action == "ask" else action, send_notice=os.getenv("FSA_CTO") != "1", **args)
+    print(json.dumps(result, indent=2, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (ValueError, RuntimeError, OSError) as exc:
+        sys.exit(str(exc))

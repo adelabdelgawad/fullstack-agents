@@ -149,6 +149,17 @@ class CtoRouteTests(unittest.TestCase):
         entry = self.folded()[self.rid]
         self.assertEqual(("queued", SID_A), (entry["class"], entry["owner"]))
 
+    def test_receipt(self):
+        import cto_delivery
+        self.card(SID_A, "ucm-templates", "templates")
+        _, result = self.cli("dispatch", "--request", self.rid, "--reason", "fits", "--to", SID_A)
+        message = result["message"]
+        cto_delivery.receipt("other", "cto:" + self.rid, message)
+        self.assertTrue(cto_delivery.report(9e9)["pending"][0]["stale"])
+        self.capture_in_ucm(message)
+        self.assertEqual([], cto_delivery.report()["pending"])
+        self.assertEqual(1, cto_delivery.report()["received"])
+
     def test_dispatch_refuses_an_unknown_target(self):
         code, result = self.cli("dispatch", "--request", self.rid, "--reason", "x", "--to", "nobody")
         self.assertEqual(1, code)

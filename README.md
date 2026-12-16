@@ -91,6 +91,8 @@ hands the task to a fresh conversation with nothing lost.
 
 ## The dashboard
 
+Open **Agents → Decisions** to review waiting sessions, consult Codex and Claude Opus together, answer CTO questions and inspect reported evidence. The [CLI and dashboard guide](docs/CTO_DECISIONS.md) covers the same workflow from a terminal.
+
 Type `/dashboard` to open one page that shows every AI session on your machine.
 
 - **One card per session**: what it is doing, its stage, its cost, how full its memory is, and a
