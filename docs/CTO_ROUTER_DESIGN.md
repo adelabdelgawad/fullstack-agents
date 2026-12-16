@@ -84,6 +84,7 @@ For each user message the CTO:
 
 ### 4.4 Results and questions coming back
 
+- Workers pinned to an older release delegate `fsa-cto report` and `fsa-cto ask` to the newest installed release.
 - The receiving session works as today. When it goes idle the CTO gets the notice, reads the session's last reply and
   relays a short summary to the user in the CTO chat, with a link that opens the session in Office/herdr.
 - A session that waits on the user ("Waiting on: you – …") is shown in **Needs you**; the user can answer in the CTO

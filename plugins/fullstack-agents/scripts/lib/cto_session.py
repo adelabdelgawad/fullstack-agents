@@ -103,7 +103,40 @@ def _error(result, fallback):
     return ((result.stdout or "") + (result.stderr or "")).strip()[-500:] or fallback
 
 
+def newest_release_fsa_cto(scripts_dir=None):
+    """Let pinned workers use the newest installed CTO protocol after an upgrade."""
+    if os.environ.get("FSA_CTO_NO_DELEGATE") == "1":
+        return None
+
+    def version(root):
+        try:
+            value = json.loads((root / "RELEASE.json").read_text(encoding="utf-8"))["version"]
+            parts = value.split(".") if isinstance(value, str) else []
+            if len(parts) == 3 and all(part.isdecimal() for part in parts):
+                return tuple(map(int, parts))
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        return ()
+
+    scripts = Path(scripts_dir) if scripts_dir is not None else Path(__file__).resolve().parents[1]
+    root = scripts.parents[2]
+    current = version(root)
+    if not current:
+        return None
+    try:
+        newest, release = max(((version(p), p) for p in root.parent.iterdir()), default=(current, root))
+        command = release / "plugins/fullstack-agents/scripts/fsa-cto"
+        return command if newest > current and command.is_file() else None
+    except OSError:
+        return None
+
+
 def main(argv):
+    if argv[1:2] in (["report"], ["ask"]):
+        path = newest_release_fsa_cto()
+        if path:
+            os.environ["FSA_CTO_NO_DELEGATE"] = "1"
+            os.execv(sys.executable, [sys.executable, path, *argv[1:]])
     if argv[1:2] in (["report"], ["result"], ["ask"]):
         import cto_results
         return cto_results.main(argv[1:])

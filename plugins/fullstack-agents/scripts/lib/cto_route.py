@@ -112,7 +112,8 @@ def relay_message(rid, reason, *, report=False):
     """The message sent to a session: the id, the reason and the user's words exactly as the CTO received them."""
     command = shlex.quote(str(Path(__file__).resolve().parents[1] / "fsa-cto"))
     reply = (f"On completion pipe a short evidence summary into `{command} report {rid} --delivery TOKEN` "
-             "(replace TOKEN with the delivery id at the beginning of this prompt). Include review findings. "
+             "(replace TOKEN with the delivery id at the beginning of this prompt). "
+             "Keep this exact command, path included, in any handoff checkpoint. Include review findings. "
              "Do not also SendMessage completion. If saved but not notified, retry the identical report once "
              "and surface any delivery problem. For a question use SendMessage to cto."
              if report else "When you finish or need the user, SendMessage the session `cto` with a short reply.")
