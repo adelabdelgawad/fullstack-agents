@@ -22,6 +22,11 @@ html.cto-page #main {
   min-height: 0;
   min-width: 0;
 }
+.cto-chat .chat-message .chat-bubble {
+  box-sizing: border-box;
+  width: 80%;
+  min-width: 0;
+}
 .cto-heading,
 .cto-send,
 .cto-tools {
