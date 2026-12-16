@@ -194,11 +194,12 @@ function Editor({ data, close, save }: { data: Settings; close: () => void; save
   );
 }
 
-export function ModelSettings({ routing }: { routing: Routing }) {
+export function ModelSettings({ routing, trigger }: { routing: Routing; trigger?: React.Ref<HTMLButtonElement> }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <button
+        ref={trigger}
         disabled={!routing.data && !routing.failed}
         onClick={() => (routing.failed ? routing.reload() : setOpen(true))}
       >

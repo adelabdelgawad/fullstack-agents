@@ -1,0 +1,28 @@
+[
+  {
+    "name": "plan",
+    "description": "Plan a goal before dispatch",
+    "prompt": "Plan only. Break this goal into tasks, suggest owners and show dependencies and parallel work. Wait for my decision before dispatching."
+  },
+  {
+    "name": "delegate",
+    "description": "Route work to the right sessions",
+    "prompt": "Route this work to the appropriate sessions. Respect dependencies, confirm receipt and report blockers and verification evidence."
+  },
+  {
+    "name": "status",
+    "description": "Summarize progress and blockers",
+    "prompt": "Summarize active requests, owners, blockers and decisions waiting for me from the ledgers. Do not dispatch work."
+  },
+  {
+    "name": "review",
+    "description": "Review results and evidence",
+    "prompt": "Review the results for this request. Show me the evidence, remaining risks and decisions before closing it."
+  },
+  { "name": "work", "description": "Show requests and owners" },
+  { "name": "sessions", "description": "Browse agent sessions" },
+  { "name": "models", "description": "Configure model selection" },
+  { "name": "decisions", "description": "Open the decision inbox" },
+  { "name": "terminal", "description": "Open the live CTO terminal" },
+  { "name": "help", "description": "List available commands" }
+]

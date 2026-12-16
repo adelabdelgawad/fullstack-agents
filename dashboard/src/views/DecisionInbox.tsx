@@ -247,14 +247,20 @@ function Inbox({ close }: { close: () => void }) {
   );
 }
 
-export function DecisionInbox() {
+export function DecisionInbox({ trigger }: { trigger?: React.Ref<HTMLButtonElement> } = {}) {
   const [open, setOpen] = useState(false);
   const node = useStore((s) => s.node);
   return (
     <>
-      <RetroButton className="tbtn" onClick={() => setOpen(true)}>
-        Decisions
-      </RetroButton>
+      {trigger ? (
+        <button ref={trigger} onClick={() => setOpen(true)}>
+          Decisions
+        </button>
+      ) : (
+        <RetroButton className="tbtn" onClick={() => setOpen(true)}>
+          Decisions
+        </RetroButton>
+      )}
       {open && createPortal(<Inbox key={node} close={() => setOpen(false)} />, document.body)}
     </>
   );

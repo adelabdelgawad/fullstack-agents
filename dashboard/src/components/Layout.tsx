@@ -1,4 +1,5 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { createContext, useContext, useState, useEffect, useRef, type ReactNode } from "react";
 import { DecisionInbox } from "../views/DecisionInbox";
 import { HostsButton, NodeSelect } from "./Hosts";
 import { RetroButton } from "./RetroControls";
@@ -77,7 +78,25 @@ function ViewMenu({ view, state }: { view: View; state: DashState | null }) {
   );
 }
 
+const HeaderTarget = createContext<HTMLDivElement | null>(null);
+
+export function HeaderActions({ children }: { children: ReactNode }) {
+  const target = useContext(HeaderTarget);
+  return target ? createPortal(children, target) : children;
+}
+
 export function Layout({ actions, children }: { actions?: ReactNode; children: ReactNode }) {
+  const newSession = (
+    <RetroButton
+      className="newsess"
+      id="newsess"
+      title="Open a new herdr tab and start Claude, Codex or Grok in it"
+      onClick={(event) => openNewSession(event.currentTarget)}
+    >
+      + New session
+    </RetroButton>
+  );
+  const [target, setTarget] = useState<HTMLDivElement | null>(null);
   const view = useStore((state) => state.view);
   const wall = useStore((state) => state.wall);
   const state = useStore((storeState) => storeState.state);
@@ -103,18 +122,13 @@ export function Layout({ actions, children }: { actions?: ReactNode; children: R
           {offline ? "Offline" : state ? state.repo.split("/").pop() : "Loading…"}
           {state?.locks.deploy && <span className="lock">Deploy locked</span>}
         </div>
+        {view === "cto" && <div ref={setTarget} className="cto-actions" />}
         <div className="hright">
           <NodeSelect />
           {view === "agents" && <DecisionInbox />}
-          <RetroButton
-            className="newsess"
-            id="newsess"
-            title="Open a new herdr tab and start Claude, Codex or Grok in it"
-            onClick={(event) => openNewSession(event.currentTarget)}
-          >
-            + New session
-          </RetroButton>
+          {view !== "cto" && newSession}
           <Menu label="Options">
+            {view === "cto" && newSession}
             <HostsButton />
             {actions}
             <button
@@ -132,7 +146,7 @@ export function Layout({ actions, children }: { actions?: ReactNode; children: R
         </div>
       </header>
       <main id="main" className={view === "herdr" ? undefined : "retro-workspace"}>
-        {children}
+        <HeaderTarget.Provider value={target}>{children}</HeaderTarget.Provider>
       </main>
     </>
   );

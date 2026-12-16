@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { store } from "../store";
 import type { Card, DashState } from "../lib/types";
+import { commands, parseDraft } from "./ctoCommands";
 import { taskFor } from "./CtoModels";
 import { CtoView } from "./CtoView";
 import * as uploads from "../terminal/files";
@@ -42,11 +43,16 @@ it("addresses only the verified CTO, keeps session links direct and prepares edi
   try {
     store.set({ state, offline: false });
     await act(async () => root.render(<CtoView />));
+    expect(rootElement.querySelector<HTMLElement>(".cto-board")!.hidden).toBe(true);
+    click('[aria-controls="cto-board"]');
+    expect(rootElement.querySelector<HTMLElement>(".cto-board")!.hidden).toBe(false);
     click(".cto-request button");
     expect(store.get().openKey).toBe("lead");
     click(".cto-request .cto-suggest");
     const box = rootElement.querySelector("textarea")!;
     expect(box.value).toContain("R1");
+    expect(rootElement.querySelector<HTMLElement>(".cto-board")!.hidden).toBe(true);
+    click('[aria-controls="cto-board"]');
     click(".cto-session .cto-suggest");
     expect(box.value).toContain("owner1");
     expect(box.value).not.toContain("R1");
@@ -116,3 +122,16 @@ it.each([
   ["Status of the release", null],
   ["Yes", null],
 ])("selects a CTO route for %s", (text, expected) => expect(taskFor(text)).toBe(expected));
+
+it("keeps navigation commands local and expands only complete prompt names", () => {
+  for (const command of commands.filter((item) => !item.prompt)) {
+    expect(parseDraft("/" + command.name)).toEqual({ text: "", local: command.name, missing: false });
+  }
+  expect(parseDraft("/work extra").missing).toBe(true);
+  expect(parseDraft("/plan").missing).toBe(true);
+  expect(parseDraft("/status").missing).toBe(false);
+  expect(parseDraft("/plan first\nsecond").text).toMatch(/^Plan only\..*\nfirst\nsecond$/);
+  expect(parseDraft("/plan/path").text).toBe("/plan/path");
+  expect(taskFor(parseDraft("/delegate fix crash").text)).toBe("debugging");
+  expect(taskFor(parseDraft("/review release").text)).toBe("review");
+});

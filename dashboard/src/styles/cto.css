@@ -11,10 +11,16 @@ html.cto-page #main {
 .cto-space {
   height: 100%;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(320px, 32%, 470px);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  position: relative;
+  --console-font: "JetBrains Mono", ui-monospace, monospace;
   font:
     14px/1.5 system-ui,
     sans-serif;
+}
+.cto-space:has(.cto-board:not([hidden])) {
+  grid-template-columns: minmax(0, 1fr) clamp(320px, 32%, 470px);
 }
 .cto-chat {
   display: flex;
@@ -28,20 +34,31 @@ html.cto-page #main {
   min-width: 0;
 }
 .cto-heading,
-.cto-send,
-.cto-tools {
+.cto-tools,
+.cto-prompt {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
+}
+html.cto-page body > header .hright {
+  margin-left: auto;
+  flex: 0 1 auto;
+}
+html.cto-page .node-select {
+  flex-basis: auto;
 }
 .cto-heading {
-  padding: 12px 20px;
-  border-bottom: 1px solid var(--line);
+  font:
+    13px/1.5 system-ui,
+    sans-serif;
 }
-.cto-heading h1 {
-  font-size: 19px;
-  margin: 0 auto 0 0;
+.cto-heading > button {
+  cursor: pointer;
+  border-radius: 5px;
+  font: inherit;
+}
+.cto-heading > button:disabled {
+  opacity: 0.6;
 }
 .cto-space button {
   font: inherit;
@@ -60,37 +77,115 @@ html.cto-page #main {
   cursor: default;
   opacity: 0.6;
 }
-.cto-chat form {
-  margin: 0 18px 16px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--panel);
-}
-.cto-chat textarea {
-  display: block;
-  width: 100%;
-  box-sizing: border-box;
-  margin: 9px 0;
-  padding: 8px;
-  resize: vertical;
-  min-height: 68px;
-  max-height: 25vh;
-  color: var(--ink);
-  background: var(--bg);
-  font: inherit;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-}
-.cto-send {
-  justify-content: space-between;
-  font-size: 12px;
+.cto-heading > button,
+.cto-prompt button,
+.cto-board .cto-close {
+  background: transparent;
+  padding: 6px 8px;
+  border: 0;
   color: var(--muted);
 }
+.cto-heading > button:hover,
+.cto-heading > button[aria-expanded="true"],
+.cto-prompt button:hover:not(:disabled) {
+  background: var(--panel);
+  color: var(--blue);
+}
+.cto-chat .chat-thread {
+  padding: 16px max(18px, calc((100% - 1120px) / 2));
+}
+.cto-chat .reply-prose,
+.cto-chat .chat-bubble {
+  font: 14px/1.65 var(--console-font);
+}
+.cto-chat .chat-message.user .chat-bubble {
+  border-radius: 5px;
+  padding: 7px 12px;
+}
+.cto-chat form {
+  position: relative;
+  width: min(1120px, calc(100% - 36px));
+  margin: 0 auto 10px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+  font: 13px/1.5 var(--console-font);
+}
+.cto-tools .cto-commands {
+  padding: 2px 9px;
+  font-size: 15px;
+  color: var(--blue);
+  height: 34px;
+}
+.cto-tools .cto-commands[aria-expanded="true"] {
+  border-color: var(--blue);
+}
+.cto-chat .cto-menu {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  max-height: 40dvh;
+  width: min(440px, 100%);
+  overflow: auto;
+  z-index: 4;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 4px;
+  box-sizing: border-box;
+}
+.cto-menu button {
+  display: grid;
+  grid-template-columns: 11ch 1fr;
+  gap: 10px;
+  text-align: left;
+  width: 100%;
+  border: 0;
+  padding: 7px;
+}
+.cto-menu b,
+.cto-prompt > span {
+  color: var(--blue);
+}
+.cto-menu button:hover,
+.cto-menu button[aria-selected="true"] {
+  background: var(--blue-bg);
+}
+.cto-prompt {
+  border-bottom: 1px solid var(--line);
+  font-size: 15px;
+  padding: 4px 0;
+}
+.cto-prompt:focus-within {
+  border-color: var(--blue);
+}
+.cto-prompt textarea {
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 6px 0;
+  min-height: 36px;
+  max-height: 25dvh;
+  resize: none;
+  field-sizing: content;
+  color: var(--ink);
+  font: inherit;
+  outline: none;
+  background: transparent;
+  border: 0;
+}
 .cto-send button {
-  background: #2559bc;
-  color: white;
-  font-weight: 600;
+  font-size: 20px;
+  line-height: 1;
+  color: var(--blue);
+}
+.cto-notice {
+  color: var(--muted);
+  font-size: 12px;
+}
+.cto-board .cto-close {
+  float: right;
+  margin: 12px 0 0 12px;
+  font-size: 18px;
 }
 .cto-board {
   min-width: 0;
@@ -162,29 +257,52 @@ html.cto-page #main {
   color: #9fc6ff;
 }
 @media (max-width: 800px) {
-  html.cto-page body {
-    height: auto;
+  .cto-space:has(.cto-board:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .cto-space {
-    display: block;
+  .cto-heading {
+    padding: 4px;
+    gap: 2px;
+    flex-wrap: wrap;
   }
-  .cto-chat {
-    height: 78dvh;
-    min-height: 490px;
+  .cto-heading > button {
+    padding: 7px 5px;
+    font-size: 12px;
+  }
+  .cto-actions {
+    order: 5;
+    flex-basis: 100%;
+  }
+  .cto-heading {
+    justify-content: space-between;
+  }
+  html.cto-page body > header #meta {
+    max-width: 20%;
+    font-size: 12px;
+  }
+  html.cto-page body > header .hright .node-select {
+    flex-basis: auto;
+  }
+  html.cto-page .node-select select {
+    max-width: 24vw;
+  }
+  html.cto-page body > header {
+    padding: 4px 8px;
+    gap: 2px;
+  }
+
+  .cto-board {
+    position: absolute;
+    inset: 0 0 0 auto;
+    box-sizing: border-box;
+    width: min(100%, 400px);
+    z-index: 5;
   }
   .cto-chat form {
-    margin: 0 8px 10px;
-    padding: 8px;
+    width: calc(100% - 20px);
   }
-  .cto-tools {
-    gap: 4px;
-  }
-  .cto-space button {
-    padding: 8px;
-  }
-  .cto-board {
-    border: 0;
-    border-top: 1px solid var(--line);
+  .cto-prompt textarea {
+    font-size: 16px;
   }
 }
 .cto-session {
@@ -206,7 +324,6 @@ html.cto-page #main {
 .cto-board .cto-suggest:hover {
   text-decoration: underline;
 }
-.cto-space .cto-heading h1,
 .cto-space .cto-board h2,
 .cto-space .cto-row strong {
   font-weight: 600;
@@ -214,11 +331,28 @@ html.cto-page #main {
 .cto-preview {
   font-size: 13px;
   color: var(--muted);
-  margin-top: 9px;
+  min-width: 0;
 }
 .cto-preview summary {
   cursor: pointer;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cto-chat .cto-preview[open] fieldset {
+  position: absolute;
+  inset: auto 0 100% 0;
+  z-index: 3;
+  padding: 12px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 8px;
+  max-height: 40dvh;
+  overflow: auto;
+}
+
+.cto-images {
+  grid-column: 2;
 }
 .cto-models {
   max-height: 85dvh;
@@ -304,9 +438,6 @@ html.cto-page #main {
   .cto-models {
     padding: 14px;
   }
-  .cto-chat:has(.cto-preview[open]) {
-    min-height: 610px;
-  }
 }
 
 .cto-toolbar {
@@ -351,9 +482,9 @@ html.cto-page #main {
 .cto-images button:focus-visible {
   outline-offset: -2px;
 }
-@media (max-width: 540px) {
-  .cto-tools button {
-    padding-inline: 4px;
-    font-size: 12px;
-  }
+.cto-menu small {
+  display: block;
+  padding: 6px 8px;
+  color: var(--muted);
+  font-size: 12px;
 }

@@ -1,4 +1,5 @@
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { HeaderActions } from "../components/Layout";
+import { useLayoutEffect, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { filesFromPaste, LIVE_UPLOAD_MAX_BYTES, uploadFiles } from "../terminal/files";
 import { postJson } from "../lib/api";
 import { needsHuman } from "../lib/cards";
@@ -11,17 +12,8 @@ import { StartCto } from "./office/AssistChat";
 import { Thread, useConversation, workingLine } from "./office/ChatConsole";
 import { ctoTodoTasks } from "./office/CtoTasks";
 import { cardLabel } from "./office/model";
+import { commands, parseDraft } from "./ctoCommands";
 import "../styles/cto.css";
-
-const prompts = {
-  Plan: "Plan only. Break this goal into tasks, suggest owners and show dependencies and parallel work. Wait for my decision before dispatching.\n",
-  Delegate:
-    "Route this work to the appropriate sessions. Respect dependencies, confirm receipt and report blockers and verification evidence.\n",
-  Status:
-    "Summarize active requests, owners, blockers and decisions waiting for me from the ledgers. Do not dispatch work.\n",
-  Review:
-    "Review the results for this request. Show me the evidence, remaining risks and decisions before closing it.\n",
-};
 
 type Attachment = { file: File; path: string };
 
@@ -47,12 +39,14 @@ function CtoChat({
   cto,
   pane,
   prepare,
+  navigate,
   routing,
 }: {
   routing: ReturnType<typeof useModelRouting>;
   cto: Card;
   pane: string;
   prepare: Ref<Prepare>;
+  navigate: (name: string) => void;
 }) {
   const session = cto.sessions[0];
   const messages = useConversation(session.id)
@@ -77,6 +71,13 @@ function CtoChat({
       };
     });
   const [draft, setDraft] = useState("");
+  const [menu, setMenu] = useState(false);
+  const [index, setIndex] = useState(0);
+  const [history, setHistory] = useState<string[]>([]);
+  const [cursor, setCursor] = useState(-1);
+  const query = /^\/\w*$/.test(draft) ? draft.slice(1) : "";
+  const options = menu ? commands.filter((item) => item.name.startsWith(query)) : [];
+  const parsed = parseDraft(draft);
   const [images, setImages] = useState<Attachment[]>([]);
   const strip = useRef<HTMLDivElement>(null);
   const newest = images.at(-1)?.path;
@@ -84,16 +85,44 @@ function CtoChat({
     if (strip.current) strip.current.scrollLeft = strip.current.scrollWidth;
   }, [newest]);
   const [pending, setPending] = useState(0);
-  const promptText = [draft.trim(), ...images.map((image) => image.path)].filter(Boolean).join("\n");
+  const promptText = [parsed.text, ...images.map((image) => image.path)].filter(Boolean).join("\n");
   const [override, setOverride] = useState<Selection | null>();
-  const selection = selectionFor(routing, draft, override);
+  const completing = menu && options.length > 0 && /^\/\w*$/.test(draft) && draft !== "/" + options[index]?.name;
+  const selection = selectionFor(routing, completing ? "" : parsed.text, override);
   const limit = selection ? (routing.data?.maxText ?? 8000) : 8000;
   const loading = !routing.data && !routing.failed;
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const box = input.current;
+    if (!box || globalThis.CSS?.supports?.("field-sizing", "content")) return;
+    box.style.height = "auto";
+    box.style.height = box.scrollHeight + "px";
+  }, [draft]);
   const offline = useStore((s) => s.offline);
   const prefix = useRef("");
+  const choose = (item: (typeof commands)[number]) => {
+    setIndex(0);
+    setCursor(-1);
+    setMenu(item.name === "help");
+    setNotice("");
+    const body = draft.replace(/^\/\w+\s*|^\/$/, (match) =>
+      match === "/" || commands.some((c) => match.trim() === "/" + c.name) || /^\/\w*$/.test(draft) ? "" : match,
+    );
+    if (item.name === "models" && loading) {
+      setNotice("Models are loading. Try again shortly.");
+      return;
+    }
+    if (item.prompt) {
+      setDraft("/" + item.name + " " + body);
+      input.current?.focus();
+    } else {
+      if (/^\/\w*$/.test(draft)) setDraft("");
+      if (item.name !== "help") navigate(item.name);
+      else input.current?.focus();
+    }
+  };
   const paste = async (files: File[]) => {
     if (!files.length || busy) return;
     if (files.some((file) => !file.type.startsWith("image/") || file.size > LIVE_UPLOAD_MAX_BYTES)) {
@@ -113,15 +142,39 @@ function CtoChat({
   };
   const suggest: Prepare = (prompt) => {
     if (busy) return;
-    const body = draft.startsWith(prefix.current) ? draft.slice(prefix.current.length) : draft;
+    const goal = prefix.current && draft.startsWith(prefix.current) ? draft.slice(prefix.current.length) : parsed.text;
     prefix.current = prompt;
-    setDraft(prompt + body);
+    setMenu(false);
+    setCursor(-1);
+    setDraft(prompt + goal);
     setNotice("");
     input.current?.focus();
   };
   useImperativeHandle(prepare, () => suggest);
+  const invalid = parsed.local ? parsed.missing : parsed.missing && !images.length;
+  const disabled =
+    busy || (!parsed.local && (offline || pending > 0 || !promptText || loading || promptText.length > limit));
   const send = async () => {
-    if (!promptText || pending || busy || offline || loading || promptText.length > limit) return;
+    if (disabled) return;
+    if (completing) {
+      choose(options[index]);
+      return;
+    }
+    if (invalid) {
+      setNotice(parsed.local ? "This command takes no arguments." : "Add a task or paste an image.");
+      return;
+    }
+    if (draft.trim() === "/") {
+      setIndex(0);
+      setMenu(true);
+      return;
+    }
+    if (parsed.local) {
+      choose(commands.find((item) => item.name === parsed.local)!);
+      setDraft("");
+      return;
+    }
+    setMenu(false);
     setBusy(true);
     setNotice("");
     try {
@@ -135,6 +188,8 @@ function CtoChat({
       if (!reply?.ok) throw Error();
       prefix.current = "";
       setOverride(undefined);
+      if (draft.trim()) setHistory((items) => [draft, ...items.filter((item) => item !== draft)].slice(0, 30));
+      setCursor(-1);
       setDraft("");
       setImages([]);
       setNotice("Sent to CTO");
@@ -142,12 +197,36 @@ function CtoChat({
       setNotice("Delivery unconfirmed. Check the CTO conversation before retrying.");
     } finally {
       setBusy(false);
+      requestAnimationFrame(() => input.current?.focus());
     }
   };
   return (
     <>
       <Thread messages={messages} working={workingLine(cto.now[0] || session)} />
       <form
+        onClick={(e) => {
+          if (!(e.target as Element).closest(".cto-preview")) {
+            const preview = e.currentTarget.querySelector<HTMLDetailsElement>(".cto-preview[open]");
+            if (preview) preview.open = false;
+          } else setMenu(false);
+        }}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) {
+            setMenu(false);
+            const preview = e.currentTarget.querySelector<HTMLDetailsElement>(".cto-preview[open]");
+            if (preview) preview.open = false;
+          }
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            const preview = e.currentTarget.querySelector<HTMLDetailsElement>(".cto-preview[open]");
+            if (preview) {
+              preview.open = false;
+              e.stopPropagation();
+              input.current?.focus();
+            }
+          }
+        }}
         onSubmit={(e) => {
           e.preventDefault();
           void send();
@@ -155,11 +234,27 @@ function CtoChat({
       >
         <div className="cto-toolbar">
           <div className="cto-tools">
-            {Object.entries(prompts).map(([label, prompt]) => (
-              <button key={label} type="button" disabled={busy} onClick={() => suggest(prompt)}>
-                {label}
-              </button>
-            ))}
+            <button
+              className="cto-commands"
+              type="button"
+              aria-label="Commands"
+              aria-expanded={!!options.length}
+              onClick={() => {
+                setMenu(!menu);
+                setIndex(0);
+                input.current?.focus();
+              }}
+              disabled={busy}
+            >
+              /
+            </button>
+            <RoutePreview
+              routing={routing}
+              selection={selection}
+              override={override}
+              setOverride={setOverride}
+              busy={busy}
+            />
           </div>
           {images.length > 0 && (
             <div className="cto-images" ref={strip} aria-label="Pasted images" role="group">
@@ -174,56 +269,101 @@ function CtoChat({
             </div>
           )}
         </div>
-        <RoutePreview
-          routing={routing}
-          selection={selection}
-          override={override}
-          setOverride={setOverride}
-          busy={busy}
-        />
-        <textarea
-          onPaste={(event) => {
-            // Rich editors can include a bitmap fallback for copied text.
-            if (!event.clipboardData.getData("text/plain")) void paste(filesFromPaste(event.nativeEvent));
-          }}
-          ref={input}
-          disabled={busy}
-          aria-label="Message CTO"
-          maxLength={8000}
-          rows={3}
-          placeholder="Describe your goal, paste an image or follow up on a request…"
-          value={draft}
-          onChange={(e) => {
-            setDraft(e.target.value);
-            setNotice("");
-          }}
-          onKeyDown={(e) => {
-            if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-              e.preventDefault();
-              void send();
-            }
-          }}
-        />
-        <div className="cto-send">
-          <span role="status">
-            {offline
-              ? "Host offline"
-              : pending
-                ? "Uploading image…"
-                : notice ||
-                  (loading
-                    ? "Loading…"
-                    : promptText.length > limit
-                      ? `Shorten by ${promptText.length - limit} characters`
-                      : "Ctrl / ⌘ + Enter to send")}
-          </span>
-          <button
-            disabled={offline || busy || pending > 0 || !promptText || loading || promptText.length > limit}
-            type="submit"
-          >
-            {busy ? "Sending…" : "Send to CTO"}
-          </button>
+        {options.length > 0 && (
+          <div className="cto-menu" aria-label="CTO commands" role="listbox" id="cto-commands">
+            <small role="presentation">↑ ↓ select · Tab complete · Esc close</small>
+            {options.map((item, i) => (
+              <button
+                key={item.name}
+                id={"cto-command-" + item.name}
+                type="button"
+                role="option"
+                aria-selected={index === i}
+                onClick={() => choose(item)}
+              >
+                <b>/{item.name}</b>
+                <span>{item.description}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="cto-prompt">
+          <span aria-hidden="true">❯</span>
+          <textarea
+            onPaste={(event) => {
+              // Rich editors can include a bitmap fallback for copied text.
+              if (!event.clipboardData.getData("text/plain")) void paste(filesFromPaste(event.nativeEvent));
+            }}
+            ref={input}
+            disabled={busy}
+            aria-label="Message CTO"
+            maxLength={8000}
+            autoFocus={typeof matchMedia !== "undefined" && matchMedia("(pointer:fine)").matches}
+            title="Enter to send · Shift+Enter for a new line · ↑ for history"
+            rows={1}
+            aria-controls={options.length ? "cto-commands" : undefined}
+            aria-activedescendant={options[index] ? "cto-command-" + options[index].name : undefined}
+            placeholder="Message CTO or type / for commands"
+            value={draft}
+            onChange={(e) => {
+              setCursor(-1);
+              setMenu(/^\/\w*$/.test(e.target.value));
+              setIndex(0);
+              setDraft(e.target.value);
+              setNotice("");
+            }}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.shiftKey) return;
+              const step = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
+              const atBoundary =
+                step < 0
+                  ? !draft.slice(0, e.currentTarget.selectionStart).includes("\n")
+                  : !draft.slice(e.currentTarget.selectionEnd).includes("\n");
+              if (menu && e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
+                setMenu(false);
+                if (draft === "/") setDraft("");
+              } else if (options.length && step) {
+                e.preventDefault();
+                const next = (index + step + options.length) % options.length;
+                setIndex(next);
+                document.getElementById("cto-command-" + options[next].name)?.scrollIntoView?.({ block: "nearest" });
+              } else if (
+                options[index] &&
+                (e.key === "Tab" || (e.key === "Enter" && draft !== "/" + options[index].name))
+              ) {
+                e.preventDefault();
+                choose(options[index]);
+              } else if (step && history.length && (!draft || cursor >= 0) && atBoundary) {
+                e.preventDefault();
+                const next = Math.max(-1, Math.min(history.length - 1, cursor - step));
+                setCursor(next);
+                setDraft(history[next] || "");
+              } else if (e.key === "Enter") {
+                e.preventDefault();
+                void send();
+              }
+            }}
+          />
+          <div className="cto-send">
+            <button type="submit" aria-label="Send to CTO" title="Send (Enter)" disabled={disabled}>
+              {busy ? "…" : "↵"}
+            </button>
+          </div>
         </div>
+        <span className="cto-notice" role="status">
+          {offline
+            ? "Host offline"
+            : pending
+              ? "Uploading image…"
+              : notice ||
+                (loading
+                  ? "Loading…"
+                  : promptText.length > limit
+                    ? `Shorten by ${promptText.length - limit} characters`
+                    : "")}
+        </span>
       </form>
     </>
   );
@@ -274,40 +414,92 @@ function HostWorkspace() {
   const prepare = useRef<Prepare>(null);
   const state = useStore((s) => s.state);
   const node = useStore((s) => s.node);
+  const [board, setBoard] = useState(false);
+  const sessionsHeading = useRef<HTMLHeadingElement>(null);
+  const work = useRef<HTMLElement>(null);
+  const models = useRef<HTMLButtonElement>(null);
+  const decisions = useRef<HTMLButtonElement>(null);
   if (!state) return <p>Loading CTO…</p>;
   const candidates = state.cards.filter((c) => typeof c.cto_pane === "string" && c.sessions.length);
   const cto = candidates.length === 1 ? candidates[0] : undefined;
   const sessions = state.cards.filter((c) => !c.cto_pane).sort((a, b) => Number(needsHuman(b)) - Number(needsHuman(a)));
-  const tasks = cto ? ctoTodoTasks([{ id: node, label: node, state }], cto).reverse() : [];
+  const tasks = cto ? [...ctoTodoTasks([{ id: node, label: node, state }], cto)].reverse() : [];
   const active = tasks.filter((t) => t.status !== "done");
   const done = tasks.filter((t) => t.status === "done");
+  const terminal = () => {
+    if (!cto) return;
+    store.set({ tab2: "terminal" });
+    openCard(cto.key, true);
+  };
+  const navigate = (name: string) => {
+    if (name === "terminal") return terminal();
+    if (name === "models") return models.current?.click();
+    if (name === "decisions") return decisions.current?.click();
+    setBoard(true);
+    requestAnimationFrame(() => {
+      if (name === "sessions") sessionsHeading.current?.focus();
+      else if (work.current) {
+        work.current.scrollTop = 0;
+        work.current.focus();
+      }
+    });
+  };
+  const suggest: Prepare = (prompt) => {
+    setBoard(false);
+    prepare.current?.(prompt);
+  };
   return (
-    <div className="cto-space" key={node}>
+    <div
+      className="cto-space"
+      key={node}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && board && !document.querySelector("dialog[open]")) {
+          setBoard(false);
+          e.stopPropagation();
+        }
+      }}
+    >
       <section className="cto-chat" aria-label="CTO conversation">
-        <div className="cto-heading">
-          <h1>CTO</h1>
-          {cto && (
+        <HeaderActions>
+          <div className="cto-heading">
             <button
-              onClick={() => {
-                store.set({ tab2: "terminal" });
-                openCard(cto.key, true);
-              }}
+              onClick={() => (board ? setBoard(false) : navigate("work"))}
+              aria-expanded={board}
+              aria-controls="cto-board"
             >
-              Terminal
+              Work{active.length ? " " + active.length : ""}
             </button>
-          )}
-          <ModelSettings routing={routing} />
-          <DecisionInbox />
-        </div>
+            <DecisionInbox trigger={decisions} />
+            <ModelSettings routing={routing} trigger={models} />
+            {cto && <button onClick={terminal}>Terminal</button>}
+          </div>
+        </HeaderActions>
         {cto ? (
-          <CtoChat routing={routing} prepare={prepare} key={cto.key} cto={cto} pane={String(cto.cto_pane)} />
+          <CtoChat
+            navigate={navigate}
+            routing={routing}
+            prepare={prepare}
+            key={cto.key}
+            cto={cto}
+            pane={String(cto.cto_pane)}
+          />
         ) : candidates.length ? (
           <p>Multiple CTO sessions found. Choose a session in Agents.</p>
         ) : (
           <StartCto />
         )}
       </section>
-      <section className="cto-board" aria-label="Work on this host">
+      <section
+        hidden={!board}
+        ref={work}
+        id="cto-board"
+        tabIndex={-1}
+        className="cto-board"
+        aria-label="Work on this host"
+      >
+        <button className="cto-close" aria-label="Close work" onClick={() => setBoard(false)}>
+          ×
+        </button>
         <h2>
           Open requests <span>{active.length}</span>
         </h2>
@@ -330,7 +522,7 @@ function HostWorkspace() {
             <button
               className="cto-suggest"
               onClick={() =>
-                prepare.current?.(
+                suggest(
                   `Follow up on request ${t.id}. Check the owner, progress and blockers before taking further action.\n`,
                 )
               }
@@ -349,11 +541,11 @@ function HostWorkspace() {
             ))}
           </details>
         )}
-        <h2>
+        <h2 ref={sessionsHeading} tabIndex={-1}>
           Sessions <span>{sessions.length}</span>
         </h2>
         {sessions.map((card) => (
-          <SessionLink key={card.key} card={card} suggest={cto ? (prompt) => prepare.current?.(prompt) : undefined} />
+          <SessionLink key={card.key} card={card} suggest={cto ? suggest : undefined} />
         ))}
         {!sessions.length && <p>No other sessions on this host.</p>}
       </section>
