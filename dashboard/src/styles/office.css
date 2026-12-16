@@ -20,16 +20,28 @@
   gap: 8px;
 }
 
+html.office-page body {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+html.office-page body > header {
+  flex: none;
+}
+html.office-page #main {
+  flex: 1;
+  min-height: 0;
+}
 .office-view {
   display: flex;
   gap: 8px;
-  height: calc(100vh - 49px);
+  height: 100%;
   min-height: 0;
-  padding: 8px;
+  padding: 0;
   box-sizing: border-box;
 }
 
-/* Right of the running sessions: the toolbar, the office page and, when open, an agent's window over them. */
+/* Right of the running sessions: the office page and, when open, an agent's window over them. */
 .office-pane {
   position: relative;
   display: flex;
@@ -58,8 +70,7 @@
 
 /* Fullscreen from an agent window takes the whole Office: running sessions, the window and its sidebar. */
 .office-view:fullscreen {
-  height: 100vh;
-  padding: 8px;
+  height: 100dvh;
   background: var(--bg);
 }
 
@@ -71,6 +82,10 @@
   padding: 0 !important;
   gap: 8px !important;
   height: 100% !important;
+}
+/* Hide only the embedded title and counts. Decisions remain in the canvas controls. */
+.office-paperclip > div > div:first-child:has(> div > h1) {
+  display: none !important;
 }
 .office-paperclip > div > div[style*="position: relative"] {
   flex: 1 1 auto !important;
@@ -1489,20 +1504,6 @@ html.office-page aside#panel {
   margin: 0;
   font-size: 0.8rem;
   color: #2f8a52;
-}
-
-/* One toolbar row under the board: find and magnify, then the team buttons. */
-.office-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 8px 16px;
-  margin-bottom: 8px;
-}
-
-.office-toolbar .office-zoom,
-.office-toolbar .office-camera {
-  margin-bottom: 0;
 }
 
 /* The board: the numbers on the left, the bottlenecks beside them on a wide screen. */

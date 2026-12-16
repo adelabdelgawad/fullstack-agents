@@ -3,11 +3,12 @@
 import { useState, type ReactNode } from "react";
 import "../styles/column.css";
 
-function readOpen(storageKey: string): boolean {
+function readOpen(storageKey: string, defaultOpen: boolean): boolean {
   try {
-    return localStorage.getItem(storageKey) !== "0";
+    const saved = localStorage.getItem(storageKey);
+    return saved === null ? defaultOpen : saved !== "0";
   } catch {
-    return true;
+    return defaultOpen;
   }
 }
 
@@ -18,11 +19,12 @@ type Props = {
   side: "left" | "right";
   storageKey: string;
   className?: string;
+  defaultOpen?: boolean;
   children: ReactNode;
 };
 
-export function CollapsibleColumn({ label, side, storageKey, className = "", children }: Props) {
-  const [open, setOpen] = useState(() => readOpen(storageKey));
+export function CollapsibleColumn({ label, side, storageKey, className = "", defaultOpen = true, children }: Props) {
+  const [open, setOpen] = useState(() => readOpen(storageKey, defaultOpen));
   const toggle = () => {
     setOpen(!open);
     try {

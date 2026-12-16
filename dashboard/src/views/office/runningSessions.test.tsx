@@ -39,3 +39,19 @@ it("starts collapsed when the choice was saved collapsed", () => {
   expect(element.querySelector(".office-roster.is-collapsed .col-strip")).not.toBeNull();
   act(() => root.unmount());
 });
+
+it("leaves the floor wide on phones and respects an explicitly opened roster", () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(max-width: 640px)" }));
+  const element = document.createElement("div");
+  const root = createRoot(element);
+  try {
+    act(() => root.render(<RunningSessions slot={() => {}} />));
+    expect(element.querySelector(".col-strip")).not.toBeNull();
+    act(() => element.querySelector<HTMLButtonElement>(".col-strip")!.click());
+    act(() => root.render(<RunningSessions key="again" slot={() => {}} />));
+    expect(element.querySelector(".office-roster-slot")).not.toBeNull();
+  } finally {
+    act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});

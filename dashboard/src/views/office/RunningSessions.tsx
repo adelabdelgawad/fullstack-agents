@@ -7,6 +7,7 @@ export function RunningSessions({ slot }: { slot: (element: HTMLElement | null) 
       label="Running Sessions"
       side="left"
       storageKey="office:running-sessions:open"
+      defaultOpen={!window.matchMedia?.("(max-width: 640px)").matches}
       className="office-roster"
     >
       <div className="office-roster-slot" ref={slot} />

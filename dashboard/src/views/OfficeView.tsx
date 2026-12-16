@@ -300,7 +300,7 @@ const officeFullscreen = (event: MouseEvent<HTMLElement>) => {
 
 function OfficeBuilding({ hosts }: { hosts: OfficeHost[] }) {
   const model = useOfficeBuilding(hosts);
-  const { menu, setMenu, go } = model;
+  const { go } = model;
   const state = useStore((s) => s.state);
   const render = (tab: AgentTab, agentId: string, close: () => void) => agentTab(model, state, tab, agentId, close);
   const [roster, setRoster] = useState<HTMLElement | null>(null);
@@ -314,19 +314,6 @@ function OfficeBuilding({ hosts }: { hosts: OfficeHost[] }) {
     >
       <RunningSessions slot={setRoster} />
       <div className="office-pane" ref={setPane}>
-        <div className="office-toolbar">
-          <button
-            type="button"
-            aria-haspopup="menu"
-            aria-expanded={menu?.key === CTO_TEAM}
-            onClick={(event) => {
-              const box = event.currentTarget.getBoundingClientRect();
-              setMenu({ key: CTO_TEAM, x: box.left, y: box.bottom });
-            }}
-          >
-            Office menu
-          </button>
-        </div>
         <AgentTabsProvider
           value={{
             render,
