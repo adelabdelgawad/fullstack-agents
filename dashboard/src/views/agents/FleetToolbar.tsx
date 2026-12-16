@@ -1,4 +1,4 @@
-import { RetroButton, RetroInput } from "../../components/RetroControls";
+import { RetroInput } from "../../components/RetroControls";
 import { setFleet, useStore } from "../../store";
 import { SummaryToggle } from "./FleetTiles";
 
@@ -20,18 +20,17 @@ export function FleetToolbar({ shown, total }: { shown: number; total: number })
   const fleet = useStore((state) => state.fleet);
   return (
     <div className="fleet-toolbar">
-      <div className="fseg" role="group">
+      <select
+        aria-label="Filter by status"
+        value={fleet.filter}
+        onChange={(event) => setFleet({ filter: event.target.value })}
+      >
         {FILTERS.map(([key, label]) => (
-          <RetroButton
-            key={key}
-            data-ffilter={key}
-            aria-pressed={fleet.filter === key}
-            onClick={() => setFleet({ filter: key })}
-          >
-            {label}
-          </RetroButton>
+          <option key={key} value={key}>
+            {key === "all" ? "All statuses" : label}
+          </option>
         ))}
-      </div>
+      </select>
       <label>
         Sort{" "}
         <select id="fsort" value={fleet.sort} onChange={(event) => setFleet({ sort: event.target.value })}>

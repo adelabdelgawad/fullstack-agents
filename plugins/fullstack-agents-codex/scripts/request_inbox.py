@@ -83,6 +83,26 @@ def _mark_capture_failed(cwd, error):
         pass
 
 
+def _simple_question(text):
+    """Only a single informational question. Leave mixed requests and commands for the lead."""
+    question = text.strip().lower()
+    if not re.fullmatch(r"[a-z0-9 '_]{1,359}\?", question) or re.search(r"\b(?:and|or|we|but|plus)\b", question):
+        return False
+    if not re.match(
+        r"^(?:so )?(?:what(?:'s| is| are| does| different| wins)|where (?:is|are|do i|will i)|"
+        r"how (?:does|do i|can i|could (?:i|that)|much|many)|which (?:one|version)|why (?:does|did))\b",
+        question,
+    ):
+        return False
+    return not re.search(
+        r"\b(?:please|then|also|instead|still|now|you|go ahead|let.s|approv|paus|stop|cancel|resum|"
+        r"continu|delet|remov|fix|add|implement|creat|chang|run|test|deploy|build|install|updat|"
+        r"drop|ship|reset|roll|renam|mov|migrat|upgrad|refactor|kill|rebase|"
+        r"push|commit|send|restart|writ|edit|merg|clean|switch|retry|revert|need|must|should)\w*",
+        question,
+    )
+
+
 def capture(hook):
     """Append `request.received` for a genuine prompt; idempotent on duplicate hook delivery. The read, duplicate
     check and append all happen under one held lock so two concurrent captures can neither pick the same id nor
@@ -112,6 +132,9 @@ def capture(hook):
             if host_id is not None and _mid_turn(events, session, host_id):
                 fields["mid_turn"] = True
             coordination_log.append_locked(path, session, "request.received", **fields)
+            if not fields.get("mid_turn") and not fields.get("origin") and _simple_question(text):
+                coordination_log.append_locked(path, session, "request.classified", id=rid,
+                                               **{"as": "other", "note": "Informational question", "rows": []})
             return rid
     except OSError as error:
         _mark_capture_failed(cwd, error)

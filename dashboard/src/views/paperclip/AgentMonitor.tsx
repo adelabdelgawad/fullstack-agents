@@ -13,7 +13,6 @@ import { formatSpend } from "../../../vendor/paperclip-office/src/shared/cost.js
 import type { AgentDetail } from "../../../vendor/paperclip-office/src/worker/agent-detail.js";
 
 const POLL_MS = 4000;
-const POWER_OFF_MS = 220;
 
 const LED_COLOR: Record<OfficeState | "stuck", string> = {
   working: "oklch(72% 0.15 75)",
@@ -25,17 +24,6 @@ const LED_COLOR: Record<OfficeState | "stuck", string> = {
 
 const TABS = ["Information", "Console", "Chat", "Herdr", "Status", "Issues", "Runs", "Tasks"] as const;
 type Tab = (typeof TABS)[number];
-const TAB_ICON: Record<Tab, string> = {
-  Information: "ⓘ",
-  Console: "⌨",
-  Chat: "✉",
-  Herdr: "▦",
-  Status: "▣",
-  Issues: "≡",
-  Runs: "▶",
-  Tasks: "☑",
-};
-
 export function ago(iso: string | null): string {
   if (!iso) return "";
   const min = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60_000));
@@ -161,41 +149,30 @@ function MonitorDesktop({
   return (
     <div className="am-desktop">
       <div className="am-topbar">
-        <span className="am-led" style={{ background: led, boxShadow: `0 0 6px 1px ${led}` }} aria-hidden="true" />
+        <span className="am-led" style={{ background: led }} aria-hidden="true" />
         <span className="am-topbar-name">{agent.name}</span>
         <span className="am-badge">{office.levelName}</span>
         <span className="am-topbar-spacer" />
         <span className="am-clock">{clock.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
         <FullscreenButton />
-        <button type="button" className="am-icon am-window-close" onClick={onClose} aria-label="Close monitor" title="Close">
+        <button
+          type="button"
+          className="am-icon am-window-close"
+          onClick={onClose}
+          aria-label="Close monitor"
+          title="Close"
+        >
           ✕
         </button>
       </div>
       <div className="am-body">
-        <div className="am-dock" role="tablist" aria-label="Agent views">
-          {(tabsFor ? tabsFor(agentId) : TABS).map((t) => (
-            <button
-              key={t}
-              role="tab"
-              aria-selected={tab === t}
-              className={`am-dock-item${tab === t ? " is-active" : ""}`}
-              onClick={() => setTab(t)}
-            >
-              <span className="am-dock-icon" aria-hidden="true">
-                {TAB_ICON[t]}
-              </span>
-              <span className="am-dock-label">{t}</span>
-            </button>
-          ))}
-        </div>
         <div className="am-window">
           <div className="am-window-titlebar">
-            <span className="am-dots" aria-hidden="true">
-              <i />
-              <i />
-              <i />
-            </span>
-            <span className="am-window-title">{tab}</span>
+            <select aria-label="Agent view" value={tab} onChange={(event) => setTab(event.currentTarget.value as Tab)}>
+              {(tabsFor ? tabsFor(agentId) : TABS).map((t) => (
+                <option key={t}>{t}</option>
+              ))}
+            </select>
           </div>
           <div className={`am-window-body${tab !== "Status" ? " am-dashboard" : ""}`}>
             {tab !== "Status" && render(tab, agentId, onClose)}
@@ -208,11 +185,7 @@ function MonitorDesktop({
 }
 
 function UpstreamTab({ tab, data }: { tab: Tab; data: AgentDetail }) {
-  return (
-    <>
-      {tab === "Status" && <StatusTab data={data} />}
-    </>
-  );
+  return <>{tab === "Status" && <StatusTab data={data} />}</>;
 }
 
 /** The browser's fullscreen state, followed as it changes (the button, Escape, F11). */
@@ -234,8 +207,10 @@ function FullscreenButton() {
   const own = Boolean(full && ref.current && full.contains(ref.current));
   const toggle = () => {
     if (own) void document.exitFullscreen();
-    else void (ref.current?.closest<HTMLElement>(".office-view") ?? ref.current?.closest<HTMLElement>(".am-backdrop"))
-      ?.requestFullscreen?.();
+    else
+      void (
+        ref.current?.closest<HTMLElement>(".office-view") ?? ref.current?.closest<HTMLElement>(".am-backdrop")
+      )?.requestFullscreen?.();
   };
   return (
     <button
@@ -252,32 +227,9 @@ function FullscreenButton() {
   );
 }
 
-/** Styled as a pixel-art desk monitor: charcoal bezel with a thick chin, neck, base and a CRT power animation. */
 export function AgentMonitor({ companyId }: { companyId: string }) {
   const selectedId = useStore((s) => s.selectedId);
-  const [renderedId, setRenderedId] = useState<string | null>(null);
-  const [poweredOn, setPoweredOn] = useState(false);
-
-  useEffect(() => {
-    if (selectedId) {
-      setRenderedId(selectedId);
-      const raf = requestAnimationFrame(() => setPoweredOn(true));
-      return () => cancelAnimationFrame(raf);
-    }
-    return undefined;
-  }, [selectedId]);
-
-  const close = () => {
-    setPoweredOn(false);
-    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    setTimeout(
-      () => {
-        useStore.setState({ selectedId: null });
-        setRenderedId(null);
-      },
-      reduced ? 0 : POWER_OFF_MS,
-    );
-  };
+  const close = () => useStore.setState({ selectedId: null });
 
   useEffect(() => {
     if (!selectedId) return;
@@ -288,22 +240,12 @@ export function AgentMonitor({ companyId }: { companyId: string }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [selectedId]);
 
-  if (!renderedId) return null;
+  if (!selectedId) return null;
 
-  return <MonitorShell renderedId={renderedId} poweredOn={poweredOn} companyId={companyId} close={close} />;
+  return <MonitorShell renderedId={selectedId} companyId={companyId} close={close} />;
 }
 
-function MonitorShell({
-  renderedId,
-  poweredOn,
-  companyId,
-  close,
-}: {
-  renderedId: string;
-  poweredOn: boolean;
-  companyId: string;
-  close(): void;
-}) {
+function MonitorShell({ renderedId, companyId, close }: { renderedId: string; companyId: string; close(): void }) {
   const { pane } = useOfficeSlots();
   const full = useFullscreenElement();
   // While something without the pane is fullscreen (the floor itself), only what is inside it shows: stay there.
@@ -312,21 +254,7 @@ function MonitorShell({
     <div className={`am-backdrop${docked ? " am-docked" : ""}`} onClick={close}>
       <style>{AM_CSS}</style>
       <div className="am-shell" onClick={(e) => e.stopPropagation()}>
-        <div className="am-bezel">
-          <div className="am-screen-area">
-            <div className={`am-crt${poweredOn ? " is-on" : ""}`}>
-              <div className="am-scanlines" aria-hidden="true" />
-              <div className="am-vignette" aria-hidden="true" />
-              <MonitorScreen key={renderedId} companyId={companyId} agentId={renderedId} onClose={close} />
-            </div>
-          </div>
-          <div className="am-chin">
-            <span className="am-chin-led" aria-hidden="true" />
-            <span className="am-chin-brand">paperclip</span>
-          </div>
-        </div>
-        <div className="am-neck" />
-        <div className="am-base" />
+        <MonitorScreen key={renderedId} companyId={companyId} agentId={renderedId} onClose={close} />
       </div>
     </div>
   );
@@ -341,19 +269,7 @@ const AM_CSS = `
 .am-backdrop:fullscreen .am-shell { width: 100vw; height: 100vh; }
 .am-icon { background: none; border: none; color: #9df0b0; cursor: pointer; font-family: inherit; font-size: 15px; line-height: 1; padding: 2px 4px; }
 .am-icon:hover, .am-icon:focus-visible { color: #eafff0; }
-.am-bezel { display: flex; flex-direction: column; flex: 1; min-height: 0; box-sizing: border-box; width: 100%; background: #2b2d31; border: 3px solid #17181a; box-shadow: 4px 4px 0 #17181a, inset 0 0 0 2px #3c3f45; padding: 14px 14px 0; }
-.am-screen-area { position: relative; width: 100%; flex: 1; min-height: 0; background: #000; overflow: hidden; border: 2px solid #101113; }
-.am-chin { display: flex; align-items: center; gap: 8px; padding: 8px 10px; }
-.am-chin-led { width: 8px; height: 8px; border-radius: 50%; background: #5fdc7a; box-shadow: 0 0 5px 1px #5fdc7a; flex: none; }
-.am-chin-brand { font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: #8a8d93; }
-.am-neck { width: 90px; height: 20px; background: #2b2d31; border: 3px solid #17181a; border-top: none; clip-path: polygon(15% 0, 85% 0, 100% 100%, 0 100%); }
-.am-base { width: 180px; height: 12px; background: #2b2d31; border: 3px solid #17181a; border-top: none; }
-.am-crt { position: absolute; inset: 0; transform: scaleY(0.02); opacity: 0; transition: transform 220ms ease-out, opacity 120ms ease-out; }
-.am-crt.is-on { transform: scaleY(1); opacity: 1; }
-@media (prefers-reduced-motion: reduce) { .am-crt { transition: none; transform: scaleY(1); opacity: 1; } }
-.am-scanlines { position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(255,255,255,0.035) 0px, rgba(255,255,255,0.035) 1px, transparent 1px, transparent 3px); mix-blend-mode: overlay; z-index: 2; }
-.am-vignette { position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 60px 12px rgba(0,0,0,0.85); z-index: 2; }
-.am-connecting { color: #5fdc7a; padding: 20px; font-size: 13px; }
+.am-window-titlebar select { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; font: 14px system-ui; }
 .am-desktop { position: absolute; inset: 0; display: flex; flex-direction: column; background: #03170c; color: #c9ffd6; font-size: 12px; }
 .am-topbar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: #051f10; border-bottom: 1px solid #1f4a2c; flex: none; }
 .am-led { width: 8px; height: 8px; border-radius: 50%; flex: none; }
@@ -362,15 +278,8 @@ const AM_CSS = `
 .am-topbar-spacer { flex: 1; }
 .am-clock { color: #5fdc7a99; }
 .am-body { flex: 1; display: flex; min-height: 0; }
-.am-dock { display: flex; flex-direction: column; gap: 2px; padding: 8px 4px; background: #02130a; border-right: 1px solid #1f4a2c; flex: none; overflow-y: auto; }
-.am-dock-item { display: flex; flex-direction: column; align-items: center; gap: 2px; background: none; border: 1px solid transparent; color: #5fdc7a99; cursor: pointer; padding: 6px 8px; font-family: inherit; font-size: 9px; }
-.am-dock-item.is-active { color: #eafff0; border-color: #1f4a2c; background: #0a2a16; }
-.am-dock-icon { font-size: 14px; }
 .am-window { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .am-window-titlebar { display: flex; align-items: center; gap: 8px; padding: 5px 8px; background: #0a2a16; border-bottom: 1px solid #1f4a2c; flex: none; }
-.am-dots { display: flex; gap: 3px; }
-.am-dots i { width: 6px; height: 6px; border-radius: 50%; background: #1f4a2c; display: block; }
-.am-window-title { color: #9df0b0; flex: 1; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
 .am-window-body { flex: 1; overflow-y: auto; padding: 12px; scrollbar-width: thin; scrollbar-color: #1f4a2c #02130a; }
 .am-window-body::-webkit-scrollbar { width: 8px; }
 .am-window-body::-webkit-scrollbar-track { background: #02130a; }
@@ -389,10 +298,7 @@ const AM_CSS = `
 .am-terminal { white-space: pre-wrap; word-break: break-word; background: #02130a; border: 1px solid #1f4a2c; padding: 10px; font-size: 12px; color: #9df0b0; margin: 0; }
 .am-neck, .am-base { display: none; }
 .am-dashboard { background: var(--bg); color: var(--ink); font-family: var(--font-sans, sans-serif); }
-.am-crt:has(.am-dashboard) .am-scanlines, .am-crt:has(.am-dashboard) .am-vignette { display: none; }
 @media (max-width: 480px) {
   .am-body { flex-direction: column; }
-  .am-dock { flex-direction: row; width: 100%; border-right: none; border-bottom: 1px solid #1f4a2c; overflow-x: auto; overflow-y: hidden; }
-  .am-dock-item { flex-direction: row; }
 }
 `;

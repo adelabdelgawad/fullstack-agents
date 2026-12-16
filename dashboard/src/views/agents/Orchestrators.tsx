@@ -175,7 +175,10 @@ export function Orchestrators({ cards, total }: { cards: Card[]; total: number }
         )}
       </div>
       <div id="orc-legend">
-        <Legend />
+        <details>
+          <summary>Model and status key</summary>
+          <Legend />
+        </details>
       </div>
     </>
   );

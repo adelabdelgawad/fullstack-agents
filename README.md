@@ -34,6 +34,10 @@ There is also a version for Codex: see [Codex setup](docs/codex.md).
 
 ## The workflow
 
+Common single English questions such as “How does the dashboard work?” stay in the request
+history and skip manual classification. Mixed prompts, commands and follow-ups flagged as
+mid-turn still use the usual checks.
+
 | Path | When | What happens |
 |------|------|--------------|
 | **Short** | Questions, research, small safe fixes | Read the right guide, fix, check, review the change |
@@ -91,6 +95,10 @@ hands the task to a fresh conversation with nothing lost.
 
 ## The dashboard
 
+Use the view menu at the top left to switch between Agents, Herdr, History and Office.
+Open **Options** for favourites, activity, host management and wall mode. **Show summary**
+expands the usage cards. Saved visibility preferences carry over.
+
 Open **Agents → Decisions** to review waiting sessions, consult Codex and Claude Opus together, answer CTO questions and inspect reported evidence. The [CLI and dashboard guide](docs/CTO_DECISIONS.md) covers the same workflow from a terminal.
 
 Type `/dashboard` to open one page that shows every AI session on your machine.
@@ -106,7 +114,7 @@ Type `/dashboard` to open one page that shows every AI session on your machine.
 [Herdr](https://github.com/ogulcancelik/herdr) runs many AI sessions side by side in one terminal.
 The dashboard is built for it: open any card and the **Terminal** tab shows that session's real,
 live terminal in the browser. You can read it, type into it and answer it from the same page — no
-switching windows. The **Herdr** tab opens your whole Herdr workspace in the browser, so you can
+switching windows. The **Herdr** view opens your whole Herdr workspace in the browser, so you can
 watch and drive every session from any machine on your network.
 
 ![A card opened on its Terminal tab: the session's live Herdr terminal inside the dashboard](docs/images/dashboard-herdr-terminal.png)
@@ -167,11 +175,11 @@ More: [Token efficiency](docs/token-efficiency.md).
 
 The task list, team board, file locks and dashboard also run on native Windows (Python 3.11 or newer). Linux
 needs nothing extra; Windows needs one package to read running processes, and a second, optional one for the
-**Herdr** tab:
+**Herdr** view:
 
 ```powershell
 python -m pip install psutil      # required: session and process discovery
-python -m pip install pywinpty    # optional: the Herdr tab (without it the tab shows this install line)
+python -m pip install pywinpty    # optional: the Herdr view (without it the view shows this install line)
 ```
 
 Start the dashboard with `python <plugin>\scripts\fsa-dashboard start` (or `serve` to keep it in the window).

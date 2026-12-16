@@ -21,7 +21,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("renders dashboard tabs first and clears selection on Escape", () => {
+it("renders a compact view picker and clears selection on Escape", () => {
   vi.useFakeTimers();
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => setTimeout(callback, 0));
   vi.stubGlobal("cancelAnimationFrame", clearTimeout);
@@ -65,8 +65,8 @@ it("renders dashboard tabs first and clears selection on Escape", () => {
       ),
     );
     expect(useStore.getState().fullscreenAgentId).toBe("worker");
-    const tabs = element.querySelectorAll<HTMLButtonElement>('[role="tab"]');
-    expect(Array.from(tabs).map((tab) => tab.querySelector(".am-dock-label")?.textContent)).toEqual([
+    const views = element.querySelector<HTMLSelectElement>('select[aria-label="Agent view"]')!;
+    expect(Array.from(views.options, (option) => option.value)).toEqual([
       "Information",
       "Console",
       "Chat",
@@ -75,19 +75,24 @@ it("renders dashboard tabs first and clears selection on Escape", () => {
       "Runs",
       "Tasks",
     ]);
-    expect(
-      Array.from(tabs)
-        .slice(0, 2)
-        .map((tab) => tab.textContent),
-    ).toEqual(["ⓘInformation", "⌨Console"]);
+    expect(element.querySelector(".am-crt")).toBeNull();
     expect(render).toHaveBeenCalledWith("Information", "worker", expect.any(Function));
-    act(() => tabs[1].click());
+    act(() => {
+      views.selectedIndex = 1;
+      views.dispatchEvent(new Event("change", { bubbles: true }));
+    });
     expect(render).toHaveBeenCalledWith("Console", "worker", expect.any(Function));
-    act(() => tabs[4].click());
+    act(() => {
+      views.selectedIndex = 4;
+      views.dispatchEvent(new Event("change", { bubbles: true }));
+    });
     expect(element.textContent).toContain("User prompt");
     expect(element.querySelector(".oi-title")?.textContent).toBe("Lead understanding");
     expect(Array.from(element.querySelectorAll("h3")).map((node) => node.textContent)).toEqual(["Open 1"]);
-    act(() => tabs[5].click());
+    act(() => {
+      views.selectedIndex = 5;
+      views.dispatchEvent(new Event("change", { bubbles: true }));
+    });
     expect(render).toHaveBeenCalledWith("Runs", "worker", expect.any(Function));
     act(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
     act(() => vi.advanceTimersByTime(250));
@@ -116,17 +121,16 @@ it("shows the CTO dock and renders Chat and Herdr inside the dashboard body", ()
         </AgentTabsProvider>,
       ),
     );
-    const tabs = Array.from(element.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
-    expect(tabs.map((tab) => tab.querySelector(".am-dock-label")?.textContent)).toEqual([
-      "Information",
-      "Chat",
-      "Herdr",
-    ]);
+    const views = element.querySelector<HTMLSelectElement>('select[aria-label="Agent view"]')!;
+    expect(Array.from(views.options, (option) => option.value)).toEqual(["Information", "Chat", "Herdr"]);
     for (const [index, name] of [
       [1, "Chat"],
       [2, "Herdr"],
     ] as const) {
-      act(() => tabs[index].click());
+      act(() => {
+        views.selectedIndex = index;
+        views.dispatchEvent(new Event("change", { bubbles: true }));
+      });
       expect(render).toHaveBeenLastCalledWith(name, "cto", expect.any(Function));
       expect(element.querySelector(".am-window-body.am-dashboard")?.textContent).toBe("Dashboard view");
     }

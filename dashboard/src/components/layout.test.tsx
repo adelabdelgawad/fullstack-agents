@@ -46,6 +46,21 @@ function render(view: View): HTMLElement {
 }
 
 describe("shared view layout", () => {
+  it("dismisses the hosts dialog without leaving it hidden in Options", () => {
+    const result = render("agents");
+    const menu = result.querySelector<HTMLDetailsElement>(".hright details")!;
+    act(() => menu.querySelector("summary")!.click());
+    act(() => menu.querySelector<HTMLButtonElement>(".hosts-btn")!.click());
+    expect(document.querySelector(".hosts-modal")).not.toBeNull();
+    expect(menu.open).toBe(false);
+    act(() => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(document.querySelector(".hosts-modal")).toBeNull();
+    act(() => menu.querySelector("summary")!.click());
+    expect(document.querySelector(".hosts-modal")).toBeNull();
+  });
+
   it("uses page URLs and follows browser navigation", () => {
     const result = render("agents");
     for (const view of VIEWS) {
@@ -60,7 +75,7 @@ describe("shared view layout", () => {
       window.dispatchEvent(new PopStateEvent("popstate"));
     });
     expect(store.get().view).toBe("herdr");
-    expect(result.querySelector("#view-herdr")?.getAttribute("aria-selected")).toBe("true");
+    expect(result.querySelector("#view-herdr")?.getAttribute("aria-current")).toBe("page");
   });
 
   it.each(VIEWS)("recognizes direct %s links", (view) => {
@@ -88,11 +103,13 @@ describe("shared view layout", () => {
     vi.unstubAllGlobals();
   });
 
-  it.each(VIEWS)("renders the shared tabs and status on %s", (view) => {
+  it.each(VIEWS)("renders the collapsed navigation and status on %s", (view) => {
     const result = render(view);
-    const tabs = result.querySelectorAll('[role="tab"]');
-    expect(Array.from(tabs, (tab) => tab.getAttribute("aria-label"))).toEqual(["Agents", "Herdr", "History", "Office"]);
-    expect(result.querySelector(`#view-${view}`)?.getAttribute("aria-selected")).toBe("true");
+    const tabs = result.querySelectorAll('nav[aria-label="Dashboard view"] a');
+    expect(result.querySelectorAll("header details[open]")).toHaveLength(0);
+    expect(result.querySelectorAll("header details")).toHaveLength(2);
+    expect(Array.from(tabs, (tab) => tab.firstChild?.textContent)).toEqual(["Agents", "Herdr", "History", "Office"]);
+    expect(result.querySelector(`#view-${view}`)?.getAttribute("aria-current")).toBe("page");
     expect(result.querySelector("#view-agents .viewtab-count")?.textContent).toBe("2");
     expect(result.querySelector("#fwall")).not.toBeNull();
     expect(result.querySelector("#meta")).not.toBeNull();

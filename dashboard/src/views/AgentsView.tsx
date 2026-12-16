@@ -1,4 +1,3 @@
-import { DecisionInbox } from "./DecisionInbox";
 import { RetroButton } from "../components/RetroControls";
 import { fleetCompare, fleetMatches } from "../lib/cards";
 import { setFavOnly, setFleet, useStore } from "../store";
@@ -13,7 +12,6 @@ export function AgentsActions() {
     : "Favourites only";
   return (
     <>
-      <DecisionInbox />
       <RetroButton
         className="favsw"
         id="favsw"

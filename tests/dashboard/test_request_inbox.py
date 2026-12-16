@@ -369,6 +369,34 @@ class RequestCliTests(RequestInboxTestCase):
 
 
 class StopGuardHoldTests(RequestInboxTestCase):
+    def engines(self):
+        source = REPO / "plugins/fullstack-agents-codex/scripts/request_inbox.py"
+        spec = importlib.util.spec_from_file_location("codex_inbox", source)
+        codex = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(codex)
+        return (("claude", request_inbox), ("codex", codex))
+
+    def test_questions_skip_housekeeping_in_both_plugins(self):
+        for engine, inbox in self.engines():
+            rid = inbox.capture(self.hook("How could that be done from the web ?", engine, engine))
+            self.assertEqual("other", inbox._fold(self.events())[rid]["class"])
+            self.assertIsNone(inbox.oldest_unclassified(str(self.root), engine))
+            self.assertIsNone(stop_guard.decide(engine, str(self.root), "Open Decisions.", engine))
+            followup = inbox.capture(self.hook("What about the API?", engine, engine))
+            self.assertEqual(followup, inbox.oldest_unclassified(str(self.root), engine))
+
+    def test_work_and_control_questions_still_need_attention(self):
+        prompts = ["Could you fix the dashboard?", "What changed? Also deploy it.", "Why did it fail?\nRetry?",
+                   "Is it safe to delete?", "Do you approve?", "How about we pause?", "yes clean it",
+                   "Do it now?", "How about we switch to Postgres?", "Why not use Redis instead?",
+                   "Why is the button still red?", "What is the status and please update it?"]
+        prompts += ["What is the bug - purge the cache?", "What is the port: wipe the staging db?"]
+        prompts += ["What is wrong with the migration, and can we roll it back?", "What is the port and drop the old table?"]
+        for engine, inbox in self.engines():
+            for index, text in enumerate(prompts):
+                rid = inbox.capture(self.hook(text, engine + str(index), engine))
+                self.assertEqual("unclassified", inbox._fold(self.events())[rid]["class"])
+
     def test_decide_blocks_on_oldest_unclassified_request_even_when_paused(self):
         stop_guard.record_prompt(self.hook("stop everything", host_id="h1"))  # sets legacy paused=True
         reason = stop_guard.decide(SESSION, str(self.root), "", "claude")

@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { focusNode, reloadNodes, useStore } from "../store";
 
@@ -133,7 +134,7 @@ export function HostsButton() {
       <button type="button" className="hosts-btn" onClick={() => setOpen(true)} title="Link another host's dashboard">
         + Host
       </button>
-      {open && <HostsDialog close={() => setOpen(false)} />}
+      {open && createPortal(<HostsDialog close={() => setOpen(false)} />, document.body)}
     </>
   );
 }
