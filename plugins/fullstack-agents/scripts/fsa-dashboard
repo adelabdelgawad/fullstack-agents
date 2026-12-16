@@ -48,6 +48,7 @@ import request_inbox
 import scope_cards
 import cto_session
 import cto_web
+import cto_models
 import nodes
 import slash_commands
 REACT = HERE / "lib" / "dashboard-react"
@@ -190,7 +191,12 @@ def cto_send_args(body, snapshot):
     matches = [p for p in snapshot["panes"] if live_cto(p)]
     if len(matches) != 1 or body.get("kind") != "prompt":
         raise LookupError("CTO unavailable")
-    return herdr_send_args(body, {matches[0]["pane_id"]})
+    args = herdr_send_args(body, {matches[0]["pane_id"]})
+    if "selection" in body:
+        args[-1] = cto_models.annotate(args[-1], body["selection"])
+        if len(args[-1]) > 8000:
+            raise ValueError("CTO prompt too long")
+    return args
 
 
 def herdr_send_args(body, pane_ids):
@@ -3511,6 +3517,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(200, (REACT / "index.html").read_bytes(), "text/html; charset=utf-8", {"Set-Cookie": cookie})
         if url.path.startswith(nodes.PROXY_PREFIX):
             return self.node_proxy(url)
+        if url.path == "/api/cto/models":
+            try:
+                result = cto_models.settings()
+            except OSError:
+                return self.send(503, b"Cannot read routing rules", "text/plain")
+            return self.send(200, json.dumps(result).encode())
         if url.path == "/api/cto/inbox":
             return self.send(200, json.dumps(cto_web.state()).encode())
         if url.path == "/api/nodes":
@@ -3657,6 +3669,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.node_proxy(url)
         if self.authorised({}) and url.path in ("/api/nodes", "/api/nodes/remove"):
             return self.nodes_post(url.path)
+        if self.authorised({}) and url.path == "/api/cto/models":
+            valid, body = self.herdr_json_body()
+            if not valid:
+                return
+            try:
+                return self.send(200, json.dumps(cto_models.save(body)).encode())
+            except ValueError:
+                return self.send(400, b"Invalid routing rules", "text/plain")
+            except OSError:
+                return self.send(503, b"Cannot save routing rules", "text/plain")
         if self.authorised({}) and url.path == "/api/cto/inbox":
             valid, body = self.herdr_json_body()
             if not valid:

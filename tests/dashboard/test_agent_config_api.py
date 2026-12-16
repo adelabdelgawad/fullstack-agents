@@ -44,6 +44,37 @@ class AgentConfigApiTests(unittest.TestCase):
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.agents = Path(self.scratch.name) / "fullstack-agents" / "agents"
 
+    def test_cto_models_are_host_local_validated_and_bound_to_cto_prompts(self):
+        path = "/api/cto/models"
+        with patch.dict(os.environ, FSA_CTO_DIR=self.scratch.name):
+            self.assertEqual(403, self.call("GET", path, token="wrong")[0])
+            with patch.object(dash.cto_models, "settings", side_effect=PermissionError):
+                self.assertEqual(503, self.call("GET", path)[0])
+            settings = json.loads(self.call("GET", path)[1])
+            rules = settings["rules"]
+            rule = rules["implementation"]
+            self.assertTrue(rule["primary"].startswith("codex/"))
+            rule["reviewer"] = ""
+            self.assertEqual(200, self.call("POST", path, rules)[0])
+            self.assertEqual(rules, json.loads(self.call("GET", path)[1])["rules"])
+            pane = dict(pane_id="p", agent="claude", cwd=self.scratch.name, tab_label="cto")
+            body = dict(pane="p", kind="prompt", text="Build", selection=dict(task="implementation", rule=rule))
+            with self.assertRaises(ValueError):
+                dash.cto_send_args(dict(body, text="a"*8000), {"panes": [pane]})
+            dash.cto_send_args(dict(body, text="a"*settings["maxText"]), {"panes": [pane]})
+            args = dash.cto_send_args(body, {"panes": [pane]})
+            self.assertIn("implement " + rule["primary"], args[-1])
+            self.assertNotIn("independent review", args[-1])
+            self.assertEqual("Build", dash.herdr_send_args(body, {"p"})[-1])
+            rule["reviewer"] = "claude/claude-opus-5-5"
+            self.assertIn("independent review", dash.cto_send_args(body, {"panes": [pane]})[-1])
+            for invalid in (rule["primary"], "claude/bad;command", None, {}):
+                rule["reviewer"] = invalid
+                self.assertEqual(400, self.call("POST", path, rules)[0])
+                with self.assertRaises(ValueError):
+                    dash.cto_send_args(body, {"panes": [pane]})
+            self.assertFalse(self.agents.exists())
+
     def tearDown(self):
         self.server.shutdown()
         self.server.server_close()

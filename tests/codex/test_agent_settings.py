@@ -130,6 +130,14 @@ class DispatchTests(unittest.TestCase):
         runs = Path(self.case.manifest(result)["log"]).parent
         return json.loads((runs / f"{self.case.manifest(result)['run']}.meta.json").read_text())
 
+    def test_cto_worker_uses_selected_model_for_one_run_only(self):
+        result = subprocess.run([str(SCRIPTS / "fsa-cto-model"), "implement", "codex/gpt-6.1-sol", str(self.case.brief)],
+                                cwd=self.case.root, env={**self.case.env, "FSA_IMPLEMENTER": "claude"},
+                                capture_output=True, text=True, timeout=90)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.case.manifest(result)["model"], "gpt-6.1-sol")
+        self.assertFalse((self.case.home / ".claude/fullstack-agents/agents").exists())
+
     def test_session_settings_win_over_the_environment(self):
         meta = self.dispatch({"implementer": "codex", "models": {"codex_implement": "gpt-test-1"}},
                              FSA_IMPLEMENTER="claude", FSA_CODEX_MODEL_IMPLEMENT="gpt-env")

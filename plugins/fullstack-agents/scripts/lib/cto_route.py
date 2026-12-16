@@ -231,7 +231,7 @@ def busy_sessions(snap):
 
 
 def cmd_route(args):
-    return route(request_text(args.request), scope_cards.list_cards(), busy_sessions(cto_session.snapshot()))
+    return route(request_text(args.request).split("\n\n[CTO models · ", 1)[0], scope_cards.list_cards(), busy_sessions(cto_session.snapshot()))
 
 
 def cmd_relay(args):

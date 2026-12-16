@@ -60,6 +60,16 @@ built-in task tools are off for you.
 The receiving session records a relayed prompt with origin `cto:R<n>` and `origin_verified` true only when your log
 holds that request with the same words: that is why the message must carry the user's text unchanged.
 
+## Dashboard model choices
+
+When a CTO dashboard request includes a model selection, keep the selected primary and optional reviewer with that
+request. Use the installed plugin's `scripts/fsa-cto-model advise ENGINE/MODEL` with bounded nonsecret context on
+stdin for analysis. Treat model output as advice. For changes, delegate to the scoped lead as usual. The lead uses
+`scripts/fsa-cto-model implement ENGINE/MODEL BRIEF` for the bounded implementation, respecting project rules.
+Never run an implementer yourself or change the live session’s settings. Use trusted installed scripts only.
+When a reviewer is selected, require an independent assessment of the resulting plan or evidence before closing.
+Report which models actually ran, and any skipped step or failure. User approval and mandatory audits still apply.
+
 ## Other hosts' CTOs
 
 Linked hosts (the dashboard's nodes) each have their own CTO. When work belongs on another host, or the user asks you

@@ -211,3 +211,100 @@ html.cto-page #main {
 .cto-space .cto-row strong {
   font-weight: 600;
 }
+.cto-preview {
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 9px;
+}
+.cto-preview summary {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.cto-models {
+  max-height: 85dvh;
+  width: min(850px, 94vw);
+  box-sizing: border-box;
+  padding: 22px;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  font:
+    14px/1.5 system-ui,
+    sans-serif;
+}
+.cto-models::backdrop {
+  background: #020914aa;
+}
+.cto-models h2 {
+  font-size: 20px;
+  margin: 0;
+}
+.cto-models p {
+  color: var(--muted);
+  margin: 8px 0 18px;
+}
+.cto-models fieldset,
+.cto-preview fieldset {
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.cto-rule,
+.cto-preview fieldset {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2.6fr);
+  gap: 12px;
+  padding: 9px 0;
+}
+.cto-rule + .cto-rule {
+  border-top: 1px solid var(--line);
+}
+.cto-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.cto-models select,
+.cto-preview select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  background: var(--bg);
+  font-size: 13px;
+}
+.cto-models footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.cto-models footer button:first-child {
+  margin-right: auto;
+}
+.cto-models footer button:last-child {
+  background: #2559bc;
+  color: white;
+}
+@media (max-width: 800px) {
+  .cto-rule,
+  .cto-preview fieldset {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+  }
+  .cto-rule:first-child > strong {
+    display: none;
+  }
+  .cto-models {
+    padding: 14px;
+  }
+  .cto-chat:has(.cto-preview[open]) {
+    min-height: 610px;
+  }
+}

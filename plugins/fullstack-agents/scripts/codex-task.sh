@@ -120,6 +120,20 @@ engine=$(sed -nE 's/^IMPLEMENTER:[[:space:]]*([a-z]+).*/\1/p' "$brief" | head -1
 engine_source=brief
 [ -n "$engine" ] || { [ "$session_cfg" = 1 ] && engine_source=session || { [ -n "${FSA_IMPLEMENTER:-}" ] && engine_source=env || engine_source=default; }; }
 engine=${engine:-${FSA_IMPLEMENTER:-claude}}
+# CTO choices apply to this run only. Refuse a conflict with an explicit brief.
+if [ "${3:-}" = --cto-model ]; then
+  [ "$mode" = implement ] && [ "$#" = 4 ] || exit 2
+  python3 -I "$(dirname "${BASH_SOURCE[0]}")/lib/cto_models.py" "$4" || exit 2
+  if [ "$engine_source" = brief ] && [ "$engine" != "${4%%/*}" ]; then
+    echo "CTO model conflicts with the brief implementer" >&2; exit 2
+  fi
+  engine=${4%%/*}; engine_source=cto
+  case "$engine" in
+    claude) FSA_CLAUDE_MODEL_IMPLEMENT=${4#*/} ;;
+    codex) FSA_CODEX_MODEL_IMPLEMENT=${4#*/} ;;
+    *) exit 2 ;;
+  esac
+fi
 # Grok reasoning effort: the brief's EFFORT: line, then FSA_GROK_VARIANT; empty keeps the model default.
 variant=$(sed -nE 's/^EFFORT:[[:space:]]*([a-z]+).*/\1/p' "$brief" | head -1)
 variant=${variant:-${FSA_GROK_VARIANT:-}}

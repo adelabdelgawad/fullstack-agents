@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { store } from "../store";
 import type { Card, DashState } from "../lib/types";
+import { taskFor } from "./CtoModels";
 import { CtoView } from "./CtoView";
 import * as api from "../lib/api";
 
@@ -64,3 +65,14 @@ it("addresses only the verified CTO, keeps session links direct and prepares edi
     vi.restoreAllMocks();
   }
 });
+
+it.each([
+  ["Plan only. Fix this module", "architecture"],
+  ["Fix login and review", "debugging"],
+  ["Implement search", "implementation"],
+  ["Delegate to session x. Check its scope.\nInvestigate the latency", "investigation"],
+  ["Choose the architecture", "decision"],
+  ["Review the results for this request.", "review"],
+  ["Status of the release", null],
+  ["Yes", null],
+])("selects a CTO route for %s", (text, expected) => expect(taskFor(text)).toBe(expected));

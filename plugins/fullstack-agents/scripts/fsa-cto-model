@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+"""Run a single CTO-selected specialist. Never change the host or session defaults."""
+import os
+import sys
+from pathlib import Path
+
+scripts = Path(__file__).resolve().parent
+sys.path.insert(0, str(scripts / "lib"))
+import cto_consult
+import cto_models
+
+
+def main(argv):
+    if len(argv) == 3 and argv[0] == "implement":
+        cto_models.resolve(argv[1])
+        os.execv("/bin/bash", ["bash", str(scripts / "codex-task.sh"), "implement", argv[2], "--cto-model", argv[1]])
+    if len(argv) == 2 and argv[0] == "advise":
+        engine, slug = cto_models.resolve(argv[1])
+        text = sys.stdin.read(48001)
+        if not text.strip() or len(text) > 48000:
+            raise ValueError("Supply 1–48000 characters of nonsecret context")
+        print(cto_consult.call("Claude" if engine == "claude" else "Codex", text, slug))
+        return
+    raise ValueError("Usage: fsa-cto-model advise ENGINE/MODEL < context | implement ENGINE/MODEL BRIEF")
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    except (ValueError, RuntimeError, OSError) as exc:
+        sys.exit(str(exc))

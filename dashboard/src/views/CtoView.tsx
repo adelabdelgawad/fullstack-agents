@@ -3,6 +3,7 @@ import { postJson } from "../lib/api";
 import { needsHuman } from "../lib/cards";
 import type { Card } from "../lib/types";
 import { openCard, store, useStore } from "../store";
+import { ModelSettings, RoutePreview, selectionFor, useModelRouting, type Selection } from "./CtoModels";
 import { DecisionInbox } from "./DecisionInbox";
 import { orcPlan, orcState } from "./agents/OrcCard";
 import { StartCto } from "./office/AssistChat";
@@ -22,10 +23,44 @@ const prompts = {
 };
 
 type Prepare = (prompt: string) => void;
-function CtoChat({ cto, pane, prepare }: { cto: Card; pane: string; prepare: Ref<Prepare> }) {
+function CtoChat({
+  cto,
+  pane,
+  prepare,
+  routing,
+}: {
+  routing: ReturnType<typeof useModelRouting>;
+  cto: Card;
+  pane: string;
+  prepare: Ref<Prepare>;
+}) {
   const session = cto.sessions[0];
-  const messages = useConversation(session.id).filter((message) => message.role !== "tool");
+  const messages = useConversation(session.id)
+    .filter((message) => message.role !== "tool")
+    .map((message) => {
+      if (message.role !== "user") return message;
+      // Keep the route visible without repeating the CLI instructions on every request.
+      const note = message.text.match(
+        /\n\n\[CTO models · (\w+)\] Use ([^ ]+) for this task\. For analysis, pipe [^\n]*fsa-cto-model[^\n]*$/,
+      );
+      if (!note) return message;
+      const reviewer = note[0].match(/advise ([^ ]+) for an independent review/);
+      return {
+        ...message,
+        text:
+          message.text.slice(0, note.index) +
+          "\n\n" +
+          note[1] +
+          " · " +
+          note[2] +
+          (reviewer ? " → " + reviewer[1] : ""),
+      };
+    });
   const [draft, setDraft] = useState("");
+  const [override, setOverride] = useState<Selection | null>();
+  const selection = selectionFor(routing, draft, override);
+  const limit = selection ? (routing.data?.maxText ?? 8000) : 8000;
+  const loading = !routing.data && !routing.failed;
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
@@ -41,7 +76,7 @@ function CtoChat({ cto, pane, prepare }: { cto: Card; pane: string; prepare: Ref
   };
   useImperativeHandle(prepare, () => suggest);
   const send = async () => {
-    if (!draft.trim() || busy || offline || draft.length > 8000) return;
+    if (!draft.trim() || busy || offline || loading || draft.length > limit) return;
     setBusy(true);
     setNotice("");
     try {
@@ -50,9 +85,11 @@ function CtoChat({ cto, pane, prepare }: { cto: Card; pane: string; prepare: Ref
         target: "cto",
         kind: "prompt",
         text: draft.trim(),
+        ...(selection ? { selection } : {}),
       });
       if (!reply?.ok) throw Error();
       prefix.current = "";
+      setOverride(undefined);
       setDraft("");
       setNotice("Sent to CTO");
     } catch {
@@ -77,6 +114,13 @@ function CtoChat({ cto, pane, prepare }: { cto: Card; pane: string; prepare: Ref
             </button>
           ))}
         </div>
+        <RoutePreview
+          routing={routing}
+          selection={selection}
+          override={override}
+          setOverride={setOverride}
+          busy={busy}
+        />
         <textarea
           ref={input}
           disabled={busy}
@@ -100,9 +144,14 @@ function CtoChat({ cto, pane, prepare }: { cto: Card; pane: string; prepare: Ref
           <span role="status">
             {offline
               ? "Host offline"
-              : notice || (draft.length > 8000 ? "Shorten to 8,000 characters" : "Ctrl / ⌘ + Enter to send")}
+              : notice ||
+                (loading
+                  ? "Loading…"
+                  : draft.length > limit
+                    ? `Shorten to ${limit} characters`
+                    : "Ctrl / ⌘ + Enter to send")}
           </span>
-          <button disabled={offline || busy || !draft.trim() || draft.length > 8000} type="submit">
+          <button disabled={offline || busy || !draft.trim() || loading || draft.length > limit} type="submit">
             {busy ? "Sending…" : "Send to CTO"}
           </button>
         </div>
@@ -147,6 +196,12 @@ function SessionLink({ card, suggest }: { card: Card; suggest?: Prepare }) {
 }
 
 export function CtoView() {
+  const node = useStore((s) => s.node);
+  return <HostWorkspace key={node} />;
+}
+
+function HostWorkspace() {
+  const routing = useModelRouting();
   const prepare = useRef<Prepare>(null);
   const state = useStore((s) => s.state);
   const node = useStore((s) => s.node);
@@ -172,10 +227,11 @@ export function CtoView() {
               Terminal
             </button>
           )}
+          <ModelSettings routing={routing} />
           <DecisionInbox />
         </div>
         {cto ? (
-          <CtoChat prepare={prepare} key={cto.key} cto={cto} pane={String(cto.cto_pane)} />
+          <CtoChat routing={routing} prepare={prepare} key={cto.key} cto={cto} pane={String(cto.cto_pane)} />
         ) : candidates.length ? (
           <p>Multiple CTO sessions found. Choose a session in Agents.</p>
         ) : (

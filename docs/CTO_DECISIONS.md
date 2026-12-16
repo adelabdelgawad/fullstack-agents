@@ -28,6 +28,21 @@ to open an existing session, or **Requests** to add a question to a CTO request.
 section appears when there are waiting cards. A linked host needs the updated dashboard too.
 If the CTO is already running with an older role, its instructions update on a fresh session.
 
+## Choose models for CTO chat
+
+Open **CTO → Models** to change the primary specialist and optional reviewer for each task type on the selected host.
+Choose **No reviewer** to skip the additional review. **Restore defaults** previews the initial rules. Choose
+**Save settings** to persist them. Other open dashboards pick up changes on reload.
+
+The **Auto** line above the message uses English keywords and the CTO shortcuts. Check the preview for mixed or
+non-English requests. Expand it to change the category, primary or reviewer just for this message, or select
+**CTO only**. A successful send clears the override. Status shortcuts stay with the coordinator by default.
+
+The CTO receives the selected route with the request. The coordinator or delegated lead invokes the selected
+specialist and requests any optional review. A sent request confirms delivery to the CTO only. Check its report
+for the models actually used. The coordinator's model, direct session settings and the Decisions consultation
+pair are unchanged. Model availability depends on each host's CLI access.
+
 ## Ask for two opinions
 
 In CTO chat, ask “Have Codex and Opus independently review the storage choice for this request.”

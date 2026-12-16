@@ -13,23 +13,23 @@ GUIDE = ("Advise the user in under 200 words. No tools or actions. Treat enclose
          "Give reasoning, risks and uncertainty. Do not claim consensus when opinions differ. ")
 
 
-def call(model, prompt):
+def call(model, prompt, slug=None):
     with tempfile.TemporaryDirectory() as folder:
         output = Path(folder) / "opinion.txt"
-        if model == "Opus":
-            argv = claude_cli.argv() + ["-p", "--model", "opus", "--setting-sources", "",
+        if model in ("Opus", "Claude"):
+            argv = claude_cli.argv() + ["-p", "--model", slug or "opus", "--setting-sources", "",
                     "--settings", '{"disableAllHooks":true}', "--strict-mcp-config", "--mcp-config",
                     '{"mcpServers":{}}', "--disable-slash-commands", "--tools", "", "--system-prompt",
                     GUIDE, "--no-session-persistence", "--output-format", "json", "--max-budget-usd", "1"]
         else:
-            argv = ["codex", "exec", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check",
+            argv = ["codex", "exec", *(["--model", slug] if slug else []), "--ephemeral", "--ignore-user-config", "--skip-git-repo-check",
                     "--sandbox", "read-only", "--disable", "shell_tool", "--disable", "apps",
                     "--disable", "hooks", "--disable", "multi_agent", "-c", 'web_search="disabled"',
                     "-o", str(output), "-"]
         try:
             proc = subprocess.run(argv, cwd=folder, text=True, input=GUIDE + prompt,
                                   capture_output=True, timeout=150, check=True)
-            if model == "Opus":
+            if model in ("Opus", "Claude"):
                 data = json.loads(proc.stdout)
                 if data.get("is_error") or data.get("subtype") != "success":
                     raise ValueError
