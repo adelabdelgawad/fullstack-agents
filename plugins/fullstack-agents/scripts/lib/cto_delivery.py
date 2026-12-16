@@ -21,9 +21,10 @@ def unwrap(text):
     return match[2].replace(r'<\pasted_content ', '<pasted_content ').replace(r'<\/pasted_content ', '</pasted_content ') if match else text
 
 
-def prepare(rid, target, message, dispatcher=None):
+def prepare(rid, target, message, dispatcher=None, pane=None):
+    """pane: the worker's herdr pane, so a context-clear handoff (new session id, same pane) can still report."""
     token = secrets.token_hex(12)
-    log.append(root(), target, "cto.sent", id=rid, token=token, dispatcher=dispatcher)
+    log.append(root(), target, "cto.sent", id=rid, token=token, dispatcher=dispatcher, pane=pane)
     return f"[delivery {token}] {message}"
 
 

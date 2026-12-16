@@ -268,7 +268,7 @@ def spawn(name, cwd, rid, scope, engine="claude", model=None, run=cto_session.ru
     ns = argparse.Namespace(id=rid, as_class="queued", rows=None, note=scope, session=dispatcher or _cto_actor(), to=session_id)
     inbox.cmd_classify(ns, cto_delivery.root())
     inbox.cmd_claim(ns, cto_delivery.root())
-    message = cto_delivery.prepare(rid, session_id, message, dispatcher)
+    message = cto_delivery.prepare(rid, session_id, message, dispatcher, pane=pane)
     prompted = run("agent", "prompt", pane, message)
     return {"ok": cto_session._ok(prompted), "state": "started", "pane_id": pane, "session_id": session_id,
             "name": name, "error": "" if cto_session._ok(prompted) else cto_session._error(prompted, "prompt failed")}
@@ -316,7 +316,8 @@ def cmd_dispatch(args):
     """relay + classify queued + claim --to in one call: prints the message to send and the session it goes to."""
     import request_inbox as inbox
     sid, name = _target(args.to)
-    coordinator = _coordinator(cto_session.snapshot() or {})
+    snap = cto_session.snapshot() or {}
+    coordinator = _coordinator(snap)
     dispatcher = coordinator["agent_session"]["value"] if coordinator else None
     message = relay_message(args.request, args.reason, report=bool(dispatcher))
     root, actor = str(cto_session.cto_dir()), dispatcher or _cto_actor()
@@ -325,7 +326,8 @@ def cmd_dispatch(args):
     inbox.cmd_classify(ns, root)
     inbox.cmd_claim(ns, root)
     import cto_delivery
-    message = cto_delivery.prepare(args.request, sid, message, dispatcher)
+    pane = _live_sessions(snap).get(sid, {}).get("pane_id")
+    message = cto_delivery.prepare(args.request, sid, message, dispatcher, pane=pane)
     return {"request": args.request, "to": name, "session": sid, "message": message}
 
 

@@ -339,6 +339,40 @@ class CtoRouteTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 cto_results.submit(self.rid, token, body)
 
+    def cleared(self, pane_id="wA:p2"):
+        snap = self.live()
+        snap["panes"][0] = dict(snap["panes"][0], pane_id=pane_id, agent_session={"value": SID_NEW})
+        return snap
+
+    def test_context_clear_handoff_in_same_pane_can_report_and_ask(self):
+        token = self.dispatch_live()
+        sent = [e for e in coordination_log.read(str(self.cto))["events"] if e["type"] == "cto.sent"][-1]
+        self.assertEqual("wA:p2", sent["pane"])
+        with patch.object(cto_session, "snapshot", return_value=self.cleared()), \
+                patch.object(cto_results, "caller", return_value=True) as caller, \
+                patch.object(cto_session, "run_herdr", return_value=OK):
+            self.assertEqual({"asked": [self.rid]}, cto_results.ask(SID_NEW, "Q: go?", "dialog"))
+            with patch("sys.stdin", io.StringIO("done after handoff")):
+                code, result = self.cli("report", self.rid, "--delivery", token)
+            self.assertEqual((0, True), (code, result["notified"]))
+            self.assertEqual("wA:p2", caller.call_args.args[0]["pane_id"])
+            self.assertEqual({"asked": []}, cto_results.ask(SID_NEW, "Q: after the report?", "dialog"))
+
+    def test_handoff_fallback_needs_the_dispatched_pane_and_a_gone_session(self):
+        token = self.dispatch_live()
+        with patch.object(cto_results, "caller", return_value=True), patch.object(cto_session, "run_herdr", return_value=OK):
+            with patch.object(cto_session, "snapshot", return_value=self.cleared("wA:p9")):
+                self.assertEqual({"asked": []}, cto_results.ask(SID_NEW, "Q: go?", "dialog"))
+                with self.assertRaises(ValueError):
+                    cto_results.submit(self.rid, token, "other pane")
+            live = self.live()
+            live["panes"].append(pane("wA:p9", str(self.ucm), SID_NEW))
+            with patch.object(cto_session, "snapshot", return_value=live):
+                self.assertEqual({"asked": []}, cto_results.ask(SID_NEW, "Q: go?", "dialog"))
+            events = coordination_log.read(str(self.cto))["events"]
+            sent = [e for e in events if e["type"] == "cto.sent"][-1]
+            self.assertIsNone(cto_results.worker_pane(self.cleared(), {**sent, "pane": None}))
+
     def test_wrong_caller_stale_delivery_and_reassigned_worker_do_not_notify(self):
         old = self.dispatch_live()
         token = self.dispatch_live()

@@ -55,10 +55,23 @@ def assignment(events, rid):
     return sent, reports[0] if reports else None
 
 
+def _session(pane):
+    return (pane.get("agent_session") or {}).get("value")
+
+
+def worker_pane(snapshot, sent):
+    """The assigned session's pane; once that session is gone, the pane it was dispatched to (a context-clear
+    handoff keeps the pane and starts a new session id). caller() still proves the caller runs in it."""
+    panes = snapshot.get("panes", [])
+    workers = [p for p in panes if _session(p) == sent["session"]]
+    if not workers and sent.get("pane"):
+        workers = [p for p in panes if p.get("pane_id") == sent["pane"] and _session(p) != sent["dispatcher"]]
+    return workers[0] if len(workers) == 1 else None
+
+
 def worker_caller(snapshot, sent):
-    workers = [p for p in snapshot.get("panes", [])
-               if (p.get("agent_session") or {}).get("value") == sent["session"]]
-    return len(workers) == 1 and sent["dispatcher"] != sent["session"] and caller(workers[0])
+    pane = worker_pane(snapshot, sent)
+    return bool(pane) and sent["dispatcher"] != sent["session"] and caller(pane)
 
 
 def submit(rid, token, text):
@@ -133,20 +146,22 @@ def ask(session_id, text, source):
         return {"asked": asked}
     root = str(cto_session.cto_dir())
     events = log.read(root)["events"]
+    snapshot = cto_session.snapshot() or {}
+    own = {p.get("pane_id") for p in snapshot.get("panes", []) if _session(p) == session_id}
     candidates = {}
     for e in events:
-        if e["type"] == "cto.sent" and e["session"] == session_id:
+        if e["type"] == "cto.sent" and (e["session"] == session_id or e.get("pane") in own - {None}):
             candidates[e["id"]] = e["seq"]
     if not candidates:
         return {"asked": asked}
     text = text[:2000]
-    snapshot = cto_session.snapshot() or {}
     for rid, seq in candidates.items():
         try:
-            sent, _ = assignment(events, rid)
+            sent, reported = assignment(events, rid)
         except ValueError:
             continue
-        if sent["seq"] != seq or not worker_caller(snapshot, sent):
+        # A successor in the dispatched pane asks only while the work is unreported.
+        if sent["seq"] != seq or (reported and sent["session"] != session_id) or not worker_caller(snapshot, sent):
             continue
         with log.locked(root) as path:
             latest = log.read_path(path)["events"]
