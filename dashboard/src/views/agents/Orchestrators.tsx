@@ -7,7 +7,6 @@ import { closePanel, openCard, useStore } from "../../store";
 import { WorkQueue } from "./WorkQueue";
 import { Activity } from "./Activity";
 import { FleetTiles } from "./FleetTiles";
-import { FleetToolbar } from "./FleetToolbar";
 import { OrcCard, orcPlan, orcState, orcWorkers } from "./OrcCard";
 
 const MODELS = [
@@ -141,7 +140,7 @@ function useInlinePanel(inline: boolean): void {
   }, [inline]);
 }
 
-export function Orchestrators({ cards, total }: { cards: Card[]; total: number }) {
+export function Orchestrators({ cards }: { cards: Card[] }) {
   const detailed = useStore((state) => state.fleet.detailedCards || state.wall);
   const feed = useStore((state) => state.fleet.feed);
   const openKey = useStore((state) => state.openKey);
@@ -151,7 +150,6 @@ export function Orchestrators({ cards, total }: { cards: Card[]; total: number }
     <>
       <div id="fleet-top">
         <FleetTiles />
-        <FleetToolbar shown={cards.length} total={total} />
       </div>
       <div
         className={`orc-shell${detailed ? "" : " queue-shell"}${feed && !inline ? " with-feed" : ""}${inline ? " inline-detail" : ""}`}

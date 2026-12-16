@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fleetCompare, fleetMatches } from "../../lib/cards";
 import type { Card, DashState } from "../../lib/types";
 import { store } from "../../store";
+import { AgentsActions } from "../AgentsView";
 import { FleetTiles } from "./FleetTiles";
 import { OrcCard } from "./OrcCard";
 import { Orchestrators } from "./Orchestrators";
@@ -142,7 +143,7 @@ describe("fleet UI Python parity", () => {
     const fleet = { ...store.get().fleet, sort: "priority", detailedCards: false };
     const cards = [running, waiting].sort((a, b) => fleetCompare(a, b, fleet));
     store.set({ state: { ...dash(cards), session_panes: { s1: "pane1" } }, fleet });
-    render(<Orchestrators cards={cards} total={2} />);
+    render(<Orchestrators cards={cards} />);
     const rows = host.querySelectorAll(".queue-row");
     expect(rows[0].textContent).toContain("Ship it?");
     expect(rows[1].textContent).toContain("Running");
@@ -158,7 +159,7 @@ describe("fleet UI Python parity", () => {
   it("sidebar_counts_and_selection", () => {
     const cards = [card({ key: "a", phase: "review" }), card({ key: "b" })];
     store.set({ state: dash(cards), openKey: "b" });
-    const html = render(<Orchestrators cards={cards} total={2} />).innerHTML;
+    const html = render(<Orchestrators cards={cards} />).innerHTML;
     expect(html).toContain("0 running · 1 waiting · 0 stale");
     expect(host.querySelector('[data-orc="b"]')?.getAttribute("aria-current")).toBe("true");
   });
@@ -251,13 +252,21 @@ describe("fleet UI Python parity", () => {
     expect(grokTile?.textContent).not.toContain("%");
   });
 
-  it("summary_cards_collapse_behind_a_toggle_at_the_strip_end", () => {
+  it("summary and filters remain accessible in Agents options without a toolbar", () => {
     const state = dash();
     state.totals = { live: 2 };
     store.set({ state });
-    let html = render(<Orchestrators cards={[]} total={0} />).innerHTML;
+    let html = render(
+      <>
+        <AgentsActions />
+        <Orchestrators cards={[]} />
+      </>,
+    ).innerHTML;
     expect(html).toContain('id="fleet-tiles"');
-    expect(host.querySelector(".fleet-toolbar > #ftiles:last-child")).not.toBeNull();
+    expect(host.querySelector(".fleet-toolbar, #fleet-top .fcount")).toBeNull();
+    for (const selector of ["#fsort", "#ftiles", "#ftext", "[aria-label='Filter by status']"]) {
+      expect(host.querySelector(selector)).not.toBeNull();
+    }
     expect(html).toContain('aria-expanded="true" aria-controls="fleet-tiles"');
     expect(html).toContain("Hide summary");
     act(() => host.querySelector<HTMLButtonElement>("#ftiles")!.click());

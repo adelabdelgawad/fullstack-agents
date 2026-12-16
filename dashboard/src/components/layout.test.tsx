@@ -47,9 +47,9 @@ function render(view: View): HTMLElement {
 }
 
 describe("shared view layout", () => {
-  it("dismisses the hosts dialog without leaving it hidden in Options", () => {
+  it("dismisses the hosts dialog without leaving it hidden in the Agents menu", () => {
     const result = render("agents");
-    const menu = result.querySelector<HTMLDetailsElement>(".hright details")!;
+    const menu = result.querySelector<HTMLDetailsElement>(".agents-menu details")!;
     act(() => menu.querySelector("summary")!.click());
     act(() => menu.querySelector<HTMLButtonElement>(".hosts-btn")!.click());
     expect(document.querySelector(".hosts-modal")).not.toBeNull();
@@ -108,7 +108,13 @@ describe("shared view layout", () => {
     const result = render(view);
     const tabs = result.querySelectorAll('nav[aria-label="Dashboard view"] a');
     expect(result.querySelectorAll("header details[open]")).toHaveLength(0);
-    expect(result.querySelectorAll("header details")).toHaveLength(2);
+    expect(result.querySelectorAll("header details")).toHaveLength(view === "agents" ? 1 : 2);
+    if (view === "agents") {
+      expect(document.documentElement.classList.contains("agents-page")).toBe(true);
+      for (const id of ["meta", "newsess", "fsort", "ftiles", "ftext"]) {
+        expect(result.querySelector(`.agents-menu details:not([open]) #${id}`)).not.toBeNull();
+      }
+    }
     expect(Array.from(tabs, (tab) => tab.firstChild?.textContent)).toEqual([
       "CTO",
       "Agents",

@@ -216,3 +216,47 @@ body .fleet-toolbar .fcount {
     content: " Session list";
   }
 }
+
+/* The Agents menu shares the first row with the summary or, when hidden, the queue. */
+body > header.agents-menu {
+  position: absolute;
+  top: 9px;
+  left: 4px;
+  z-index: 60;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.agents-menu summary {
+  font-size: 18px;
+  line-height: 22px;
+  padding: 6px 8px;
+}
+.agents-menu summary::after { content: none; }
+.agents-menu .dash-options {
+  box-sizing: border-box;
+  display: grid;
+  gap: 8px;
+  width: min(290px, calc(100vw - 12px));
+  max-height: calc(100dvh - 56px);
+  overflow: auto;
+  padding: 12px;
+}
+.agents-menu .dash-options > label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.agents-menu :is(select, input, .ft-toggle) {
+  min-width: 0;
+  width: 100%;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 6px;
+  box-sizing: border-box;
+}
+html.agents-page #fleet-top .fleet-tiles { margin-left: 44px; }
+html.agents-page #fleet-top:empty + .orc-shell { margin-left: 42px; }

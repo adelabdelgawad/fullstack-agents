@@ -1,6 +1,7 @@
 import { RetroButton } from "../components/RetroControls";
 import { fleetCompare, fleetMatches } from "../lib/cards";
 import { setFavOnly, setFleet, useStore } from "../store";
+import { FleetOptions } from "./agents/FleetToolbar";
 import { Orchestrators } from "./agents/Orchestrators";
 
 export function AgentsActions() {
@@ -13,6 +14,7 @@ export function AgentsActions() {
     : "Favourites only";
   return (
     <>
+      <FleetOptions />
       <RetroButton
         className="favsw"
         role="switch"
@@ -54,5 +56,5 @@ export function AgentsView() {
   const cards = pool
     .filter((card) => fleetMatches(card, fleet))
     .sort((left, right) => fleetCompare(left, right, fleet));
-  return <Orchestrators cards={cards} total={pool.length} />;
+  return <Orchestrators cards={cards} />;
 }

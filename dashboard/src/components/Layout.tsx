@@ -16,7 +16,7 @@ const VIEWS: Array<[View, string]> = [
   ["office", "Office"],
 ];
 
-function Menu({ label, children }: { label: string; children: ReactNode }) {
+function Menu({ label, children }: { label: ReactNode; children: ReactNode }) {
   const ref = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     const away = (event: Event) => {
@@ -47,34 +47,32 @@ function Menu({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function ViewMenu({ view, state }: { view: View; state: DashState | null }) {
+function ViewLinks({ view, state }: { view: View; state: DashState | null }) {
   return (
-    <Menu label={VIEWS.find(([key]) => key === view)![1]}>
-      <nav aria-label="Dashboard view">
-        {VIEWS.map(([key, label]) => (
-          <a
-            key={key}
-            id={`view-${key}`}
-            href={`/next/${key}`}
-            aria-current={key === view ? "page" : undefined}
-            onClick={(event) => {
-              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-              event.preventDefault();
-              const menu = event.currentTarget.closest("details");
-              if (menu) {
-                menu.open = false;
-                menu.querySelector("summary")?.focus();
-              }
-              setView(key);
-            }}
-          >
-            {label}
-            {state && key === "agents" && <span className="viewtab-count">{state.cards.length}</span>}
-            {state && key === "history" && <span className="viewtab-count">{state.history.length}</span>}
-          </a>
-        ))}
-      </nav>
-    </Menu>
+    <nav aria-label="Dashboard view">
+      {VIEWS.map(([key, label]) => (
+        <a
+          key={key}
+          id={`view-${key}`}
+          href={`/next/${key}`}
+          aria-current={key === view ? "page" : undefined}
+          onClick={(event) => {
+            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            const menu = event.currentTarget.closest("details");
+            if (menu) {
+              menu.open = false;
+              menu.querySelector("summary")?.focus();
+            }
+            setView(key);
+          }}
+        >
+          {label}
+          {state && key === "agents" && <span className="viewtab-count">{state.cards.length}</span>}
+          {state && key === "history" && <span className="viewtab-count">{state.history.length}</span>}
+        </a>
+      ))}
+    </nav>
   );
 }
 
@@ -112,38 +110,66 @@ export function Layout({ actions, children }: { actions?: ReactNode; children: R
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
+  const links = <ViewLinks view={view} state={state} />;
+  const status = (
+    <div className={`status${offline ? " error" : ""}`} id="meta" title={state?.repo}>
+      <span className="dot" />
+      {host && <span className="node-label">{host}</span>}
+      {offline ? "Offline" : state ? state.repo.split("/").pop() : "Loading…"}
+      {state?.locks.deploy && <span className="lock">Deploy locked</span>}
+    </div>
+  );
+  const options = (
+    <>
+      <HostsButton />
+      {actions}
+      <button
+        className="favsw"
+        id="fwall"
+        role="switch"
+        aria-checked={wall}
+        title="Wall mode: hide the sidebar, filters and feed (key w)"
+        onClick={() => setWall(!wall)}
+      >
+        <span className="track" aria-hidden="true"></span>
+        Wall mode
+      </button>
+    </>
+  );
   return (
     <>
-      <header className={view === "herdr" ? undefined : "retro-header"}>
-        <ViewMenu view={view} state={state} />
-        <div className={`status${offline ? " error" : ""}`} id="meta" title={state?.repo}>
-          <span className="dot" />
-          {host && <span className="node-label">{host}</span>}
-          {offline ? "Offline" : state ? state.repo.split("/").pop() : "Loading…"}
-          {state?.locks.deploy && <span className="lock">Deploy locked</span>}
-        </div>
-        {view === "cto" && <div ref={setTarget} className="cto-actions" />}
-        <div className="hright">
-          <NodeSelect />
-          {view === "agents" && <DecisionInbox />}
-          {view !== "cto" && newSession}
-          <Menu label="Options">
-            {view === "cto" && newSession}
-            <HostsButton />
-            {actions}
-            <button
-              className="favsw"
-              id="fwall"
-              role="switch"
-              aria-checked={wall}
-              title="Wall mode: hide the sidebar, filters and feed (key w)"
-              onClick={() => setWall(!wall)}
-            >
-              <span className="track" aria-hidden="true"></span>
-              Wall mode
-            </button>
+      <header className={view === "agents" ? "agents-menu" : view === "herdr" ? undefined : "retro-header"}>
+        {view === "agents" ? (
+          <Menu
+            label={
+              <>
+                <span aria-hidden="true">☰</span>
+                <span className="visually-hidden">Dashboard menu</span>
+              </>
+            }
+          >
+            {links}
+            {status}
+            <NodeSelect />
+            <DecisionInbox />
+            {newSession}
+            {options}
           </Menu>
-        </div>
+        ) : (
+          <>
+            <Menu label={VIEWS.find(([key]) => key === view)![1]}>{links}</Menu>
+            {status}
+            {view === "cto" && <div ref={setTarget} className="cto-actions" />}
+            <div className="hright">
+              <NodeSelect />
+              {view !== "cto" && newSession}
+              <Menu label="Options">
+                {view === "cto" && newSession}
+                {options}
+              </Menu>
+            </div>
+          </>
+        )}
       </header>
       <main id="main" className={view === "herdr" ? undefined : "retro-workspace"}>
         <HeaderTarget.Provider value={target}>{children}</HeaderTarget.Provider>

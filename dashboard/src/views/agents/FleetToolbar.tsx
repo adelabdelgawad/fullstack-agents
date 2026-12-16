@@ -17,10 +17,10 @@ const SORTS = [
   ["context", "Context fill"],
 ];
 
-export function FleetToolbar({ shown, total }: { shown: number; total: number }) {
+export function FleetOptions() {
   const fleet = useStore((state) => state.fleet);
   return (
-    <div className="fleet-toolbar">
+    <>
       <select
         aria-label="Filter by status"
         value={fleet.filter}
@@ -50,8 +50,7 @@ export function FleetToolbar({ shown, total }: { shown: number; total: number })
         aria-label="Filter cards"
         onChange={(event) => setFleet({ text: event.target.value })}
       />
-      <span className="fcount">{shown === total ? `${total} sessions` : `${shown} of ${total} shown`}</span>
       <SummaryToggle />
-    </div>
+    </>
   );
 }

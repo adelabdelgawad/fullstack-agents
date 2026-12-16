@@ -113,7 +113,7 @@ describe("agents view renderers", () => {
   it("renders sidebar counts and selection", () => {
     const cards = [card({ key: "a", phase: "review" }), card({ key: "b" })];
     store.set({ state: dash(cards), openKey: "b" });
-    const html = render(<Orchestrators cards={cards} total={2} />).innerHTML;
+    const html = render(<Orchestrators cards={cards} />).innerHTML;
     expect(html).toContain("0 running · 1 waiting · 0 stale");
     expect(host.querySelector('[data-orc="b"]')?.getAttribute("aria-current")).toBe("true");
   });
@@ -121,7 +121,7 @@ describe("agents view renderers", () => {
   it("keeps RetroUI navigation selectable when collapsed and remembers expansion", () => {
     const cards = [card({ key: "a", title: "Agent A" })];
     store.set({ state: dash(cards), openKey: null });
-    render(<Orchestrators cards={cards} total={1} />);
+    render(<Orchestrators cards={cards} />);
     expect(host.querySelector(".orc-side .retro-surface")).not.toBeNull();
     const toggle = host.querySelector<HTMLButtonElement>("#orc-collapse")!;
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
@@ -184,10 +184,9 @@ describe("agents view renderers", () => {
       },
     };
     store.set({ state });
-    const summary = render(<Orchestrators cards={[]} total={0} />);
+    const summary = render(<Orchestrators cards={[]} />);
     const html = summary.innerHTML;
-    expect(summary.querySelector(".fleet-toolbar > #ftiles:last-child")).not.toBeNull();
-    expect(html).toContain('aria-expanded="true"');
+    expect(summary.querySelector(".fleet-toolbar, #ftiles, #fsort, #fleet-top .fcount")).toBeNull();
     expect(html).toContain("Claude team");
     expect(html).toContain("on credits · 59,210 left");
     expect(html).toContain("19.5M");
@@ -195,9 +194,6 @@ describe("agents view renderers", () => {
     expect(html).not.toContain(
       'Grok · xAI</div><div class="plan-row spend"><span>today</span><b>0</b><em>$0.00</em><em>%',
     );
-    act(() => host.querySelector<HTMLButtonElement>("#ftiles")!.click());
-    expect(host.innerHTML).not.toContain("fleet-tiles");
-    expect(host.innerHTML).toContain("Show summary");
     expect(render(<WorkerSquares card={card()} />).innerHTML).toBe("");
   });
 });
