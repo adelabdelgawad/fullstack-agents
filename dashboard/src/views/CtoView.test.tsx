@@ -83,7 +83,7 @@ it("addresses only the verified CTO, keeps session links direct and prepares edi
     expect(upload).not.toHaveBeenCalled();
     expect(await paste()).toBe(true);
     expect(upload).toHaveBeenCalledWith([file], "/api/herdr/file?");
-    expect(rootElement.querySelector(".cto-draft textarea + .cto-images img")).toBeTruthy();
+    expect(rootElement.querySelector(".cto-toolbar .cto-tools + .cto-images img")).toBeTruthy();
     click(".cto-images button");
     expect(rootElement.querySelector(".cto-images")).toBeNull();
     await paste();

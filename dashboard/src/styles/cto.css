@@ -309,43 +309,51 @@ html.cto-page #main {
   }
 }
 
-.cto-draft {
-  display: flex;
-  align-items: center;
+.cto-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: 8px;
 }
-.cto-draft textarea {
-  flex: 1;
-  min-width: 0;
-}
 .cto-images {
+  contain: size;
   display: flex;
-  gap: 6px;
-  max-width: 36%;
+  align-items: center;
+  gap: 5px;
   overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
   scrollbar-width: thin;
 }
 .cto-images span {
-  position: relative;
-  flex: none;
-}
-.cto-images img {
-  display: block;
-  width: 66px;
-  height: 50px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  object-fit: contain;
+  display: flex;
+  align-items: center;
+  flex: 0 0 64px;
+  height: 100%;
+  max-height: 46px;
+  border-radius: 5px;
   background: var(--bg);
 }
+.cto-images img {
+  flex: none;
+  width: 42px;
+  height: 100%;
+  object-fit: contain;
+}
 .cto-images button {
-  position: absolute;
-  top: 2px;
-  right: 2px;
   width: 22px;
   height: 22px;
   padding: 0;
-  border-radius: 50%;
+  border: 0;
+  background: transparent;
   font-size: 16px;
   line-height: 1;
+}
+.cto-images button:focus-visible {
+  outline-offset: -2px;
+}
+@media (max-width: 540px) {
+  .cto-tools button {
+    padding-inline: 4px;
+    font-size: 12px;
+  }
 }

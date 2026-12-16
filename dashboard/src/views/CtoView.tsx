@@ -78,6 +78,11 @@ function CtoChat({
     });
   const [draft, setDraft] = useState("");
   const [images, setImages] = useState<Attachment[]>([]);
+  const strip = useRef<HTMLDivElement>(null);
+  const newest = images.at(-1)?.path;
+  useEffect(() => {
+    if (strip.current) strip.current.scrollLeft = strip.current.scrollWidth;
+  }, [newest]);
   const [pending, setPending] = useState(0);
   const promptText = [draft.trim(), ...images.map((image) => image.path)].filter(Boolean).join("\n");
   const [override, setOverride] = useState<Selection | null>();
@@ -148,46 +153,16 @@ function CtoChat({
           void send();
         }}
       >
-        <div className="cto-tools">
-          {Object.entries(prompts).map(([label, prompt]) => (
-            <button key={label} type="button" disabled={busy} onClick={() => suggest(prompt)}>
-              {label}
-            </button>
-          ))}
-        </div>
-        <RoutePreview
-          routing={routing}
-          selection={selection}
-          override={override}
-          setOverride={setOverride}
-          busy={busy}
-        />
-        <div className="cto-draft">
-          <textarea
-            onPaste={(event) => {
-              // Rich editors can include a bitmap fallback for copied text.
-              if (!event.clipboardData.getData("text/plain")) void paste(filesFromPaste(event.nativeEvent));
-            }}
-            ref={input}
-            disabled={busy}
-            aria-label="Message CTO"
-            maxLength={8000}
-            rows={3}
-            placeholder="Describe your goal, paste an image or follow up on a request…"
-            value={draft}
-            onChange={(e) => {
-              setDraft(e.target.value);
-              setNotice("");
-            }}
-            onKeyDown={(e) => {
-              if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-                e.preventDefault();
-                void send();
-              }
-            }}
-          />
+        <div className="cto-toolbar">
+          <div className="cto-tools">
+            {Object.entries(prompts).map(([label, prompt]) => (
+              <button key={label} type="button" disabled={busy} onClick={() => suggest(prompt)}>
+                {label}
+              </button>
+            ))}
+          </div>
           {images.length > 0 && (
-            <div className="cto-images">
+            <div className="cto-images" ref={strip} aria-label="Pasted images" role="group">
               {images.map((image) => (
                 <ImageChip
                   key={image.path}
@@ -199,6 +174,36 @@ function CtoChat({
             </div>
           )}
         </div>
+        <RoutePreview
+          routing={routing}
+          selection={selection}
+          override={override}
+          setOverride={setOverride}
+          busy={busy}
+        />
+        <textarea
+          onPaste={(event) => {
+            // Rich editors can include a bitmap fallback for copied text.
+            if (!event.clipboardData.getData("text/plain")) void paste(filesFromPaste(event.nativeEvent));
+          }}
+          ref={input}
+          disabled={busy}
+          aria-label="Message CTO"
+          maxLength={8000}
+          rows={3}
+          placeholder="Describe your goal, paste an image or follow up on a request…"
+          value={draft}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            setNotice("");
+          }}
+          onKeyDown={(e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+              e.preventDefault();
+              void send();
+            }
+          }}
+        />
         <div className="cto-send">
           <span role="status">
             {offline
