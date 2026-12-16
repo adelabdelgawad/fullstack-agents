@@ -4,6 +4,7 @@ import { isRunning, isStale, needsHuman } from "../../lib/cards";
 import { modelFamily, modelShort } from "../../lib/format";
 import type { Card } from "../../lib/types";
 import { closePanel, openCard, useStore } from "../../store";
+import { WorkQueue } from "./WorkQueue";
 import { Activity } from "./Activity";
 import { FleetTiles } from "./FleetTiles";
 import { FleetToolbar } from "./FleetToolbar";
@@ -141,6 +142,7 @@ function useInlinePanel(inline: boolean): void {
 }
 
 export function Orchestrators({ cards, total }: { cards: Card[]; total: number }) {
+  const detailed = useStore((state) => state.fleet.detailedCards || state.wall);
   const feed = useStore((state) => state.fleet.feed);
   const openKey = useStore((state) => state.openKey);
   const inline = !!openKey && typeof matchMedia === "function" && matchMedia("(min-width: 1101px)").matches;
@@ -151,19 +153,27 @@ export function Orchestrators({ cards, total }: { cards: Card[]; total: number }
         <FleetTiles />
         <FleetToolbar shown={cards.length} total={total} />
       </div>
-      <div className={`orc-shell${feed && !inline ? " with-feed" : ""}${inline ? " inline-detail" : ""}`}>
-        <div id="orc-side-wrap">
-          <Sidebar cards={cards} />
-        </div>
+      <div
+        className={`orc-shell${detailed ? "" : " queue-shell"}${feed && !inline ? " with-feed" : ""}${inline ? " inline-detail" : ""}`}
+      >
+        {detailed && (
+          <div id="orc-side-wrap">
+            <Sidebar cards={cards} />
+          </div>
+        )}
         <div className="orc-main">
           <div id="orc-cards">
-            <div className="orc-grid">
-              {cards.length ? (
-                cards.map((card) => <OrcCard card={card} key={card.key} />)
-              ) : (
-                <div className="none">No orchestrators match.</div>
-              )}
-            </div>
+            {!detailed ? (
+              <WorkQueue cards={cards} />
+            ) : (
+              <div className="orc-grid">
+                {cards.length ? (
+                  cards.map((card) => <OrcCard card={card} key={card.key} />)
+                ) : (
+                  <div className="none">No orchestrators match.</div>
+                )}
+              </div>
+            )}
           </div>
         </div>
         {inline ? (
@@ -174,12 +184,14 @@ export function Orchestrators({ cards, total }: { cards: Card[]; total: number }
           </div>
         )}
       </div>
-      <div id="orc-legend">
-        <details>
-          <summary>Model and status key</summary>
-          <Legend />
-        </details>
-      </div>
+      {detailed && (
+        <div id="orc-legend">
+          <details>
+            <summary>Model and status key</summary>
+            <Legend />
+          </details>
+        </div>
+      )}
     </>
   );
 }

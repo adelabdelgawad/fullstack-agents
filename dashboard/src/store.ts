@@ -30,6 +30,7 @@ export interface FleetSlice {
   sort: string;
   text: string;
   feed: boolean;
+  detailedCards?: boolean;
   tilesHidden: boolean;
   tpm: number[];
 }
@@ -92,7 +93,8 @@ let current: StoreState = {
   wall: ls.get("wall", "0") === "1",
   fleet: {
     filter: ls.get("filter", "all"),
-    sort: ls.get("sort", "stage"),
+    sort: ls.get("sort", "priority"),
+    detailedCards: ls.get("detailed-cards", "0") === "1",
     text: "",
     feed: ls.get("feed", "0") === "1",
     tilesHidden: ls.get("tiles", "0") === "0",
@@ -186,6 +188,7 @@ export function setWall(on: boolean): void {
 }
 
 export function setFleet(patch: Partial<FleetSlice>): void {
+  if ("detailedCards" in patch) ls.set("detailed-cards", patch.detailedCards ? "1" : "0");
   if ("filter" in patch) ls.set("filter", String(patch.filter));
   if ("sort" in patch) ls.set("sort", String(patch.sort));
   if ("feed" in patch) ls.set("feed", patch.feed ? "1" : "0");

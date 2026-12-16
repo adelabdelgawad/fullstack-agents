@@ -49,7 +49,7 @@ beforeEach(() => {
     state: dash(),
     openKey: null,
     tab2: "info",
-    fleet: { filter: "all", sort: "stage", text: "", feed: true, tilesHidden: false, tpm: [] },
+    fleet: { filter: "all", sort: "stage", detailedCards: true, text: "", feed: true, tilesHidden: false, tpm: [] },
   });
 });
 

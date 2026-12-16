@@ -10,6 +10,7 @@ const FILTERS = [
   ["blowouts", "Blowouts"],
 ];
 const SORTS = [
+  ["priority", "Needs you first"],
   ["stage", "Stage order"],
   ["updated", "Last update"],
   ["cost", "Cost"],
@@ -49,7 +50,7 @@ export function FleetToolbar({ shown, total }: { shown: number; total: number })
         aria-label="Filter cards"
         onChange={(event) => setFleet({ text: event.target.value })}
       />
-      <span className="fcount">{shown === total ? `${total} orchestrators` : `${shown} of ${total} shown`}</span>
+      <span className="fcount">{shown === total ? `${total} sessions` : `${shown} of ${total} shown`}</span>
       <SummaryToggle />
     </div>
   );

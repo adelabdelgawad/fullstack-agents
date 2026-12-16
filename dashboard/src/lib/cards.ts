@@ -138,6 +138,11 @@ export function fleetMatches(c: Card, fleet: FleetState): boolean {
 export function fleetCompare(a: Card, b: Card, fleet: FleetState): number {
   const ux = a.usage || {};
   const uy = b.usage || {};
+  if (fleet.sort === "priority") {
+    const priority = (card: Card) =>
+      needsHuman(card) ? 0 : isRunning(card) ? 1 : isStale(card) ? 2 : card.phase === "complete" ? 4 : 3;
+    return priority(a) - priority(b) || b.updated - a.updated;
+  }
   if (fleet.sort === "updated") return b.updated - a.updated;
   if (fleet.sort === "cost") return ((uy.cost as number) || 0) - ((ux.cost as number) || 0) || b.updated - a.updated;
   if (fleet.sort === "context") return ((uy.fill as number) || 0) - ((ux.fill as number) || 0) || b.updated - a.updated;

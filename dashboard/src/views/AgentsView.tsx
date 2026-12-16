@@ -6,12 +6,22 @@ import { Orchestrators } from "./agents/Orchestrators";
 export function AgentsActions() {
   const state = useStore((value) => value.state);
   const favouriteOnly = useStore((value) => value.favOnly);
+  const detailed = useStore((value) => value.fleet.detailedCards);
   const feed = useStore((value) => value.fleet.feed);
   const favouriteCount = state
     ? `Favourites only (${state.cards.filter((card) => card.favourite).length})`
     : "Favourites only";
   return (
     <>
+      <RetroButton
+        className="favsw"
+        role="switch"
+        aria-checked={!!detailed}
+        onClick={() => setFleet({ detailedCards: !detailed })}
+      >
+        <span className="track" aria-hidden="true" />
+        Detailed cards
+      </RetroButton>
       <RetroButton
         className="favsw"
         id="favsw"

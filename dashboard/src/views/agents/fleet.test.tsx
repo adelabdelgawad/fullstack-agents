@@ -62,7 +62,7 @@ describe("fleet UI Python parity", () => {
       state: dash(),
       openKey: null,
       tab2: "info",
-      fleet: { filter: "all", sort: "stage", text: "", feed: true, tilesHidden: false, tpm: [] },
+      fleet: { filter: "all", sort: "stage", detailedCards: true, text: "", feed: true, tilesHidden: false, tpm: [] },
     });
   });
 
@@ -125,6 +125,34 @@ describe("fleet UI Python parity", () => {
     ).innerHTML;
     expect(html).toContain("Ship search · Index");
     expect(html).toContain("<b>2/5</b>");
+  });
+
+  it("puts waiting work above newer active work and opens the right controls", () => {
+    const running = card({
+      key: "live",
+      updated: 500,
+      phase: "complete",
+      sessions: [{ id: "live", name: "build", state: "working" }],
+    });
+    const waiting = card({
+      key: "ask",
+      phase: "review",
+      now: [{ id: "s1", name: "review", state: "waiting", question: "Ship it?" }],
+    });
+    const fleet = { ...store.get().fleet, sort: "priority", detailedCards: false };
+    const cards = [running, waiting].sort((a, b) => fleetCompare(a, b, fleet));
+    store.set({ state: { ...dash(cards), session_panes: { s1: "pane1" } }, fleet });
+    render(<Orchestrators cards={cards} total={2} />);
+    const rows = host.querySelectorAll(".queue-row");
+    expect(rows[0].textContent).toContain("Ship it?");
+    expect(rows[1].textContent).toContain("Running");
+    expect(rows[1].textContent).not.toContain("Done");
+    act(() => rows[0].querySelector<HTMLButtonElement>(".queue-terminal")!.click());
+    expect(store.get()).toMatchObject({ openKey: "ask", tab2: "terminal" });
+    act(() => rows[1].querySelector<HTMLButtonElement>(".queue-info")!.click());
+    expect(store.get()).toMatchObject({ openKey: "live", tab2: "info" });
+    act(() => store.set({ state: dash(cards) }));
+    expect(rows[0].querySelector(".queue-terminal")?.textContent).toBe("Review");
   });
 
   it("sidebar_counts_and_selection", () => {

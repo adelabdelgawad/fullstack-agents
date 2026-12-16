@@ -39,11 +39,12 @@ interface MenuView {
 // Attributes appear on first open and persist while the menu is hidden.
 function menuView(card: HTMLElement): MenuView {
   const favEl = card.querySelector("[data-fav]");
+  const session = store.get().state?.cards.find((item) => item.key === card.dataset.key);
   const pane = cardPane(card);
   return {
     open: !card.dataset.key,
-    fav: !favEl,
-    favOn: !!favEl && favEl.getAttribute("aria-pressed") === "true",
+    fav: !favEl && !session,
+    favOn: favEl ? favEl.getAttribute("aria-pressed") === "true" : !!session?.favourite,
     copy: !card.dataset.sid,
     end: !pane,
     endTitle: pane ? `Close herdr pane ${pane} and stop this session` : "This session is not running in a herdr pane",
