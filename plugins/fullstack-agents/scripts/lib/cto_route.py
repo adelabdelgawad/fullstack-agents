@@ -7,12 +7,14 @@ import argparse
 import json
 import os
 import re
+import shlex
 import sys
 import time
 from pathlib import Path
 
 import coordination_log
 import cto_session
+import cto_results
 import scope_cards
 
 MARKER = re.compile(r"\bcto:(R\d+)\b")
@@ -106,19 +108,26 @@ def request_text(rid):
     return entry["text"]
 
 
-def relay_message(rid, reason):
+def relay_message(rid, reason, *, report=False):
     """The message sent to a session: the id, the reason and the user's words exactly as the CTO received them."""
+    command = shlex.quote(str(Path(__file__).resolve().parents[1] / "fsa-cto"))
+    reply = (f"On completion pipe a short evidence summary into `{command} report {rid} --delivery TOKEN` "
+             "(replace TOKEN with the delivery id at the beginning of this prompt). Include review findings. "
+             "Do not also SendMessage completion. If saved but not notified, retry the identical report once "
+             "and surface any delivery problem. For a question use SendMessage to cto."
+             if report else "When you finish or need the user, SendMessage the session `cto` with a short reply.")
     return (f"cto:{rid} - routed to you by the CTO ({reason}).\n"
             f"The user's words, verbatim:\n\n{request_text(rid)}\n\n"
             f"Your request inbox records this prompt with origin cto:{rid}, checked against the CTO's log; gated "
-            "actions keep their own gates. When you finish or need the user, SendMessage the session `cto` with a "
-            "short reply.")
+            f"actions keep their own gates. {reply}")
 
 
 def verify(text):
     """For a received prompt: (origin, verified). origin is `cto:R<n>` when the text carries one, verified only when
     that request exists in the CTO log and its words appear in the text unchanged."""
-    match = MARKER.search(text or "")
+    import cto_delivery
+    text = cto_delivery.unwrap(text or "")
+    match = MARKER.search(text)
     if not match:
         return None, False
     try:
@@ -161,15 +170,29 @@ def _result(made):
         return {}
 
 
-def _new_tab(snap, cwd, name, run):
-    workspace = _workspace_for(snap, cwd)
+def _coordinator(snap):
+    """Resolve the calling CTO by session, with pane identity for resumed Claude sessions."""
+    pane = cto_results.cto_pane(snap, _cto_actor())
+    if not pane:
+        pane = cto_session.find(snap)
+    if pane and pane.get("cwd") and Path(pane["cwd"]).resolve() == cto_session.cto_dir().resolve():
+        sid = (pane.get("agent_session") or {}).get("value")
+        if sid and cto_results.caller(pane):
+            return pane
+    return None
+
+
+def _new_tab(snap, cwd, name, run, coordinator=None):
+    workspace = coordinator["workspace_id"] if coordinator else _workspace_for(snap, cwd)
     if workspace is None:
         made = run("workspace", "create", "--cwd", cwd, "--label", Path(cwd).name, "--no-focus")
         if not cto_session._ok(made):
             raise RuntimeError(cto_session._error(made, "workspace create failed"))
         workspace = (_result(made).get("workspace") or {}).get("workspace_id") or _workspace_for(
             cto_session.snapshot(run) or {}, cwd)
-    made = run("tab", "create", "--workspace", str(workspace), "--cwd", cwd, "--label", name, "--no-focus")
+    # A tab can inherit the workspace environment. The child is a project lead, never the CTO.
+    env = ("--env", "FSA_CTO=0", "--env", "FSA_HANDOFF_TOKENS=") if coordinator else ()
+    made = run("tab", "create", "--workspace", str(workspace), "--cwd", cwd, "--label", name, *env, "--no-focus")
     pane = (_result(made).get("root_pane") or {}).get("pane_id")
     if not cto_session._ok(made) or not pane:
         raise RuntimeError(cto_session._error(made, "tab create failed"))
@@ -201,8 +224,10 @@ def spawn(name, cwd, rid, scope, run=cto_session.run_herdr, sleep=time.sleep, ti
     if len(live) >= max_sessions():
         return {"ok": False, "state": "cap", "live": live,
                 "error": f"{len(live)} CTO-started sessions are running (cap {max_sessions()}): ask which to retire"}
-    message = relay_message(rid, f"new session for: {scope}")
-    pane = _new_tab(snap, cwd, name, run)
+    coordinator = _coordinator(snap)
+    dispatcher = coordinator["agent_session"]["value"] if coordinator else None
+    message = relay_message(rid, f"new session for: {scope}", report=bool(dispatcher))
+    pane = _new_tab(snap, cwd, name, run, coordinator)
     if not cto_session._ok(run("pane", "send-text", pane, f"cc -n {name}")) \
             or not cto_session._ok(run("pane", "send-keys", pane, "enter")):
         raise RuntimeError("could not type the start command")
@@ -213,10 +238,10 @@ def spawn(name, cwd, rid, scope, run=cto_session.run_herdr, sleep=time.sleep, ti
     scope_cards.write({**card, "started_by": "cto", "requests": sorted({*card.get("requests", []), rid})})
     import cto_delivery
     import request_inbox as inbox
-    ns = argparse.Namespace(id=rid, as_class="queued", rows=None, note=scope, session=_cto_actor(), to=session_id)
+    ns = argparse.Namespace(id=rid, as_class="queued", rows=None, note=scope, session=dispatcher or _cto_actor(), to=session_id)
     inbox.cmd_classify(ns, cto_delivery.root())
     inbox.cmd_claim(ns, cto_delivery.root())
-    message = cto_delivery.prepare(rid, session_id, message)
+    message = cto_delivery.prepare(rid, session_id, message, dispatcher)
     prompted = run("agent", "prompt", pane, message)
     return {"ok": cto_session._ok(prompted), "state": "started", "pane_id": pane, "session_id": session_id,
             "name": name, "error": "" if cto_session._ok(prompted) else cto_session._error(prompted, "prompt failed")}
@@ -263,14 +288,16 @@ def cmd_dispatch(args):
     """relay + classify queued + claim --to in one call: prints the message to send and the session it goes to."""
     import request_inbox as inbox
     sid, name = _target(args.to)
-    message = relay_message(args.request, args.reason)
-    root, actor = str(cto_session.cto_dir()), _cto_actor()
+    coordinator = _coordinator(cto_session.snapshot() or {})
+    dispatcher = coordinator["agent_session"]["value"] if coordinator else None
+    message = relay_message(args.request, args.reason, report=bool(dispatcher))
+    root, actor = str(cto_session.cto_dir()), dispatcher or _cto_actor()
     ns = argparse.Namespace(id=args.request, as_class="queued", rows=None, note=args.note or args.reason,
                             session=actor, to=sid)
     inbox.cmd_classify(ns, root)
     inbox.cmd_claim(ns, root)
     import cto_delivery
-    message = cto_delivery.prepare(args.request, sid, message)
+    message = cto_delivery.prepare(args.request, sid, message, dispatcher)
     return {"request": args.request, "to": name, "session": sid, "message": message}
 
 

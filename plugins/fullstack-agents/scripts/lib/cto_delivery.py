@@ -14,14 +14,21 @@ def root():
     return str(cto_session.cto_dir())
 
 
-def prepare(rid, target, message):
+def unwrap(text):
+    """Herdr pastes long prompts. Undo only the outer matched wrapper and its escaped tags."""
+    match = re.fullmatch(r'\s*<pasted_content id="([A-Za-z0-9_-]+)">\s*(.*?)\s*</pasted_content id="\1">\s*',
+                         text, re.S)
+    return match[2].replace(r'<\pasted_content ', '<pasted_content ').replace(r'<\/pasted_content ', '</pasted_content ') if match else text
+
+
+def prepare(rid, target, message, dispatcher=None):
     token = secrets.token_hex(12)
-    log.append(root(), target, "cto.sent", id=rid, token=token)
+    log.append(root(), target, "cto.sent", id=rid, token=token, dispatcher=dispatcher)
     return f"[delivery {token}] {message}"
 
 
 def receipt(session, origin, prompt):
-    match = re.match(r"\[delivery ([a-f0-9]{24})\] ", prompt)
+    match = re.match(r"\[delivery ([a-f0-9]{24})\] ", unwrap(prompt))
     if not match:
         return
     rid = origin.split(":")[1]

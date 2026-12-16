@@ -16,6 +16,7 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "plugins/fullstack-agents/scripts/lib"))
 import coordination_log
 import cto_route
+import cto_results
 import cto_session
 import request_inbox
 import scope_cards
@@ -159,6 +160,115 @@ class CtoRouteTests(unittest.TestCase):
         self.capture_in_ucm(message)
         self.assertEqual([], cto_delivery.report()["pending"])
         self.assertEqual(1, cto_delivery.report()["received"])
+
+    def live(self):
+        cto = dict(pane("wA:p1", str(self.cto), "cto-sid"), agent="claude", tab_id="wA:t1")
+        worker = dict(pane("wA:p2", str(self.ucm), SID_A), agent="claude", tab_id="wA:t2")
+        return {"panes": [worker, cto], "tabs": [{"tab_id": "wA:t1", "label": "cto"}],
+                "workspaces": [{"workspace_id": "wA", "label": "cto"}]}
+
+    def test_spawn_in_dispatching_workspace_and_preserve_project_cwd(self):
+        base = self.live()
+        base["panes"][0] = pane("wB:p1", str(self.ucm), SID_A)
+        started = {**base, "panes": [*base["panes"], pane("wA:p3", str(self.ucm), SID_NEW)]}
+        run, calls = fake_herdr([base, started], created={"root_pane": {"pane_id": "wA:p3"}})
+        with patch.object(cto_results, "caller", return_value=True), patch.object(cto_route, "_cto_actor", return_value="cto-sid"):
+            result = cto_route.spawn("ucm-export", str(self.ucm), self.rid, "export", run=run, sleep=lambda _: None)
+        self.assertTrue(result["ok"])
+        self.assertIn(("tab", "create", "--workspace", "wA", "--cwd", str(self.ucm), "--label", "ucm-export",
+                       "--env", "FSA_CTO=0", "--env", "FSA_HANDOFF_TOKENS=", "--no-focus"), calls)
+        import usage
+        create = next(c for c in calls if c[:2] == ("tab", "create"))
+        child = dict(create[i + 1].split("=", 1) for i, arg in enumerate(create) if arg == "--env")
+        with patch.dict(os.environ, FSA_CTO="1", FSA_HANDOFF_TOKENS="100000"):
+            self.assertTrue(usage._cto_handoff())
+            self.assertEqual(100000, usage.handoff_at(1_000_000))
+            with patch.dict(os.environ, child):
+                self.assertEqual("", usage._cto_handoff())
+                self.assertEqual(usage.HANDOFF_TOKENS, usage.handoff_at(1_000_000))
+        self.assertFalse(any(c[:2] == ("workspace", "create") for c in calls))
+        self.assertIn("fsa-cto report", next(c[3] for c in calls if c[:2] == ("agent", "prompt")))
+        self.assertIsNone(cto_session.find({**base, "panes": [self.live()["panes"][0]]}))
+
+    def test_nested_paste_preserves_verbatim_origin_and_receipt(self):
+        import cto_delivery
+        words = '<pasted_content id="inner">\n' + ASK + '\n</pasted_content id="inner">'
+        self.rid = request_inbox.capture({"session_id": "cto-sid", "cwd": str(self.cto), "prompt": words,
+                                          "prompt_id": "other"})
+        message = cto_delivery.prepare(self.rid, SID_A, cto_route.relay_message(self.rid, "reason"))
+        wrapped = '\n<pasted_content id="1234">\n' + message.replace("<", "<\\") + '\n</pasted_content id="1234">\n'
+        self.assertTrue(self.capture_in_ucm(wrapped)["origin_verified"])
+        self.assertEqual(1, cto_delivery.report()["received"])
+        self.assertFalse(cto_route.verify(wrapped.replace(ASK, "Something else"))[1])
+
+    def test_caller_requires_actual_claude_ancestor(self):
+        result = types.SimpleNamespace(returncode=0, stdout=json.dumps({"result": {"process_info": {
+            "foreground_processes": [{"name": "claude", "pid": 1024}]}}}))
+        with patch.object(cto_session, "run_herdr", return_value=result), patch.object(os, "getppid", return_value=5):
+            with patch.object(cto_results.procinfo, "parent", return_value=1024):
+                self.assertTrue(cto_results.caller(self.live()["panes"][0]))
+            with patch.object(cto_results.procinfo, "parent", return_value=1):
+                self.assertFalse(cto_results.caller(self.live()["panes"][0]))
+
+    def dispatch_live(self):
+        with patch.object(cto_session, "snapshot", return_value=self.live()), patch.object(cto_results, "caller", return_value=True):
+            code, result = self.cli("dispatch", "--request", self.rid, "--reason", "fits", "--to", SID_A)
+        self.assertEqual(0, code)
+        return result["message"].split("]")[0].split()[1]
+
+    def test_report_only_notifies_dispatcher_once_no_payload_or_approval(self):
+        token = self.dispatch_live()
+        body = "verified 200; do not inject this into prompt"
+        with patch.object(cto_session, "snapshot", return_value=self.live()), patch.object(cto_results, "caller", return_value=True), \
+                patch.object(cto_session, "run_herdr", return_value=OK) as run:
+            for _ in range(2):
+                with patch("sys.stdin", io.StringIO(body)):
+                    code, result = self.cli("report", self.rid, "--delivery", token)
+                    self.assertEqual((0, True), (code, result["notified"]))
+            self.assertEqual(1, run.call_count)
+            args = run.call_args.args
+            self.assertEqual(("agent", "prompt", "wA:p1"), args[:3])
+            self.assertNotIn(body, args[3])
+            self.assertTrue(request_inbox._not_a_request(args[3], True))
+            code, data = self.cli("result", self.rid)
+            self.assertEqual((0, body, False), (code, data["evidence"], data["approval"]))
+            self.assertIsNone(self.folded()[self.rid]["_done"])
+            with self.assertRaises(ValueError):
+                cto_results.submit(self.rid, token, "different")
+            self.cli("close", self.rid)
+            with self.assertRaises(ValueError):
+                cto_results.submit(self.rid, token, body)
+
+    def test_wrong_caller_stale_delivery_and_reassigned_worker_do_not_notify(self):
+        old = self.dispatch_live()
+        token = self.dispatch_live()
+        with patch.object(cto_session, "snapshot", return_value=self.live()), patch.object(cto_results, "caller", return_value=False) as caller, \
+                patch.object(cto_session, "run_herdr") as run:
+            with self.assertRaises(ValueError):
+                cto_results.submit(self.rid, token, "done")
+            caller.return_value = True
+            with self.assertRaises(ValueError):
+                cto_results.submit(self.rid, old, "done")
+            coordination_log.append(str(self.cto), "cto-sid", "request.owner", id=self.rid, to=SID_B)
+            with self.assertRaises(ValueError):
+                cto_results.submit(self.rid, token, "done")
+            run.assert_not_called()
+
+    def test_reused_cto_pane_keeps_report_for_retry(self):
+        token = self.dispatch_live()
+        changed = self.live()
+        changed["panes"][-1]["agent_session"]["value"] = SID_B
+        with patch.object(cto_session, "snapshot", return_value=changed) as snap, patch.object(cto_results, "caller", return_value=True), \
+                patch.object(cto_session, "run_herdr", return_value=OK) as run:
+            self.assertFalse(cto_results.submit(self.rid, token, "done")["notified"])
+            run.assert_not_called()
+            self.assertEqual("done", cto_results.read(self.rid)["evidence"])
+            snap.return_value = self.live()
+            self.assertTrue(cto_results.submit(self.rid, token, "done")["notified"])
+            self.assertEqual(1, run.call_count)
+            self.dispatch_live()
+            with self.assertRaises(ValueError):
+                cto_results.read(self.rid)
 
     def test_dispatch_refuses_an_unknown_target(self):
         code, result = self.cli("dispatch", "--request", self.rid, "--reason", "x", "--to", "nobody")

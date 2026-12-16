@@ -47,7 +47,8 @@ def find(snap):
     """The CTO pane: the first pane of a tab labelled `cto`, else of a workspace labelled `cto`."""
     tabs = {t.get("tab_id") for t in snap.get("tabs", []) if t.get("label") == NAME}
     spaces = {w.get("workspace_id") for w in snap.get("workspaces", []) if w.get("label") == NAME}
-    panes = snap.get("panes", [])
+    # Workers share this workspace. Never treat a project tab as the coordinator.
+    panes = [p for p in snap.get("panes", []) if not p.get("cwd") or Path(p["cwd"]).resolve() == cto_dir().resolve()]
     return next((p for p in panes if p.get("tab_id") in tabs), None) \
         or next((p for p in panes if p.get("workspace_id") in spaces), None)
 
@@ -103,6 +104,9 @@ def _error(result, fallback):
 
 
 def main(argv):
+    if argv[1:2] in (["report"], ["result"]):
+        import cto_results
+        return cto_results.main(argv[1:])
     if argv[1:] == ["metrics"]:
         import cto_delivery
         print(json.dumps(cto_delivery.report()))
@@ -114,7 +118,7 @@ def main(argv):
         import cto_peer
         return cto_peer.main(argv[2:])
     if argv[1:] not in (["start"], ["status"]):
-        print("usage: fsa-cto start|status|route|relay|dispatch|close|spawn|verify|usage|peer", file=sys.stderr)
+        print("usage: fsa-cto start|status|route|relay|dispatch|close|spawn|report|result|verify|usage|peer", file=sys.stderr)
         return 2
     if argv[1] == "status":
         snap = snapshot()
