@@ -33,6 +33,7 @@ from datetime import datetime, timedelta, timezone
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "lib"))
 import agent_config
+import reply_files
 import task_rules
 import task_mirror
 from task_tracking import load_tasks
@@ -3080,6 +3081,7 @@ class Server(http.server.ThreadingHTTPServer):
         super().__init__(addr, Handler)
         self.repo, self.token, self.gc = repo, token, GitCache(repo)
         self.lock, self.cached, self.cached_at, self.sources, self.docs, self.scopes = threading.Lock(), None, 0.0, {}, {}, {}
+        self.session_dirs = {}
         self.herdr_lock, self.herdr_cached, self.herdr_cached_at = threading.Lock(), None, 0.0
         self.herdr_live_lock, self.herdr_live = threading.Lock(), {}
         self.herdr_client_slots = threading.BoundedSemaphore(HERDR_CLIENT_MAX)
@@ -3145,6 +3147,7 @@ class Server(http.server.ThreadingHTTPServer):
                 self.card_roots = {k: c["repo"] for c in st["cards"]
                                    for k in [c["key"], *(f"session:{s['id']}" for s in c["now"])]}
                 self.card_worktrees = {c["key"]: c["worktree"] for c in st["cards"] if c.get("worktree")}
+                self.session_dirs = {s["id"]: c.get("worktree") or c["repo"] for c in st["cards"] for s in c["now"]}
                 st["activity"] = self.feed.update(st)
                 st["plan"] = plan_usage()
                 self.cached = json.dumps(st).encode()
@@ -3196,6 +3199,35 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(body)
         except ConnectionError:
             pass
+
+    def conversation_response(self, messages, q, cwd=None):
+        reply = (q.get("reply") or [""])[0]
+        for message in messages:
+            if message["role"] != "assistant" or not message.get("text"):
+                continue
+            message["reply"] = reply_files.reply_id(message)
+            if reply and message["reply"] == reply:
+                roots = list(dict.fromkeys([*self.server.card_roots.values(), *self.server.card_worktrees.values()]))
+                # Only the host CTO coordinates across projects. Other sessions stay in their worktree.
+                if cwd != str(cto_session.cto_dir().resolve()):
+                    roots = [r for r in roots if cwd and Path(cwd).is_relative_to(r)]
+                    roots = [max(roots, key=len)] if roots else []
+                matches = reply_files.files(message["text"], roots, cwd)
+                path = (q.get("file") or [""])[0]
+                if not path:
+                    return self.send(200, json.dumps({"files": list(matches)}).encode())
+                if path not in matches:
+                    return self.send(404, b"unknown file", "text/plain")
+                try:
+                    text = reply_files.read_file(*matches[path], DOC_BYTES)
+                except ValueError:
+                    return self.send(415, b"preview requires UTF-8 text up to 2 MB", "text/plain")
+                except OSError:
+                    return self.send(404, b"file unavailable", "text/plain")
+                return self.send(200, json.dumps({"text": text}).encode())
+        if reply:
+            return self.send(404, b"unknown reply", "text/plain")
+        return self.send(200, json.dumps({"messages": messages}).encode())
 
     def run_dir_of(self, rid):
         """The registry holding a run: a known repo's run directories, then any ~/.codex/*-runs registry (a session
@@ -3587,7 +3619,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 runs = self.run_dir_of(rid)
                 if not runs:
                     return self.send(404, b"unknown run", "text/plain")
-                return self.send(200, json.dumps({"messages": run_conversation(runs, rid)}).encode(), "application/json")
+                cwd = None
+                if q.get("reply"):
+                    meta = load_json(runs / f"{rid}.meta.json") or {}
+                    cwd = meta.get("cwd")
+                    if not isinstance(cwd, str) or not Path(cwd).is_absolute() or ".." in Path(cwd).parts:
+                        cwd = None
+                return self.conversation_response(run_conversation(runs, rid), q, cwd)
             sid = (q.get("sid") or [""])[0]
             aid = (q.get("id") or [""])[0] or sid
             if not SOURCE_ID_RE.match(sid) or not SOURCE_ID_RE.match(aid):
@@ -3595,7 +3633,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             path = self.server.source(f"{sid}/{aid}")
             if not path or path.endswith(".output"):
                 return self.send(404, b"unknown session", "text/plain")
-            return self.send(200, json.dumps({"messages": conversation(path)}).encode(), "application/json")
+            cwd = self.server.session_dirs.get(sid) if q.get("reply") else None
+            return self.conversation_response(conversation(path), q, cwd)
         if url.path == "/api/agent-config":
             sid = (q.get("sid") or [""])[0] or None
             if sid and not self.agent_session_known(sid):

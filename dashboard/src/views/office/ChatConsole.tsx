@@ -7,7 +7,8 @@ import { isCtoCard, keepOrder } from "./model";
 import { focusNode, load, openCard, toast, useStore } from "../../store";
 import { openHerdrConfirm, openNewSession, openTabRename } from "../../terminal/HerdrOverlay";
 import { filesFromPaste, LIVE_UPLOAD_MAX_BYTES, uploadFiles } from "../../terminal/files";
-import { inline, Markdown } from "./markdown";
+import { inline } from "./markdown";
+import { ReplyActions, ReplyMarkdown } from "./ReplyActions";
 import { matchCommands, SlashMenu, useSlashCommands } from "./slash";
 import { CardTerminal } from "../../terminal/CardTerminal";
 
@@ -17,6 +18,8 @@ interface Message {
   at: number;
   /** The report an implementer run handed back to the team leader. */
   report?: boolean;
+  reply?: string;
+  filesUrl?: string;
 }
 
 /** An implementer run (Codex or Claude) the team leader dispatched: it opens as a conversation like a subagent. */
@@ -38,13 +41,23 @@ export function useConversation(sid: string | undefined, workerId?: string, run 
     setMessages([]);
     if (!sid) return;
     let live = true;
+    const url = nodeUrl(
+      run && workerId
+        ? `/api/conversation?run=${encodeURIComponent(workerId)}`
+        : `/api/conversation?sid=${encodeURIComponent(sid)}${workerId ? `&id=${encodeURIComponent(workerId)}` : ""}`,
+    );
     const load = () =>
-      getJson<{ messages: Message[] }>(
-        run && workerId
-          ? `/api/conversation?run=${encodeURIComponent(workerId)}`
-          : `/api/conversation?sid=${encodeURIComponent(sid)}${workerId ? `&id=${encodeURIComponent(workerId)}` : ""}`,
-      )
-        .then((data) => live && setMessages(data.messages || []))
+      getJson<{ messages: Message[] }>(url)
+        .then(
+          (data) =>
+            live &&
+            setMessages(
+              (data.messages || []).map((message) => ({
+                ...message,
+                filesUrl: message.reply ? url + "&reply=" + encodeURIComponent(message.reply) : undefined,
+              })),
+            ),
+        )
         .catch(() => undefined);
     void load();
     const timer = setInterval(load, REFRESH_MS);
@@ -431,7 +444,14 @@ export function Thread({
             <div className="chat-bubble">
               {userLabel && message.role === "user" && <div className="chat-from">{userLabel}</div>}
               {message.report && <div className="chat-from">Report to the team leader</div>}
-              {message.role === "assistant" ? <Markdown text={message.text} /> : inline(message.text)}
+              {message.role === "assistant" ? (
+                <>
+                  <ReplyMarkdown text={message.text} />
+                  <ReplyActions key={message.filesUrl} text={message.text} url={message.filesUrl} />
+                </>
+              ) : (
+                inline(message.text)
+              )}
             </div>
           </div>
         ),
@@ -624,12 +644,7 @@ export function ChatConsole({
         </button>
       </div>
       <div className="chat-layout">
-        <Sidebar
-          current={current}
-          pick={pickSession}
-          picked={worker?.id || null}
-          pickWorker={setWorkerId}
-        />
+        <Sidebar current={current} pick={pickSession} picked={worker?.id || null} pickWorker={setWorkerId} />
         <section className="chat-main" aria-label="Conversation">
           {current ? (
             <>

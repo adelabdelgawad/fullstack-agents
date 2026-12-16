@@ -78,13 +78,22 @@ describe("subagent conversations", () => {
       <Thread
         messages={[
           { role: "user", text: "GOAL: fix", at: 1 },
-          { role: "assistant", text: "Fixed.", at: 2, report: true },
+          {
+            role: "assistant",
+            text: "Fixed.\n\n- **Guide**",
+            at: 2,
+            report: true,
+            filesUrl: "/api/conversation?sid=1&reply=abc",
+          },
         ]}
         working=""
         userLabel="Team leader"
         ended="Report handed to the team leader · done"
       />,
     );
+    expect(html).toContain('aria-label="Copy response"');
+    expect(html).toContain('aria-label="Files in this response"');
+    expect(html).toContain("<li><strong>Guide</strong></li>");
     expect(html).toContain("Team leader");
     expect(html).toContain("Report to the team leader");
     expect(html).toContain("Report handed to the team leader · done");

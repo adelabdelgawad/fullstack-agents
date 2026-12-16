@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { ReplyExtras } from "../../../vendor/andalusia-assist/glue/message-actions";
+import { ReplyActions } from "./ReplyActions";
 import { ChatView } from "../../../vendor/andalusia-assist/upstream/components/chat/chat-view";
 import { Sidebar } from "../../../vendor/andalusia-assist/upstream/components/sidebar/sidebar";
 import { LanguageProvider } from "../../../vendor/andalusia-assist/upstream/hooks/use-language";
@@ -71,7 +73,12 @@ export function StartCto() {
 
 function Conversation({ session }: { session: AssistSession }) {
   const messages = useConversation(session.sid || undefined, session.workerId, session.run);
-  return <ChatView conversation={session.conversation} initialMessages={messagesToAssist(messages, session.conversation.id)} />;
+  const replies = messages.filter(message => message.role !== "tool");
+  const initial = messagesToAssist(messages, session.conversation.id);
+  const files = new Map(initial.map((message,index) => [message.id, replies[index].filesUrl]));
+  return <ReplyExtras.Provider value={id => <ReplyActions key={files.get(id)} url={files.get(id)} />}>
+    <ChatView conversation={session.conversation} initialMessages={initial} />
+  </ReplyExtras.Provider>;
 }
 
 export function AssistChat({ mode, host = "", cardKey, workerId }: { mode: "cto" | "lead" | "worker"; host?: string; cardKey?: string; workerId?: string }) {

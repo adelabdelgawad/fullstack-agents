@@ -9,6 +9,7 @@ import type { Plugin } from "vite";
 const root = fileURLToPath(new URL("../vendor/andalusia-assist/", import.meta.url));
 const replacements: Record<string, string> = {
   "@/components/chat/chat-provider": "chat-provider.tsx",
+  "@/components/chat/message-actions": "message-actions.tsx",
   "@/app/(app)/chat/actions": "actions-chat.ts",
   "@/app/(app)/settings/actions": "actions-settings.ts",
   "@/app/(app)/artifacts/actions": "actions-artifacts.ts",

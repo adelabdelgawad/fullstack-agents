@@ -223,6 +223,33 @@ class AgentConfigApiTests(unittest.TestCase):
         self.assertEqual(self.call("POST", "/api/agent-config", ["not", "a", "dict"])[0], 400)
         self.assertFalse((self.agents / "default.json").exists())
 
+    def test_reply_files_are_bound_to_each_assistant_message(self):
+        root = Path(self.scratch.name) / "repo"
+        root.mkdir()
+        self.server.card_roots = {"repo": str(root)}
+        self.server.session_dirs = {KNOWN: str(root)}
+        self.server.card_worktrees = {}
+        for name in ("guide one.md", "app.tsx", "other.py", ".env", "binary.txt"):
+            (root / name).write_text("# Guide" if name != "binary.txt" else "\0")
+        (root / "escape.md").symlink_to(root / "other.py")
+        path = root.parent / "transcript.jsonl"
+        self.server.sources = {f"{KNOWN}/{KNOWN}": str(path)}
+        text = "[guide](guide%20one.md#part) `app.tsx:14` app.tsx .env escape.md ../transcript.jsonl"
+        rows = [("assistant", text), ("user", "other.py"), ("assistant", "binary.txt")]
+        path.write_text("".join(json.dumps({"type": role, "message": {"role": role, "content":
+            [{"type": "text", "text": msg}]}}) + "\n" for role, msg in rows))
+        url = f"/api/conversation?sid={KNOWN}"
+        messages = json.loads(self.call("GET", url)[1])["messages"]
+        first = url + "&reply=" + messages[0]["reply"]
+        self.assertNotIn("reply", messages[1])
+        self.assertEqual(json.loads(self.call("GET", first)[1])["files"],
+                         [str(root / "guide one.md"), str(root / "app.tsx")])
+        self.assertEqual(json.loads(self.call("GET", first + f"&file={root}/guide%20one.md")[1])["text"], "# Guide")
+        for name in ("other.py", "binary.txt", "escape.md", ".env"):
+            self.assertEqual(self.call("GET", first + f"&file={root}/{name}")[0], 404)
+        last = url + "&reply=" + messages[2]["reply"]
+        self.assertEqual(self.call("GET", last + f"&file={root}/binary.txt")[0], 415)
+
     def test_subagent_conversation_starts_with_the_team_leaders_prompt(self):
         rows = [{"type": "user", "isSidechain": True, "timestamp": "2026-11-22T07:00:00Z",
                  "message": {"role": "user", "content": "Review the saved diff\nLENS: code"}},

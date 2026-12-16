@@ -308,3 +308,34 @@ html.cto-page #main {
     min-height: 610px;
   }
 }
+
+.cto-images {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 8px 0 0;
+}
+.cto-images span {
+  position: relative;
+  flex: none;
+}
+.cto-images img {
+  display: block;
+  width: 76px;
+  height: 60px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  object-fit: contain;
+  background: var(--bg);
+}
+.cto-images button {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 16px;
+  line-height: 1;
+}

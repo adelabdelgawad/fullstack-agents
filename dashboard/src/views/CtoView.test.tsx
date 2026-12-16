@@ -6,6 +6,7 @@ import { store } from "../store";
 import type { Card, DashState } from "../lib/types";
 import { taskFor } from "./CtoModels";
 import { CtoView } from "./CtoView";
+import * as uploads from "../terminal/files";
 import * as api from "../lib/api";
 
 it("addresses only the verified CTO, keeps session links direct and prepares editable requests", async () => {
@@ -57,11 +58,50 @@ it("addresses only the verified CTO, keeps session links direct and prepares edi
       kind: "prompt",
       text: expect.stringContaining("owner1"),
     });
+    const file = new File(["png"], "screen.png", { type: "image/png" });
+    const upload = vi.spyOn(uploads, "uploadFiles").mockResolvedValue(["/tmp/example.png"]);
+    vi.stubGlobal(
+      "URL",
+      class extends URL {
+        static createObjectURL() {
+          return "blob:image";
+        }
+        static revokeObjectURL() {}
+      },
+    );
+    const paste = async (text = "") => {
+      const event = new Event("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "clipboardData", {
+        value: { getData: () => text, items: [{ kind: "file", getAsFile: () => file }] },
+      });
+      await act(async () => {
+        box.dispatchEvent(event);
+      });
+      return event.defaultPrevented;
+    };
+    expect(await paste("regular text")).toBe(false);
+    expect(upload).not.toHaveBeenCalled();
+    expect(await paste()).toBe(true);
+    expect(upload).toHaveBeenCalledWith([file], "/api/herdr/file?");
+    expect(rootElement.querySelector(".cto-images img")).toBeTruthy();
+    click(".cto-images button");
+    expect(rootElement.querySelector(".cto-images")).toBeNull();
+    await paste();
+    await act(async () => rootElement.querySelector<HTMLButtonElement>(".cto-send button")!.click());
+    expect(post).toHaveBeenLastCalledWith(
+      "/api/herdr/send",
+      expect.objectContaining({
+        target: "cto",
+        text: "/tmp/example.png",
+      }),
+    );
+    expect(rootElement.querySelector(".cto-images")).toBeNull();
     act(() => store.set({ state: { ...state, cards: [{ ...cto, cto_pane: undefined }, lead] } }));
     expect(rootElement.querySelector("textarea")).toBeNull();
   } finally {
     act(() => root.unmount());
     rootElement.remove();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   }
 });

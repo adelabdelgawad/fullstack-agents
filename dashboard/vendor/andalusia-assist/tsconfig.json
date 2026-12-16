@@ -15,6 +15,7 @@
     "baseUrl": ".",
     "paths": {
       "@/components/chat/chat-provider": ["glue/chat-provider.tsx"],
+      "@/components/chat/message-actions": ["glue/message-actions.tsx"],
       "@/app/(app)/chat/actions": ["glue/actions-chat.ts"],
       "@/app/(app)/settings/actions": ["glue/actions-settings.ts"],
       "@/app/(app)/artifacts/actions": ["glue/actions-artifacts.ts"],

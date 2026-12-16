@@ -1,4 +1,5 @@
-import { useImperativeHandle, useRef, useState, type Ref } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { filesFromPaste, LIVE_UPLOAD_MAX_BYTES, uploadFiles } from "../terminal/files";
 import { postJson } from "../lib/api";
 import { needsHuman } from "../lib/cards";
 import type { Card } from "../lib/types";
@@ -21,6 +22,25 @@ const prompts = {
   Review:
     "Review the results for this request. Show me the evidence, remaining risks and decisions before closing it.\n",
 };
+
+type Attachment = { file: File; path: string };
+
+function ImageChip({ image, remove, busy }: { image: Attachment; remove: () => void; busy: boolean }) {
+  const [src, setSrc] = useState("");
+  useEffect(() => {
+    const url = URL.createObjectURL(image.file);
+    setSrc(url);
+    return () => URL.revokeObjectURL(url);
+  }, [image.file]);
+  return (
+    <span>
+      {src && <img src={src} alt={image.file.name} />}
+      <button type="button" aria-label={`Remove ${image.file.name}`} onClick={remove} disabled={busy}>
+        ×
+      </button>
+    </span>
+  );
+}
 
 type Prepare = (prompt: string) => void;
 function CtoChat({
@@ -57,6 +77,9 @@ function CtoChat({
       };
     });
   const [draft, setDraft] = useState("");
+  const [images, setImages] = useState<Attachment[]>([]);
+  const [pending, setPending] = useState(0);
+  const promptText = [draft.trim(), ...images.map((image) => image.path)].filter(Boolean).join("\n");
   const [override, setOverride] = useState<Selection | null>();
   const selection = selectionFor(routing, draft, override);
   const limit = selection ? (routing.data?.maxText ?? 8000) : 8000;
@@ -66,6 +89,23 @@ function CtoChat({
   const input = useRef<HTMLTextAreaElement>(null);
   const offline = useStore((s) => s.offline);
   const prefix = useRef("");
+  const paste = async (files: File[]) => {
+    if (!files.length || busy) return;
+    if (files.some((file) => !file.type.startsWith("image/") || file.size > LIVE_UPLOAD_MAX_BYTES)) {
+      setNotice("Paste images up to 50 MB each.");
+      return;
+    }
+    setPending((n) => n + 1);
+    setNotice("");
+    try {
+      const paths = await uploadFiles(files, "/api/herdr/file?");
+      setImages((current) => [...current, ...files.map((file, i) => ({ file, path: paths[i] }))]);
+    } catch {
+      setNotice("Image upload failed. Paste again to retry.");
+    } finally {
+      setPending((n) => n - 1);
+    }
+  };
   const suggest: Prepare = (prompt) => {
     if (busy) return;
     const body = draft.startsWith(prefix.current) ? draft.slice(prefix.current.length) : draft;
@@ -76,7 +116,7 @@ function CtoChat({
   };
   useImperativeHandle(prepare, () => suggest);
   const send = async () => {
-    if (!draft.trim() || busy || offline || loading || draft.length > limit) return;
+    if (!promptText || pending || busy || offline || loading || promptText.length > limit) return;
     setBusy(true);
     setNotice("");
     try {
@@ -84,13 +124,14 @@ function CtoChat({
         pane,
         target: "cto",
         kind: "prompt",
-        text: draft.trim(),
+        text: promptText,
         ...(selection ? { selection } : {}),
       });
       if (!reply?.ok) throw Error();
       prefix.current = "";
       setOverride(undefined);
       setDraft("");
+      setImages([]);
       setNotice("Sent to CTO");
     } catch {
       setNotice("Delivery unconfirmed. Check the CTO conversation before retrying.");
@@ -121,13 +162,29 @@ function CtoChat({
           setOverride={setOverride}
           busy={busy}
         />
+        {images.length > 0 && (
+          <div className="cto-images">
+            {images.map((image) => (
+              <ImageChip
+                key={image.path}
+                image={image}
+                busy={busy}
+                remove={() => setImages((current) => current.filter((item) => item !== image))}
+              />
+            ))}
+          </div>
+        )}
         <textarea
+          onPaste={(event) => {
+            // Rich editors can include a bitmap fallback for copied text.
+            if (!event.clipboardData.getData("text/plain")) void paste(filesFromPaste(event.nativeEvent));
+          }}
           ref={input}
           disabled={busy}
           aria-label="Message CTO"
           maxLength={8000}
           rows={3}
-          placeholder="Describe your goal, name a project or follow up on a request…"
+          placeholder="Describe your goal, paste an image or follow up on a request…"
           value={draft}
           onChange={(e) => {
             setDraft(e.target.value);
@@ -144,14 +201,19 @@ function CtoChat({
           <span role="status">
             {offline
               ? "Host offline"
-              : notice ||
-                (loading
-                  ? "Loading…"
-                  : draft.length > limit
-                    ? `Shorten to ${limit} characters`
-                    : "Ctrl / ⌘ + Enter to send")}
+              : pending
+                ? "Uploading image…"
+                : notice ||
+                  (loading
+                    ? "Loading…"
+                    : promptText.length > limit
+                      ? `Shorten by ${promptText.length - limit} characters`
+                      : "Ctrl / ⌘ + Enter to send")}
           </span>
-          <button disabled={offline || busy || !draft.trim() || loading || draft.length > limit} type="submit">
+          <button
+            disabled={offline || busy || pending > 0 || !promptText || loading || promptText.length > limit}
+            type="submit"
+          >
             {busy ? "Sending…" : "Send to CTO"}
           </button>
         </div>
