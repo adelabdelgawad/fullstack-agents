@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # edit-budget-gate — caps the gated-extension files THIS session hand-edits per change and always refuses configured
-# carve-out paths. Off unless the project sets edit_budget or carve_outs in .claude/fsa-team.conf.
+# carve-out paths. FSA_LEAD_EDITS=none restricts leads to task briefs even without project configuration.
 #   PreToolUse (Write|Edit|MultiEdit):  edit-budget-gate          -> refuse a carve-out, or a new path over budget
 #   PostToolUse (Write|Edit|MultiEdit): edit-budget-gate record   -> record the path the session just edited
 # Only successful edits are recorded (PostToolUse fires after success), keyed by session id under the plugin state
@@ -25,9 +25,44 @@ session_id="${JSON_FIELDS[2]}"
 [ -n "$file_path" ] || exit 0
 
 case "$file_path" in /*) abs=$file_path ;; *) abs="$(pwd)/$file_path" ;; esac
-dir=$(dirname "$abs")
-while [ -n "$dir" ] && [ ! -d "$dir" ]; do dir=$(dirname "$dir"); done
-root=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null) || exit 0
+repo_root() {
+  local dir
+  dir=$(dirname "$1")
+  while [ -n "$dir" ] && [ ! -d "$dir" ]; do dir=$(dirname "$dir"); done
+  git -C "$dir" rev-parse --show-toplevel 2>/dev/null
+}
+
+lead_edit_allowed() {
+  local target root rel home plans scratch tmp
+  target=$(realpath -m "$abs") || return 1
+  if root=$(repo_root "$target"); then
+    root=$(realpath -m "$root") || return 1
+    rel=${target#"$root"/}
+    [[ "$rel" == docs/tasks/*.md && "$abs" != */../* ]]
+    return
+  fi
+
+  home=$(realpath -m "$HOME") || return 1
+  plans=$(realpath -m "$HOME/.claude/plans") || return 1
+  scratch=$(realpath -m "${TMPDIR:-/tmp}") || return 1
+  tmp=$(realpath -m /tmp) || return 1
+
+  # A temporary HOME is private even when a scratch root contains it.
+  [[ "$target" == "$plans/"* ]] && return 0
+  if [[ "$target" == "$home/"* ]]; then
+    [[ "$scratch" == "$home/"* && "$target" == "$scratch/"* ]]
+    return
+  fi
+  [[ "$target" == "$scratch/"* || "$target" == "$tmp/"* ]]
+}
+
+if [ "$mode" != record ] && [ "${FSA_LEAD_EDITS:-}" = none ]; then
+  lead_edit_allowed && exit 0
+  printf '%s\n' '[fullstack-agents] BLOCKED: Write a brief under docs/tasks/ and run codex-task.sh --herdr implement <brief>. Override only on the user’s word with FSA_SKIP_EDIT_BUDGET=1.' >&2
+  exit 2
+fi
+
+root=$(repo_root "$abs") || exit 0
 rel=${abs#"$root"/}
 
 refuse_bad_conf() {

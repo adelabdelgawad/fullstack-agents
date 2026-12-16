@@ -154,7 +154,7 @@ class AgentConfigApiTests(unittest.TestCase):
         with patch.dict(os.environ, {"CODEX_HOME": self.scratch.name}):
             reply = json.loads(self.call("GET", "/api/agent-config")[1])
         # The cache's visible models, plus the implementer switch's codex model (always offered).
-        self.assertEqual(reply["model_choices"]["codex"], ["gpt-6.1-sol", "gpt-6-sol"])
+        self.assertEqual(reply["model_choices"]["codex"], ["gpt-6.3-astra", "gpt-6-sol"])
         with patch.dict(os.environ, {"CODEX_HOME": str(Path(self.scratch.name) / "none")}):
             reply = json.loads(self.call("GET", "/api/agent-config")[1])
         self.assertIn("gpt-5.6-sol", reply["model_choices"]["codex"])
@@ -183,11 +183,11 @@ class AgentConfigApiTests(unittest.TestCase):
     def test_implementer_switch_runs_the_shared_preset(self):
         reply = json.loads(self.call("GET", "/api/agent-config")[1])
         self.assertEqual(reply["implementer_choices"], ["codex", "claude"])
-        self.assertEqual(reply["implementer_models"], {"codex": "gpt-6.1-sol", "claude": "claude-sonnet-5-5"})
+        self.assertEqual(reply["implementer_models"], {"codex": "gpt-6.3-astra", "claude": "claude-sonnet-5-5"})
         self.call("POST", "/api/agent-config", {"sid": KNOWN, "settings": {"subagents": {"test-runner": "haiku"}}})
         status, raw = self.call("POST", "/api/agent-config", {"sid": KNOWN, "implementer": "codex"})
         self.assertEqual(status, 200, raw)
-        expected = {"implementer": "codex", "models": {"codex_implement": "gpt-6.1-sol"},
+        expected = {"implementer": "codex", "models": {"codex_implement": "gpt-6.3-astra"},
                     "subagents": {"test-runner": "haiku"}}
         self.assertEqual(json.loads(raw)["settings"], expected)
         self.assertEqual(json.loads((self.agents / f"session-{KNOWN}.json").read_text()), expected)

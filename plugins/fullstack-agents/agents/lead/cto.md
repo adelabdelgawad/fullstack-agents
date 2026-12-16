@@ -38,7 +38,8 @@ built-in task tools are off for you.
    message unchanged with `SendMessage` to the session. One call, not relay + classify + claim.
    `new`: `fsa-cto spawn --name <scope-slug> --cwd <repository> --request R<n> --scope "<one paragraph>"` starts
    `cc -n <name>` in a new herdr tab, writes its scope card and gives it the request as its first prompt; it records
-   the assignment itself. Never dispatch the same prompt again. Check `fsa metrics` for stale receipts. A `cap` result means `FSA_CTO_MAX_SESSIONS` (default 6) sessions you
+   the assignment itself. Add `[--engine codex [--model codex/<slug>]]` for a Claude lead who briefs and validates Codex.
+   Never dispatch the same prompt again. Check `fsa metrics` for stale receipts. A `cap` result means `FSA_CTO_MAX_SESSIONS` (default 6) sessions you
    started are running: ask the user which one to retire.
    `ambiguous` (several plausible sessions, or the match is busy): ask the user once, naming the choices and "new
    session".
@@ -56,6 +57,7 @@ built-in task tools are off for you.
    - one folded into another request: `fsa-cto close R<n> --reason "folded into R<m>"`;
    - one the user withdraws: `fsa-cto close R<n> --dropped --reason "<why>"`.
    Close several in one call: `fsa-cto close R<a> R<b> R<c>`.
+   Close classifies unclassified requests as `answer` or, with `--dropped`, `cancel`. Use `--as` to override that default.
    Leave a routed request open while its session works on it: the Workflow panel shows it In progress while that
    session runs, Waiting on you while it waits on the user, and On waiting while it is idle or the request is not
    routed yet. An open request that no session is working on is a queue entry or a stale row; close stale rows.

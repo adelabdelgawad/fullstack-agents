@@ -182,7 +182,7 @@ def _coordinator(snap):
     return None
 
 
-def _new_tab(snap, cwd, name, run, coordinator=None):
+def _new_tab(snap, cwd, name, run, coordinator=None, engine="claude"):
     workspace = coordinator["workspace_id"] if coordinator else _workspace_for(snap, cwd)
     if workspace is None:
         made = run("workspace", "create", "--cwd", cwd, "--label", Path(cwd).name, "--no-focus")
@@ -192,6 +192,8 @@ def _new_tab(snap, cwd, name, run, coordinator=None):
             cto_session.snapshot(run) or {}, cwd)
     # A tab can inherit the workspace environment. The child is a project lead, never the CTO.
     env = ("--env", "FSA_CTO=0", "--env", "FSA_HANDOFF_TOKENS=") if coordinator else ()
+    if engine == "codex":
+        env += ("--env", "FSA_LEAD_EDITS=none")
     made = run("tab", "create", "--workspace", str(workspace), "--cwd", cwd, "--label", name, *env, "--no-focus")
     pane = (_result(made).get("root_pane") or {}).get("pane_id")
     if not cto_session._ok(made) or not pane:
@@ -210,9 +212,30 @@ def _wait_agent(pane, run, sleep, timeout):
     return None
 
 
-def spawn(name, cwd, rid, scope, run=cto_session.run_herdr, sleep=time.sleep, timeout=SPAWN_WAIT):
+def engine_note(model):
+    command = shlex.quote(str(Path(__file__).resolve().parents[1] / "codex-task.sh"))
+    return (f"[CTO engine · {model}] Codex implements, you scope, validate and revise. "
+            f"Write the brief under docs/tasks/ and run `{command} --herdr implement <brief> --cto-model {model}`; "
+            "never edit source yourself (FSA_LEAD_EDITS=none blocks it, and do not write files from the shell either). "
+            "Audit the diff against the scope, rerun the tests yourself, send confirmed repairs back to Codex "
+            "in a new brief (two retries at most). Deploy, migration and production gates and team-board claims "
+            "stay with you.")
+
+
+def spawn(name, cwd, rid, scope, engine="claude", model=None, run=cto_session.run_herdr, sleep=time.sleep,
+          timeout=SPAWN_WAIT):
     """Start `cc -n <name>` in a new herdr tab in cwd, give it the relayed request as its first prompt and write its
     card (started_by cto). Refuses above FSA_CTO_MAX_SESSIONS live CTO-started sessions."""
+    if engine not in ("claude", "codex"):
+        raise ValueError("--engine must be claude or codex")
+    if engine == "codex":
+        import agent_config
+        import cto_models
+        if model is None:
+            model = "codex/" + agent_config.IMPLEMENTER_PRESETS["codex"][1]
+        if not model.startswith("codex/"):
+            raise ValueError("--engine codex requires --model codex/<slug>")
+        cto_models.resolve(model)
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,40}", name or ""):
         raise ValueError("--name must be a short lowercase slug, e.g. ucm-templates")
     if not Path(cwd).is_dir():
@@ -227,7 +250,9 @@ def spawn(name, cwd, rid, scope, run=cto_session.run_herdr, sleep=time.sleep, ti
     coordinator = _coordinator(snap)
     dispatcher = coordinator["agent_session"]["value"] if coordinator else None
     message = relay_message(rid, f"new session for: {scope}", report=bool(dispatcher))
-    pane = _new_tab(snap, cwd, name, run, coordinator)
+    if engine == "codex":
+        message += "\n\n" + engine_note(model)
+    pane = _new_tab(snap, cwd, name, run, coordinator, engine)
     if not cto_session._ok(run("pane", "send-text", pane, f"cc -n {name}")) \
             or not cto_session._ok(run("pane", "send-keys", pane, "enter")):
         raise RuntimeError("could not type the start command")
@@ -235,6 +260,8 @@ def spawn(name, cwd, rid, scope, run=cto_session.run_herdr, sleep=time.sleep, ti
     if session_id is None:
         return {"ok": False, "state": "no-agent", "pane_id": pane, "error": "Claude did not start in the new tab"}
     card = scope_cards.set_scope(session_id, cwd, scope, name=name, source="cto")
+    if engine == "codex":
+        card.update(engine=engine, engine_model=model)
     scope_cards.write({**card, "started_by": "cto", "requests": sorted({*card.get("requests", []), rid})})
     import cto_delivery
     import request_inbox as inbox
@@ -264,7 +291,8 @@ def cmd_relay(args):
 
 
 def cmd_spawn(args):
-    return spawn(args.name, str(Path(args.cwd).expanduser().resolve()), args.request, args.scope)
+    return spawn(args.name, str(Path(args.cwd).expanduser().resolve()), args.request, args.scope,
+                 engine=args.engine, model=args.model)
 
 
 def _target(name_or_id):
@@ -307,8 +335,14 @@ def cmd_close(args):
         raise ValueError("--dropped requires --reason")
     import request_inbox as inbox
     root, actor = str(cto_session.cto_dir()), _cto_actor()
-    closed = [inbox.cmd_done(argparse.Namespace(id=rid, dropped=args.dropped, reason=args.reason or "", session=actor),
-                             root)["id"] for rid in args.requests]
+    closed = []
+    for rid in args.requests:
+        if cto_requests().get(rid, {}).get("class") == "unclassified":
+            classification = args.as_class or ("cancel" if args.dropped else "answer")
+            inbox.cmd_classify(argparse.Namespace(id=rid, as_class=classification, rows=None,
+                                                  note=args.reason or "closed by CTO", session=actor), root)
+        done = argparse.Namespace(id=rid, dropped=args.dropped, reason=args.reason or "", session=actor)
+        closed.append(inbox.cmd_done(done, root)["id"])
     return {"closed": closed}
 
 
@@ -324,6 +358,7 @@ def cmd_verify(args):
 
 
 def parser():
+    import request_inbox
     top = argparse.ArgumentParser(prog="fsa-cto")
     sub = top.add_subparsers(dest="action", required=True)
     routing = sub.add_parser("route")
@@ -332,6 +367,8 @@ def parser():
     relay.add_argument("--request", required=True)
     relay.add_argument("--reason", required=True)
     start = sub.add_parser("spawn")
+    start.add_argument("--engine", choices=("claude", "codex"), default="claude")
+    start.add_argument("--model")
     for flag in ("--name", "--cwd", "--request", "--scope"):
         start.add_argument(flag, required=True)
     check = sub.add_parser("verify")
@@ -344,6 +381,7 @@ def parser():
     close = sub.add_parser("close")
     close.add_argument("requests", nargs="+")
     close.add_argument("--reason")
+    close.add_argument("--as", dest="as_class", choices=[v for v in request_inbox.AS_VALUES if v != "queued"])
     close.add_argument("--dropped", action="store_true")
     spend = sub.add_parser("usage")
     spend.add_argument("--session", help="a CTO session id (default: this session, else the newest CTO transcript)")

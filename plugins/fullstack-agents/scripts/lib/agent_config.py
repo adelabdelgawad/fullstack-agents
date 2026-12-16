@@ -38,14 +38,14 @@ BUILTIN = {"implementer": "claude", "models": {k: v[1] for k, v in MODELS.items(
 MODEL_CHOICES = {
     "claude": ["claude-sonnet-5", "claude-sonnet-5-5", "claude-opus-5", "claude-opus-5-5", "claude-haiku-5-5",
                "claude-fable-5-1"],
-    "codex": ["gpt-6.1-sol", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"],
+    "codex": ["gpt-6.3-astra", "gpt-6.1-sol", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"],
     "grok": ["xai/grok-4.7", "xai/grok-4.6", "xai/grok-4.5", "xai/grok-4.3"],
 }
 # The implementer switch (/fullstack-agents:implementer and the Office's Implementer control): engine -> the
 # implement model it sets. The one place this mapping lives, in the order the Office offers them. ENGINES keeps
 # grok for the dispatcher (an IMPLEMENTER: grok brief line, FSA_IMPLEMENTER, a session saved by an earlier release);
 # the Office and the switch offer only these two.
-IMPLEMENTER_PRESETS = {"codex": ("codex_implement", "gpt-6.1-sol"), "claude": ("claude_implement", "claude-sonnet-5-5")}
+IMPLEMENTER_PRESETS = {"codex": ("codex_implement", "gpt-6.3-astra"), "claude": ("claude_implement", "claude-sonnet-5-5")}
 MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/:\[\]-]{0,79}$")
 SID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 

@@ -5,9 +5,10 @@
 # directory-scanning cases (D5) — live-run ownership is plugins/fullstack-agents/hooks/run-owner-gate.
 set -uo pipefail
 H="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/edit-budget-gate"
-T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+T=$(mktemp -d /tmp/edit-budget-gate.XXXXXXXX) || exit 1
+trap 'rm -rf "$T"' EXIT
 export HOME="$T/home"; mkdir -p "$HOME"
-unset FSA_IMPLEMENTER_RUN FSA_SKIP_EDIT_BUDGET KC_CODEX_GATE_OFF KC_DIRECT_EDIT_LIMIT
+unset FSA_IMPLEMENTER_RUN FSA_SKIP_EDIT_BUDGET KC_CODEX_GATE_OFF KC_DIRECT_EDIT_LIMIT FSA_LEAD_EDITS
 R="$T/r e p o"; mkdir -p "$R/.claude"
 git -C "$R" init -q
 git -C "$R" config user.email t@t
@@ -23,10 +24,11 @@ write_conf
 dirty() { for f in "$@"; do mkdir -p "$(dirname "$R/$f")"; echo x > "$R/$f"; done; }
 reset_tree() { find "$R" -mindepth 1 -type f ! -name seed.txt -not -path '*/.git/*' -not -path '*/.claude/*' -delete; }
 
-run() { node -e '
+run() { case "$1" in /*) run_abs "$1" ;; *) run_abs "$R/$1" ;; esac; }
+run_abs() { node -e '
 process.stdout.on("error",()=>{});
 process.stdout.write(JSON.stringify({tool_name:"Edit",tool_input:{file_path:process.argv[1]}}));
-' "$R/$1" | KC_DIRECT_EDIT_LIMIT="${LIM:-}" bash "$H" >/dev/null 2>&1; echo $?; }
+' "$1" | KC_DIRECT_EDIT_LIMIT="${LIM:-}" bash "$H" >/dev/null 2>&1; echo $?; }
 check() { want=$1; got=$(run "$2"); if [ "$got" = "$want" ]; then echo "ok   ($got) $3"; else echo "FAIL want=$want got=$got :: $3"; FAILED=1; fi; }
 
 FAILED=0
@@ -71,9 +73,40 @@ reset_tree; dirty src/a.rs; noenv
 LIM=1 check 2 src/zz.ts "limit=1, one file already open"
 LIM=9 check 0 src/zz.ts "limit=9"
 
+mkdir -p "$R/docs/tasks"
+ln -s ../../src/a.py "$R/docs/tasks/link.md" || exit 1
+ln -s "$HOME/.bashrc" "$R/docs/tasks/b.md" || exit 1
+check_codex_lead() {
+  export FSA_LEAD_EDITS=none
+  # HOME is private under /tmp. Keep both scratch cases outside HOME.
+  local -x TMPDIR="$T/scratch"
+  mkdir -p "$TMPDIR"
+  dirty src/a.py docs/tasks/sub/y.md
+  check 0 "$TMPDIR/a.py" "lead can edit TMPDIR files"
+  check 0 "$HOME/.claude/plans/p.md" "lead can write plans"
+  check 2 "$HOME/.bashrc" "lead cannot change shell startup"
+  check 2 "$HOME/.claude.json" "lead cannot change Claude configuration"
+  check 2 docs/tasks/b.md "lead cannot edit shell startup through a brief symlink"
+  check 2 "$HOME/.claude/settings.json" "lead cannot change settings"
+  check 2 "$HOME/.claude/plugins/x/hooks.json" "lead cannot change plugin hooks"
+  check 2 "$HOME/.claude/fullstack-agents/config" "lead cannot change agent configuration"
+  check 2 "$HOME/.local/share/fullstack-agents/config" "lead cannot change agent data"
+  check 0 "$T/scratch.py" "lead can edit scratch files outside Git"
+  check 2 a.py "lead cannot edit Python"
+  check 2 docs/a.md "lead cannot edit other documentation"
+  check 0 docs/tasks/x.md "lead can write a brief"
+  check 0 docs/tasks/sub/y.md "lead can edit a nested brief"
+  check 2 docs/tasks/link.md "lead cannot edit source through a brief symlink"
+  check 2 docs/tasks/../a.md "lead cannot escape the brief directory"
+  FSA_SKIP_EDIT_BUDGET=1 check 0 a.py "explicit override permits lead edits"
+  FSA_IMPLEMENTER_RUN=1 check 0 a.py "implementer can edit source"
+  unset FSA_LEAD_EDITS
+}
+check_codex_lead
 echo "--- gate off when unconfigured ---"
 reset_tree; dirty src/a.rs src/b.ts src/c.tsx; noenv
 rm -f "$R/.claude/fsa-team.conf"
+check_codex_lead
 check 0 src/d.rs "no edit_budget, no carve_outs: gate does nothing"
 reset_tree
 printf 'edit_budget=3\ngated_extensions=rs ts tsx\n' > "$R/.claude/fsa-team.conf"

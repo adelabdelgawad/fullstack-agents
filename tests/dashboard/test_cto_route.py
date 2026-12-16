@@ -104,6 +104,25 @@ class CtoRouteTests(unittest.TestCase):
         card = scope_cards.read(SID_NEW)
         self.assertEqual(("cto", "ucm-export", [self.rid]), (card["started_by"], card["name"], card["requests"]))
 
+    def test_spawn_codex_restricts_lead_and_relays_model_without_coordinator(self):
+        base = {"workspaces": [], "tabs": [], "panes": [pane("w1:p1", str(self.ucm), "other-sid")]}
+        started = {**base, "panes": [*base["panes"], pane("w1:p2", str(self.ucm), SID_NEW)]}
+        run, calls = fake_herdr([base, started], created={"root_pane": {"pane_id": "w1:p2"}})
+        cto_route.spawn("ucm-export", str(self.ucm), self.rid, "export", engine="codex", run=run, timeout=1)
+        self.assertIn(("tab", "create", "--workspace", "w1", "--cwd", str(self.ucm), "--label", "ucm-export",
+                       "--env", "FSA_LEAD_EDITS=none", "--no-focus"), calls)
+        prompt = next(c[3] for c in calls if c[:2] == ("agent", "prompt"))
+        self.assertIn("[CTO engine · codex/gpt-6.3-astra]", prompt)
+        self.assertIn("codex-task.sh --herdr implement <brief> --cto-model codex/gpt-6.3-astra", prompt)
+        card = scope_cards.read(SID_NEW)
+        self.assertEqual(("codex", "codex/gpt-6.3-astra"), (card["engine"], card["engine_model"]))
+
+    def test_spawn_codex_rejects_claude_and_unknown_models(self):
+        for model in ("claude/claude-sonnet-5-5", "codex/unknown-model"):
+            with self.subTest(model=model), self.assertRaises(ValueError):
+                cto_route.spawn("ucm-export", str(self.ucm), self.rid, "export", engine="codex", model=model,
+                                run=lambda *args: self.fail("unexpected herdr call"))
+
     def test_spawn_refuses_above_the_cap(self):
         os.environ["FSA_CTO_MAX_SESSIONS"] = "1"
         self.card(SID_A, "ucm-a", "a", started_by="cto")
@@ -287,6 +306,27 @@ class CtoRouteTests(unittest.TestCase):
         self.assertEqual((0, [self.rid, second]), (code, result["closed"]))
         requests = self.folded()
         self.assertEqual((True, True, False), tuple(requests[r]["_done"] is not None for r in (self.rid, second, third)))
+
+    def test_close_classifies_answer(self):
+        self.assertEqual(0, self.cli("close", self.rid)[0])
+        entry = self.folded()[self.rid]
+        self.assertEqual(("answer", "closed by CTO"), (entry["class"], entry["note"]))
+        self.assertIsNone(request_inbox.oldest_unclassified(str(self.cto), "cto-sid"))
+
+    def test_close_keeps_queued_class(self):
+        request_inbox.cmd_classify(types.SimpleNamespace(id=self.rid, as_class="queued", rows=None,
+                                                         note="export", session="cto-sid"), str(self.cto))
+        self.assertEqual(0, self.cli("close", self.rid, "--as", "other")[0])
+        self.assertEqual("queued", self.folded()[self.rid]["class"])
+
+    def test_close_dropped_classifies_cancel(self):
+        self.assertEqual(0, self.cli("close", self.rid, "--dropped", "--reason", "x")[0])
+        entry = self.folded()[self.rid]
+        self.assertEqual(("cancel", "x"), (entry["class"], entry["note"]))
+
+    def test_close_explicit_class(self):
+        self.assertEqual(0, self.cli("close", self.rid, "--as", "status")[0])
+        self.assertEqual("status", self.folded()[self.rid]["class"])
 
     def test_close_dropped_needs_a_reason(self):
         self.assertEqual(1, self.cli("close", self.rid, "--dropped")[0])
