@@ -6,6 +6,7 @@ import { Toasts } from "./components/Toasts";
 import { Panel } from "./panel/Panel";
 import { closeCtx, closePanel, load, setWall, store, useStore } from "./store";
 import { HerdrOverlay } from "./terminal/HerdrOverlay";
+import { CtoView } from "./views/CtoView";
 import { AgentsActions, AgentsView } from "./views/AgentsView";
 import { HerdrView } from "./views/HerdrView";
 import { HistoryView } from "./views/HistoryView";
@@ -37,6 +38,7 @@ function useAppEffects(view: string, wall: boolean): void {
     document.documentElement.classList.toggle("agents-page", view === "agents");
     document.documentElement.classList.toggle("herdr-page", view === "herdr");
     document.documentElement.classList.toggle("office-page", view === "office");
+    document.documentElement.classList.toggle("cto-page", view === "cto");
   }, [view]);
   useEffect(() => {
     document.documentElement.classList.toggle("wall", wall);
@@ -58,7 +60,8 @@ export function App() {
   const view = useStore((s) => s.view);
   const wall = useStore((s) => s.wall);
   useAppEffects(view, wall);
-  const View = view === "history" ? HistoryView : view === "office" ? OfficeView : AgentsView;
+  const View =
+    view === "cto" ? CtoView : view === "history" ? HistoryView : view === "office" ? OfficeView : AgentsView;
   return (
     <>
       <Layout actions={view === "agents" ? <AgentsActions /> : undefined}>

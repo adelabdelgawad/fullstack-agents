@@ -8,6 +8,7 @@ import { setView, setWall, useStore, viewFromPath } from "../store";
 import type { View } from "../store";
 
 const VIEWS: Array<[View, string]> = [
+  ["cto", "CTO"],
   ["agents", "Agents"],
   ["herdr", "Herdr"],
   ["history", "History"],

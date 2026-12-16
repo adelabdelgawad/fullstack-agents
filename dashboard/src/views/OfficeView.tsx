@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useLayoutEffect, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import type { Card, DashState } from "../lib/types";
 import { InfoTab, RunsList, prepareRunLog } from "../panel/InfoTab";
 import { WithSidebar } from "../panel/SessionSidebar";
@@ -6,8 +6,7 @@ import { CardTerminal } from "../terminal/CardTerminal";
 import { IssuesPanel } from "./office/IssuesPanel";
 import { closePanel, focusNode, openCard, setView, store, toggleFavourite, useStore } from "../store";
 import { AgentTabsProvider, type AgentTab } from "./paperclip/AgentTabs";
-import { AssistChat, ctoCard, StartCto } from "./office/AssistChat";
-import { HostHerdr } from "./paperclip/HostHerdr";
+import { AssistChat, ctoCard } from "./office/AssistChat";
 import { openNewSession } from "../terminal/HerdrOverlay";
 import "../styles/office.css";
 import { ChatConsole, endSession, renameSession, RUN_ID } from "./office/ChatConsole";
@@ -18,7 +17,7 @@ import { CTO_ID, CTO_TEAM, officeOfHosts, unhost, type OfficeHost } from "./offi
 import { PaperclipOffice } from "./paperclip/PaperclipOffice";
 import { OfficeSlotsContext } from "./paperclip/officeSlots";
 import { RunningSessions } from "./office/RunningSessions";
-import { CtoTasks, CtoTodos, type CtoTask } from "./office/CtoTasks";
+import { CtoTasks, type CtoTask } from "./office/CtoTasks";
 import { useOfficeHosts } from "./office/useOfficeHosts";
 import { AGENT_MENU_EVENT, type AgentMenuDetail } from "./paperclip/Character";
 import { useStore as useOfficeStore } from "../../vendor/paperclip-office/src/adapters/store";
@@ -50,6 +49,7 @@ function CtoMenu({
   at,
   close,
   chat,
+  tasks,
   usage,
   history,
   settings,
@@ -57,6 +57,7 @@ function CtoMenu({
   at: { x: number; y: number };
   close(): void;
   chat(): void;
+  tasks(): void;
   usage(): void;
   history(): void;
   settings(): void;
@@ -68,6 +69,9 @@ function CtoMenu({
   };
   return (
     <div ref={ref} className="office-menu" role="menu" style={{ left: at.x, top: at.y }}>
+      <button type="button" role="menuitem" onClick={run(() => setView("cto"))}>
+        CTO workspace
+      </button>
       <button
         type="button"
         role="menuitem"
@@ -84,6 +88,9 @@ function CtoMenu({
       </button>
       <button type="button" role="menuitem" onClick={run(() => setView("herdr"))}>
         Open console
+      </button>
+      <button type="button" role="menuitem" onClick={run(tasks)}>
+        All session tasks
       </button>
       <button type="button" role="menuitem" onClick={run(usage)}>
         Open usage information
@@ -209,6 +216,7 @@ function useOfficeBuilding(hosts: OfficeHost[]) {
   const selectedId = useOfficeStore((s) => s.selectedId);
   const selected = office.teams.flatMap((team) => team.employees).find((agent) => agent.id === selectedId);
   const [chat, setChat] = useState<{ key?: string; worker?: string } | null>(null);
+  const [tasks, setTasks] = useState(false);
   const [usage, setUsage] = useState(false);
   const [history, setHistory] = useState(false);
   const [agentSettings, setAgentSettings] = useState<string | null>(null);
@@ -223,8 +231,13 @@ function useOfficeBuilding(hosts: OfficeHost[]) {
   };
   const menuSession = menu ? sessionAt(menu.key) : null;
   useAgentMenu(office, setMenu);
+  useLayoutEffect(() => {
+    if (selectedId !== CTO_ID) return;
+    useOfficeStore.setState({ selectedId: null, fullscreenAgentId: null });
+    setView("cto");
+  }, [selectedId]);
   useEffect(() => {
-    if (!selected) return;
+    if (!selected || selectedId === CTO_ID) return;
     focusNode(selected.host || "");
     closePanel();
     const id = unhost(selected.host, selected.id);
@@ -248,6 +261,8 @@ function useOfficeBuilding(hosts: OfficeHost[]) {
     selected,
     chat,
     setChat,
+    tasks,
+    setTasks,
     usage,
     setUsage,
     history,
@@ -318,11 +333,9 @@ function OfficeBuilding({ hosts }: { hosts: OfficeHost[] }) {
           value={{
             render,
             tabsFor: (id) =>
-              id === CTO_ID
-                ? ["Information", "Console", "Tasks", "Chat", "Herdr"]
-                : model.office.teams.flatMap((team) => team.employees).find((agent) => agent.id === id)?.role === "lead"
-                  ? ["Information", "Console", "Chat", "Status", "Issues", "Runs"]
-                  : ["Information", "Console", "Chat", "Status", "Runs"],
+              model.office.teams.flatMap((team) => team.employees).find((agent) => agent.id === id)?.role === "lead"
+                ? ["Information", "Console", "Chat", "Status", "Issues", "Runs"]
+                : ["Information", "Console", "Chat", "Status", "Runs"],
           }}
         >
           <OfficeSlotsContext.Provider value={{ docked: true, roster, pane }}>
@@ -337,21 +350,13 @@ function OfficeBuilding({ hosts }: { hosts: OfficeHost[] }) {
 }
 
 type BuildingModel = ReturnType<typeof useOfficeBuilding>;
-/** A session's tab, with its sidebar (Workflow, Questions) docked beside it; the CTO's comes from its `cto` session. */
 function agentTab(model: BuildingModel, state: DashState | null, tab: AgentTab, agentId: string, close: () => void) {
+  if (agentId === CTO_ID) return null;
   const content = agentTabBody(model, state, tab, agentId, close);
   const agent = model.office.teams.flatMap((team) => team.employees).find((item) => item.id === agentId);
-  const card = !agent
-    ? undefined
-    : agent.id === CTO_ID
-      ? ctoCard(state?.cards)
-      : state?.cards.find((item) => item.key === agent.cardKey);
-  const todos =
-    agent?.id === CTO_ID && card ? (
-      <CtoTodos hosts={model.hosts} cto={card} open={(task) => openTaskSession(model, task, close)} />
-    ) : undefined;
+  const card = agent && state?.cards.find((item) => item.key === agent.cardKey);
   return card && state && content ? (
-    <WithSidebar card={card} state={state} todos={todos}>
+    <WithSidebar card={card} state={state}>
       {content}
     </WithSidebar>
   ) : (
@@ -372,19 +377,6 @@ function agentTabBody(
     close();
     action();
   };
-  if (agent.id === CTO_ID) {
-    if (tab === "Chat") return <AssistChat mode="cto" />;
-    if (tab === "Herdr") return <HostHerdr />;
-    if (tab === "Console") {
-      const cto = ctoCard(state?.cards);
-      return cto ? <CardTerminal card={cto} /> : <StartCto />;
-    }
-    if (tab === "Tasks")
-      return (
-        <CtoTasks hosts={model.hosts} cto={ctoCard(state?.cards)} open={(task) => openTaskSession(model, task, close)} />
-      );
-    return <UsagePanel />;
-  }
   const card = state?.cards.find((item) => item.key === agent.cardKey);
   if (!card || !state) return null;
   if (tab === "Console") return <CardTerminal card={card} />;
@@ -433,13 +425,12 @@ function agentTabBody(
 }
 
 /** A CTO task row swaps the window to its session's agent, or opens the session's dashboard when it has no office. */
-function openTaskSession(model: BuildingModel, task: CtoTask, close: () => void) {
+function openTaskSession(model: BuildingModel, task: CtoTask) {
   const leader = model.office.teams.find((team) => team.key === task.office)?.employees[0];
   if (leader) {
     useOfficeStore.setState({ selectedId: leader.id });
     return;
   }
-  close();
   focusNode(task.host);
   openCard(task.card.key);
 }
@@ -453,6 +444,7 @@ function OfficeMenus({ model }: { model: BuildingModel }) {
           at={menu}
           close={() => setMenu(null)}
           chat={() => setChat({})}
+          tasks={() => model.setTasks(true)}
           usage={() => setUsage(true)}
           history={() => setHistory(true)}
           settings={() => setAgentSettings("")}
@@ -474,6 +466,7 @@ function OfficeMenus({ model }: { model: BuildingModel }) {
 }
 
 function OfficeDialogs({ model }: { model: BuildingModel }) {
+  const focusedCards = useStore((s) => s.state?.cards);
   const { chat, setChat, office, usage, setUsage, history, setHistory, agentSettings, setAgentSettings } = model;
   return (
     <>
@@ -485,6 +478,18 @@ function OfficeDialogs({ model }: { model: BuildingModel }) {
           close={() => setChat(null)}
           title={`${office.teams.flatMap((team) => team.employees).find((agent) => agent.id === CTO_ID)?.person || "CTO"} · all sessions`}
         />
+      )}
+      {model.tasks && (
+        <OfficeModal title="All session tasks" close={() => model.setTasks(false)}>
+          <CtoTasks
+            hosts={model.hosts}
+            cto={ctoCard(focusedCards)}
+            open={(task) => {
+              model.setTasks(false);
+              openTaskSession(model, task);
+            }}
+          />
+        </OfficeModal>
       )}
       {usage && (
         <OfficeModal title="Usage" close={() => setUsage(false)}>

@@ -1,0 +1,66 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { expect, it, vi } from "vitest";
+import { store } from "../store";
+import type { Card, DashState } from "../lib/types";
+import { CtoView } from "./CtoView";
+import * as api from "../lib/api";
+
+it("addresses only the verified CTO, keeps session links direct and prepares editable requests", async () => {
+  const post = vi.spyOn(api, "postJson").mockResolvedValue({ ok: true });
+  vi.spyOn(api, "getJson").mockResolvedValue({ messages: [] });
+  const rootElement = document.createElement("div");
+  document.body.appendChild(rootElement);
+  const root = createRoot(rootElement);
+  const lead: Card = {
+    key: "lead",
+    sessions: [{ id: "owner1", name: "Build", state: "working" }],
+    updated: 1,
+    phase: "implement",
+    needs_you: [],
+    runs: [],
+    now: [],
+  };
+  const cto: Card = {
+    ...lead,
+    key: "host-cto",
+    cto_pane: "p3",
+    sessions: [
+      {
+        id: "coordinator",
+        name: "cto",
+        state: "idle",
+        cto_requests: { items: [{ id: "R1", title: "Build a report", routed_to: "owner1", status: "in_progress" }] },
+      },
+    ],
+  };
+  const state = { cards: [lead, cto], session_panes: { owner1: "p1", coordinator: "p3" } } as unknown as DashState;
+  const click = (selector: string) => act(() => rootElement.querySelector<HTMLButtonElement>(selector)!.click());
+  try {
+    store.set({ state, offline: false });
+    await act(async () => root.render(<CtoView />));
+    click(".cto-request button");
+    expect(store.get().openKey).toBe("lead");
+    click(".cto-request .cto-suggest");
+    const box = rootElement.querySelector("textarea")!;
+    expect(box.value).toContain("R1");
+    click(".cto-session .cto-suggest");
+    expect(box.value).toContain("owner1");
+    expect(box.value).not.toContain("R1");
+    expect(post).not.toHaveBeenCalled();
+    await act(async () => rootElement.querySelector<HTMLButtonElement>(".cto-send button")!.click());
+    expect(post).toHaveBeenCalledWith("/api/herdr/send", {
+      target: "cto",
+      pane: "p3",
+      kind: "prompt",
+      text: expect.stringContaining("owner1"),
+    });
+    act(() => store.set({ state: { ...state, cards: [{ ...cto, cto_pane: undefined }, lead] } }));
+    expect(rootElement.querySelector("textarea")).toBeNull();
+  } finally {
+    act(() => root.unmount());
+    rootElement.remove();
+    vi.restoreAllMocks();
+  }
+});

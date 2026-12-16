@@ -11,7 +11,19 @@ fsa start
 fsa-dashboard start
 ```
 
-Use the printed private URL. In **Agents → Decisions**, expand **Sessions waiting for you**
+## Coordinate work from the dashboard
+
+Open the printed private URL, select the host and choose **CTO** in the top-left menu.
+In Office, select the CTO to open the same workspace directly. Right-click the CTO for **All session tasks** or usage details.
+If necessary, select **Start CTO**. The selected host needs the updated dashboard.
+
+1. Describe the goal and project. Choose **Plan** to ask for owners, dependencies and parallel work before dispatch.
+2. Check the draft and choose **Send to CTO**. The shortcuts prepare editable messages.
+3. After reviewing the plan, use **Delegate** for automatic routing or **Delegate via CTO** beside a specific session. Describe the work and send the request.
+4. Use **Follow up** beside an open request, **Status** for an overview, or **Review** to request evidence for a named job.
+5. Select a session name to inspect it or use its terminal directly. Close the panel to return to your draft.
+
+In **CTO → Decisions** or **Agents → Decisions**, expand **Sessions waiting for you**
 to open an existing session, or **Requests** to add a question to a CTO request. The session
 section appears when there are waiting cards. A linked host needs the updated dashboard too.
 If the CTO is already running with an older role, its instructions update on a fresh session.

@@ -180,6 +180,19 @@ def herdr_screen(pane, source):
     return result.stdout if result is not None and result.returncode == 0 else None
 
 
+def live_cto(pane):
+    return (pane.get("agent") == "claude" and pane.get("tab_label") == "cto"
+            and bool(pane.get("cwd")) and Path(pane["cwd"]).resolve() == cto_session.cto_dir().resolve())
+
+
+def cto_send_args(body, snapshot):
+    # A tab may have been reused since the last dashboard poll.
+    matches = [p for p in snapshot["panes"] if live_cto(p)]
+    if len(matches) != 1 or body.get("kind") != "prompt":
+        raise LookupError("CTO unavailable")
+    return herdr_send_args(body, {matches[0]["pane_id"]})
+
+
 def herdr_send_args(body, pane_ids):
     if not isinstance(body, dict):
         raise TypeError("body must be an object")
@@ -2965,7 +2978,9 @@ def build_state(repo, gc, only=None, extra=(), pane_bindings=None):
         card["outside"] = impl[-1]["outside"] if impl and "out_of_scope" in card["needs_you"] else []
         card["updated"] = max([r["updated"] for r in g["runs"]] + [max(s["updated"], s.get("workflow_at", 0)) for s in g["sessions"]] + [0])
         card["favourite"] = any(k in favourites for k in [key] + [f"session:{s['id']}" for s in g["sessions"]])
-        if card["phase"] == "idle" and now - card["updated"] > IDLE_DROP_S and not card["favourite"]:
+        if only is not None and owner and live_cto((pane_bindings or {}).get(owner["id"], {})):
+            card["cto_pane"] = owner["pane"]
+        elif card["phase"] == "idle" and now - card["updated"] > IDLE_DROP_S and not card["favourite"]:
             continue
         cards.append(card)
     attach_office_issues(cards, main_root)
@@ -3491,7 +3506,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         q = urllib.parse.parse_qs(url.query)
         if not self.authorised(q):
             return self.send(403, b"forbidden: open the URL printed by 'fsa-dashboard start'", "text/plain")
-        if url.path.rstrip("/") in ("", "/next", "/next/agents", "/next/herdr", "/next/history", "/next/office", "/next/goals"):
+        if url.path.rstrip("/") in ("", "/next", "/next/agents", "/next/cto", "/next/herdr", "/next/history", "/next/office", "/next/goals"):
             cookie = f"fsa_t={self.server.token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000"
             return self.send(200, (REACT / "index.html").read_bytes(), "text/html; charset=utf-8", {"Set-Cookie": cookie})
         if url.path.startswith(nodes.PROXY_PREFIX):
@@ -3717,7 +3732,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(200, b'{"ok":true}')
         if url.path == "/api/herdr/send":
             try:
-                args = herdr_send_args(body, {x["pane_id"] for x in self.server.herdr_state()["panes"]})
+                if isinstance(body, dict) and body.get("target") == "cto":
+                    args = cto_send_args(body, read_herdr_snapshot())
+                else:
+                    args = herdr_send_args(body, {x["pane_id"] for x in self.server.herdr_state()["panes"]})
             except LookupError:
                 return self.send(404, b"unknown pane", "text/plain")
             except (ValueError, TypeError):

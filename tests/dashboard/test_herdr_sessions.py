@@ -56,6 +56,22 @@ class HerdrSessionTests(unittest.TestCase):
         # A pane id carries ":", so the card id is no ledger session id; it has no task list, not an error.
         self.assertEqual(card["sessions"][0]["task_tracking"], {})
 
+    def test_live_cto_survives_idle_cutoff_and_rechecks_recipient(self):
+        snap = snapshot(("x9:p1", "claude", "idle", self.other))
+        pane = snap["panes"][0]
+        pane["tab_label"] = "cto"
+        body = {"kind": "prompt", "pane": "x9:p1", "text": "Status?"}
+        with mock.patch.object(dash.cto_session, "cto_dir", return_value=self.other), \
+                mock.patch.object(dash, "IDLE_DROP_S", -1), mock.patch.object(dash, "herdr_agents", return_value={}):
+            [card] = self.build(snap)["cards"]
+            self.assertEqual(card["cto_pane"], body["pane"])
+            self.assertEqual(dash.cto_send_args(body, snap), ["agent", "prompt", body["pane"], body["text"]])
+            for changed in ({"agent": "codex"}, {"cwd": str(self.home)}, {"tab_label": "another"}, {"pane_id": "x9:p2"}):
+                with self.assertRaises(LookupError):
+                    dash.cto_send_args(body, {"panes": [{**pane, **changed}]})
+            with self.assertRaises(LookupError):
+                dash.cto_send_args(body, {"panes": [pane, {**pane, "pane_id": "x9:p2"}]})
+
     def test_builtin_tasks_supply_unbound_session_tracking(self):
         snap = snapshot(("x9:p1", "claude", "working", self.home))
         snap["panes"][0]["agent_session"] = {"agent": "claude", "kind": "id", "value": "lead"}

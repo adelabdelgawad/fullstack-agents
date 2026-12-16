@@ -2,6 +2,7 @@
 import { act } from "react-dom/test-utils";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useStore as office } from "../../vendor/paperclip-office/src/adapters/store";
 import { App } from "../App";
 import type { Card, DashState } from "../lib/types";
 import { store, viewFromPath, type View } from "../store";
@@ -32,7 +33,7 @@ function dash(): DashState {
   };
 }
 
-const VIEWS: View[] = ["agents", "herdr", "history", "office"];
+const VIEWS: View[] = ["cto", "agents", "herdr", "history", "office"];
 
 let root: Root;
 let host: HTMLElement;
@@ -108,11 +109,28 @@ describe("shared view layout", () => {
     const tabs = result.querySelectorAll('nav[aria-label="Dashboard view"] a');
     expect(result.querySelectorAll("header details[open]")).toHaveLength(0);
     expect(result.querySelectorAll("header details")).toHaveLength(2);
-    expect(Array.from(tabs, (tab) => tab.firstChild?.textContent)).toEqual(["Agents", "Herdr", "History", "Office"]);
+    expect(Array.from(tabs, (tab) => tab.firstChild?.textContent)).toEqual([
+      "CTO",
+      "Agents",
+      "Herdr",
+      "History",
+      "Office",
+    ]);
     expect(result.querySelector(`#view-${view}`)?.getAttribute("aria-current")).toBe("page");
     expect(result.querySelector("#view-agents .viewtab-count")?.textContent).toBe("2");
     expect(result.querySelector("#fwall")).not.toBeNull();
     expect(result.querySelector("#meta")).not.toBeNull();
+  });
+
+  it("opens the CTO desk directly and returns to the floor without a stale monitor", () => {
+    const result = render("office");
+    act(() => office.setState({ selectedId: "cto" }));
+    expect(store.get().view).toBe("cto");
+    expect(result.querySelector(".cto-space")).not.toBeNull();
+    expect(result.querySelector('[aria-label="Agent view"]')).toBeNull();
+    expect(office.getState().selectedId).toBeNull();
+    act(() => result.querySelector<HTMLAnchorElement>("#view-office")!.click());
+    expect(store.get().view).toBe("office");
   });
 
   it("names the focused linked host in the status", () => {

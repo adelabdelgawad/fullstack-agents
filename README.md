@@ -95,11 +95,12 @@ hands the task to a fresh conversation with nothing lost.
 
 ## The dashboard
 
-Use the view menu at the top left to switch between Agents, Herdr, History and Office.
+Use the view menu at the top left to switch between CTO, Agents, Herdr, History and Office.
+Choose **CTO** to plan and delegate work on the selected host. Choose **Agents** to work directly with a session.
 Open **Options** for favourites, activity, host management and wall mode. **Show summary**
 expands the usage cards. Saved visibility preferences carry over.
 
-Open **Agents → Decisions** to review waiting sessions, consult Codex and Claude Opus together, answer CTO questions and inspect reported evidence. The [CLI and dashboard guide](docs/CTO_DECISIONS.md) covers the same workflow from a terminal.
+Open **CTO → Decisions** or **Agents → Decisions** to review waiting sessions, consult Codex and Claude Opus together, answer CTO questions and inspect reported evidence. The [CLI and dashboard guide](docs/CTO_DECISIONS.md) covers the same workflow from a terminal.
 
 Type `/dashboard` to open one page that shows every AI session on your machine.
 
