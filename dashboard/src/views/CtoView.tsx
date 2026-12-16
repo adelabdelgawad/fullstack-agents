@@ -162,41 +162,43 @@ function CtoChat({
           setOverride={setOverride}
           busy={busy}
         />
-        {images.length > 0 && (
-          <div className="cto-images">
-            {images.map((image) => (
-              <ImageChip
-                key={image.path}
-                image={image}
-                busy={busy}
-                remove={() => setImages((current) => current.filter((item) => item !== image))}
-              />
-            ))}
-          </div>
-        )}
-        <textarea
-          onPaste={(event) => {
-            // Rich editors can include a bitmap fallback for copied text.
-            if (!event.clipboardData.getData("text/plain")) void paste(filesFromPaste(event.nativeEvent));
-          }}
-          ref={input}
-          disabled={busy}
-          aria-label="Message CTO"
-          maxLength={8000}
-          rows={3}
-          placeholder="Describe your goal, paste an image or follow up on a request…"
-          value={draft}
-          onChange={(e) => {
-            setDraft(e.target.value);
-            setNotice("");
-          }}
-          onKeyDown={(e) => {
-            if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-              e.preventDefault();
-              void send();
-            }
-          }}
-        />
+        <div className="cto-draft">
+          <textarea
+            onPaste={(event) => {
+              // Rich editors can include a bitmap fallback for copied text.
+              if (!event.clipboardData.getData("text/plain")) void paste(filesFromPaste(event.nativeEvent));
+            }}
+            ref={input}
+            disabled={busy}
+            aria-label="Message CTO"
+            maxLength={8000}
+            rows={3}
+            placeholder="Describe your goal, paste an image or follow up on a request…"
+            value={draft}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              setNotice("");
+            }}
+            onKeyDown={(e) => {
+              if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                e.preventDefault();
+                void send();
+              }
+            }}
+          />
+          {images.length > 0 && (
+            <div className="cto-images">
+              {images.map((image) => (
+                <ImageChip
+                  key={image.path}
+                  image={image}
+                  busy={busy}
+                  remove={() => setImages((current) => current.filter((item) => item !== image))}
+                />
+              ))}
+            </div>
+          )}
+        </div>
         <div className="cto-send">
           <span role="status">
             {offline
