@@ -20,10 +20,10 @@ Everything above **Project bindings** is project-independent; the bindings come 
 | 5. Loop | Orchestrator | Re-brief with raw output; two retries, then hand the failure to the user |
 
 The orchestrator owns every step but the writing of large changes. It never delegates the
-conclusion, the plan, or responsibility for verification. Test execution goes to the the configured Codex model `fullstack-agents-test-runner`, which saves full logs;
-those logs are the evidence the orchestrator reads — the runner's summary is only an index into them. Exception: a known, local
-command that finishes in about a minute with short output (a unit suite, a lint, a syntax check) the lead runs itself, saving
-its output with `tee` to the scratchpad; delegating it costs more than running it.
+conclusion, the plan, or responsibility for verification. The orchestrator runs test commands itself through Bash, each
+redirected to its own scratchpad log: a check of about a minute in the foreground, a longer suite with `run_in_background`, which
+wakes the orchestrator once when it exits. A runner agent costs a lead turn for every interim update it sends, so test execution is
+not delegated; the log, grepped for its summary and failure lines, is the evidence.
 
 ## The size threshold
 
@@ -92,12 +92,19 @@ AFFECTED_TESTS:
 src/backend/crates/x/tests/journeys.rs
 ```
 
-- `check: <command>` needs `expect: <regex>` or `expect: none (<reason>)`, optionally `cwd: <dir>`;
-  `review:`, `inspection:`, `document: <path>` and `analysis: <path>` name non-command evidence. `BUILD:` becomes a
-  command check named `BUILD`.
+- `check: <command> expect: <regex> [cwd: <dir>]` or `check: <command> expect: none (<reason>) [cwd: <dir>]`. The
+  command ends at the last ` expect:` outside quotes; everything after it (up to a trailing ` cwd:`) is one regex, or
+  `none (<reason>)` in parentheses (`none: <reason>` is read as a regex). Several checks in one item are separated by
+  `;`. `review:`, `inspection:`, `document: <path>` and `analysis: <path>` name non-command evidence. `BUILD:` becomes
+  a command check named `BUILD` (expect from `BUILD_EXPECT:`, else none: compile success is silent).
+- `SCOPE_WHY:` is required: `fsa-task accept` refuses a brief without it ("Brief is missing SCOPE_WHY").
 - Verification scope = `ALLOWED_PATHS` ∪ `AFFECTED_TESTS` ∪ `DEPENDS` (+ `INPUTS`, `ENV`). Allowed edit paths are only
-  the start: list the shared code, manifests, lockfiles, configuration and test helpers the checks exercise. `code` needs
-  `DEPENDS:` or `DEPENDS: none (<reason>)`; `KIND:` defaults to `code`.
+  the start: list the shared code, manifests, lockfiles, configuration and test helpers the checks exercise. `KIND:`
+  defaults to `code`, and `accept` refuses a `code` brief with neither `DEPENDS:` paths nor `DEPENDS: none (<reason>)`.
+- `REVISION: <n>` is required once the brief's `TASK:` row has been revised (`fsa-task revise`): dispatch compares it
+  with the row's current revision and refuses any mismatch, a missing line included, with
+  `STATUS=STALE_REVISION (brief revision …, row revision …)`; a cancelled row refuses with `STATUS=ROW_CANCELLED`. A
+  row never revised needs no `REVISION:` line. A row revised while its run is going ends that run `STALE_REVISION`.
 - `AFFECTED_TESTS:` lists the tests and fixtures the change can break, found by grep before dispatch, including any that
   pin a default the brief changes; those that must change are also in `ALLOWED_PATHS`.
 - Before dispatch the lead runs `fsa-task accept --id <ROW> --from-brief <brief>`. An item without a tag is refused and
@@ -110,6 +117,14 @@ server page fetches and seeds (list, thread, side panels), and the request budge
 everything after paint — the implementer builds what was asked. The lead loads the lane skill
 (`nextjs`) itself before writing such a brief; naming it in `SKILLS:` loads it for the implementer
 only, never for the lead.
+
+A frontend brief that creates or changes a page, sheet or table carries the page contract
+explicitly, because the implementer builds only what the brief says. Either copy the applicable
+bullets of the `data-table` SKILL.md "Page contract" into the brief, or list `data-table` under
+`SKILLS:` and name `references/edit-sheet-pattern.md` as the authoritative document. In both cases
+the brief states, for each sheet, what View shows (every field and child item, read-only), what
+Edit shows (the same form prefilled, child items as editable rows with inline Add, one footer Save)
+and what Create shows (the same form empty), in the user's domain words.
 
 The orchestrator already located every change site with grep while planning, so the brief hands
 those locations over: each site as `file:line` (or a line range) with what changes there — for a
@@ -235,8 +250,8 @@ an enforced tool restriction. Evidence for the current tree state is not rerun s
 The implementer's completion report is not evidence. Read the git diff restricted to the paths the
 run reports as touched and review it for conformity: the brief's scope, the project's architecture
 documents and language lanes, the wire contract, and — on UI diffs — accessibility (labels, roles,
-keyboard reach, focus, contrast). Then have `fullstack-agents-test-runner` (the configured Codex model) run the plan's test commands, and read the
-logs it names yourself — grep the result and failure lines, never trust the table alone. A targeted run that skips a surface the
+keyboard reach, focus, contrast). Then run the plan's test commands yourself (long suites with `run_in_background`, each to its
+own log) and grep the result and failure lines from those logs. A targeted run that skips a surface the
 diff touched is not a green result. The implementer does not run test suites (they are denied to the implementer); it runs only the brief's
 `BUILD:` compile or type check, so test output never inflates its context.
 
@@ -403,7 +418,7 @@ A binding the project leaves unset means that route is unavailable, not that a d
 | Binding | Value |
 |---|---|
 | Orchestrator | `fullstack-agents-fullstack-agent` as session lead (activated by the plugin) |
-| Implementer | *(command that dispatches one implementation unit; the plugin ships `scripts/codex-task.sh`, which runs headless Codex the configured Codex model by default; an `IMPLEMENTER: grok|codex` brief line or `FSA_IMPLEMENTER` selects Grok through opencode or Codex)* |
+| Implementer | *(command that dispatches one implementation unit; the plugin ships `scripts/codex-task.sh`, which runs headless Codex the configured Codex model by default; an `IMPLEMENTER: grok|codex` brief line, the session's agent settings (set from the Office; a new session copies the CTO default at start) or `FSA_IMPLEMENTER` selects Grok through opencode or Codex, in that order; the session settings also carry the engine models and the Grok scan switch (from the settings file or an earlier release; the Office edits only the implementer and the subagent models); `/fullstack-agents-implementer claude|codex` switches the current session's engine with its preset implement model)* |
 | Wide read-only scan | *(default `fullstack-agents-bounded-extractor`; `codex-task.sh investigate` only with `FSA_IMPLEMENTER=grok FSA_GROK_INVESTIGATE=1`; needs a `FILES:` block and a `REPORT:` line)* |
 | Bounded extraction | `fullstack-agents-bounded-extractor` — narrowed file list, mechanical only |
 | Read guard | *(hook refusing unranged dumps of gated files)* |

@@ -12,6 +12,10 @@ import time
 import unittest
 from unittest import mock
 
+ROOT = str(Path(__file__).resolve().parents[2])
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
 from tests.dashboard import test_task_evidence as evidence_tests
 
 LIB = Path(__file__).resolve().parents[2] / "plugins/fullstack-agents/scripts/lib"

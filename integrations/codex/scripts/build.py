@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Render a standalone Codex bundle from the shared Claude engineering content."""
 import argparse
+import ast
 import hashlib
 import json
 import re
@@ -126,6 +127,39 @@ def write(path, content):
     path.write_text(content)
 
 
+LIB_ENTRIES = {
+    "task_tracking", "task_format", "task_evidence", "task_evidence_cli", "task_brief",
+    "task_blockers", "prompt_history", "coordination_log", "request_inbox", "goals",
+    "task_controls", "task_revisions", "result_outbox", "deploy_hold", "liveness",
+    "task_rules", "task_ownership", "task_checkpoint", "task_recovery", "stop_guard",
+    "claude_cli", "team_conf", "code_map", "portable_lock", "procinfo", "code_map_joins",
+}
+
+
+def imported_modules(path):
+    for node in ast.walk(ast.parse(path.read_bytes(), filename=str(path))):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                yield alias.name.split(".")[0]
+        elif isinstance(node, ast.ImportFrom):
+            if node.module:
+                yield node.module.split(".")[0]
+            else:
+                yield from (alias.name for alias in node.names)
+
+
+def copy_lib(scripts):
+    modules = {path.stem: path for path in (SOURCE / "scripts/lib").glob("*.py")}
+    pending = LIB_ENTRIES.copy()
+    copied = set()
+    while pending:
+        name = pending.pop()
+        path = modules[name]
+        shutil.copy2(path, scripts / path.name)
+        copied.add(name)
+        pending.update(dep for dep in imported_modules(path) if dep in modules and dep not in copied)
+
+
 def render(output):
     output.mkdir(parents=True, exist_ok=True)
     if any(output.iterdir()):
@@ -133,7 +167,7 @@ def render(output):
     skill_names = [p.name for p in sorted((SOURCE / "skills").iterdir()) if p.is_dir()]
     for name in skill_names:
         target = output / "skills" / (PREFIX + name)
-        shutil.copytree(SOURCE / "skills" / name, target)
+        shutil.copytree(SOURCE / "skills" / name, target, ignore=shutil.ignore_patterns("__pycache__", ".ruff_cache"))
         for path in target.rglob("*.md"):
             metadata, body = frontmatter(path.read_text())
             if path.name == "SKILL.md":
@@ -217,32 +251,7 @@ def render(output):
     (output / "scripts").mkdir(exist_ok=True)
     for name in ("validate.sh", "hook.py", "handoff.py", "worker.py", "phase.py", "tasks.py"):
         shutil.copy2(ADAPTER / "scripts" / name, output / "scripts" / name)
-    shutil.copy2(SOURCE / "scripts/lib/task_tracking.py", output / "scripts/task_tracking.py")
-    shutil.copy2(SOURCE / "scripts/lib/task_format.py", output / "scripts/task_format.py")
-    shutil.copy2(SOURCE / "scripts/lib/task_evidence.py", output / "scripts/task_evidence.py")
-    shutil.copy2(SOURCE / "scripts/lib/task_evidence_cli.py", output / "scripts/task_evidence_cli.py")
-    shutil.copy2(SOURCE / "scripts/lib/task_brief.py", output / "scripts/task_brief.py")
-    shutil.copy2(SOURCE / "scripts/lib/task_blockers.py", output / "scripts/task_blockers.py")
-    shutil.copy2(SOURCE / "scripts/lib/prompt_history.py", output / "scripts/prompt_history.py")
-    shutil.copy2(SOURCE / "scripts/lib/coordination_log.py", output / "scripts/coordination_log.py")
-    shutil.copy2(SOURCE / "scripts/lib/request_inbox.py", output / "scripts/request_inbox.py")
-    shutil.copy2(SOURCE / "scripts/lib/goals.py", output / "scripts/goals.py")
-    shutil.copy2(SOURCE / "scripts/lib/task_controls.py", output / "scripts/task_controls.py")
-    shutil.copy2(SOURCE / "scripts/lib/task_revisions.py", output / "scripts/task_revisions.py")
-    shutil.copy2(SOURCE / "scripts/lib/result_outbox.py", output / "scripts/result_outbox.py")
-    shutil.copy2(SOURCE / "scripts/lib/deploy_hold.py", output / "scripts/deploy_hold.py")
-    shutil.copy2(SOURCE / "scripts/lib/liveness.py", output / "scripts/liveness.py")
-    shutil.copy2(SOURCE / "scripts/lib/task_rules.py", output / "scripts/task_rules.py")
-    shutil.copy2(SOURCE / "scripts/lib/task_ownership.py", output / "scripts/task_ownership.py")
-    shutil.copy2(SOURCE / "scripts/lib/task_checkpoint.py", output / "scripts/task_checkpoint.py")
-    shutil.copy2(SOURCE / "scripts/lib/task_recovery.py", output / "scripts/task_recovery.py")
-    shutil.copy2(SOURCE / "scripts/lib/stop_guard.py", output / "scripts/stop_guard.py")
-    shutil.copy2(SOURCE / "scripts/lib/claude_cli.py", output / "scripts/claude_cli.py")
-    shutil.copy2(SOURCE / "scripts/lib/team_conf.py", output / "scripts/team_conf.py")
-    shutil.copy2(SOURCE / "scripts/lib/code_map.py", output / "scripts/code_map.py")
-    shutil.copy2(SOURCE / "scripts/lib/portable_lock.py", output / "scripts/portable_lock.py")
-    shutil.copy2(SOURCE / "scripts/lib/procinfo.py", output / "scripts/procinfo.py")
-    shutil.copy2(SOURCE / "scripts/lib/code_map_joins.py", output / "scripts/code_map_joins.py")
+    copy_lib(output / "scripts")
     shutil.copytree(SOURCE / "policies", output / "policies")
     for path in sorted((ADAPTER / "schemas").glob("*.json")):
         write(output / "schemas" / path.name, path.read_text())
@@ -266,7 +275,8 @@ def render(output):
     inventory = {"edition": "codex-led-claude-audit", "skills": sorted(p.name for p in (output / "skills").iterdir()),
                  "workflows": workflow_names, "agents": agent_records,
                  "source_hashes": {str(p.relative_to(SOURCE)): hashlib.sha256(p.read_bytes()).hexdigest()
-                                   for p in sorted(SOURCE.rglob("*")) if p.is_file()}}
+                                   for p in sorted(SOURCE.rglob("*"))
+                                   if p.is_file() and not {"__pycache__", ".ruff_cache"}.intersection(p.relative_to(SOURCE).parts)}}
     write(output / "inventory.json", json.dumps(inventory, indent=2) + "\n")
     # Normalize copied text so generated releases pass staged whitespace checks.
     for path in output.rglob("*"):

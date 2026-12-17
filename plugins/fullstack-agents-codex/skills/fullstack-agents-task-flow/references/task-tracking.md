@@ -36,7 +36,7 @@ For owner and current activity, use the optional seven-column format:
 
 Preserve stable IDs. IDs are unique: `add` with an ID that already exists, or twice in one call, fails and leaves the
 file unchanged; change a title with `set --title` and everything else with `set`. Use `pending`, `in_progress`, `blocked`,
-`done`, `skipped` or `canceled` (v2 adds `verifying`). Legacy `running` is accepted and normalized to `in_progress`; it does not mean a process is running. Only `done` counts as completed. Keep evidence and the next action in the note; name an actual blocking dependency for `blocked`, using its task ID when available. Do not mark implementation done while its required validation or audit remains outstanding.
+`done`, `skipped` or `canceled` (v2 adds `verifying` and `scheduled`). Legacy `running` is accepted and normalized to `in_progress`; it does not mean a process is running. Only `done` counts as completed. Keep evidence and the next action in the note; name an actual blocking dependency for `blocked`, using its task ID when available. Do not mark implementation done while its required validation or audit remains outstanding.
 
 Task progress and active execution are separate. `in_progress` means unfinished work has started; it may be waiting. A task is active only when its status is `in_progress`, both Owner and Activity are set, and its Active until lease has not expired. Four-column rows have no active lease. `load_tasks` exposes each item's `is_active` and a top-level `active` count. Neither status nor a lease verifies a PID: activity is agent-reported and expires automatically.
 
@@ -63,6 +63,7 @@ v2 adds a Parent column and a task log:
   deliverable. Parent is set once with `add --parent <ID>`; it must be an existing deliverable of the same ledger (one level,
   no self-parenting). The dot in `S4.v` is a naming habit only; the Parent cell alone decides.
 - `verifying`: the work is written and its checks or audit are under way. The dispatcher moves a successful run's row there.
+- `scheduled`: the remaining step runs at a set time without the lead (a timed deploy or job); the note names the timer and the time. It does not hold the turn open; set the row done after reading the run's result.
 - Progress counts deliverables and steps separately; `skipped` and `canceled` deliverables leave the total. Steps never
   change the deliverable count.
 - No step may be open while its deliverable is `done`, `skipped` or `canceled`: a deliverable cannot close over open
@@ -159,7 +160,7 @@ listing `skipped`/`canceled` rows as open. `fsa-task upgrade` converts a legacy 
 is inferred from IDs). Releases before v2 reject the v2 header: their dashboard shows an error and their Codex `phase.py`
 refuses `complete`, so old tools never report v2 work as finished.
 
-**Rollback.** Before reinstalling an older release, run `fsa-task downgrade`. It refuses while any row is `verifying` or has
+**Rollback.** Before reinstalling an older release, run `fsa-task downgrade`. It refuses while any row is `verifying` or `scheduled`, or has
 a Parent (finish, cancel or record those first), and while an evidence block exists, because a legacy ledger cannot keep
 the completion gate; otherwise it restores the legacy table, keeps the task log and appends a
 `downgrade` event.
@@ -275,6 +276,9 @@ wording:
   pending question never stops it.
 - The stop guard holds the turn only while work is executable. In `waiting_user` the final message must state each open
   question (its id or text) and why it blocks; other waits end the turn without forced wording.
+- `--kind user` blockers are the one pending-decision list: every product question for the user is recorded there
+  (with a ledger bound) and nowhere else; notes, checkpoints, briefs and scratch files name a question only by its
+  blocker id.
 - An implementer's exhausted quota is a capacity blocker, not a question. An engine switch is an `--offer`: waiting for
   capacity stays valid, and switching needs the user's authorization. Time passing proves nothing; resolve only after
   `fsa-usage` shows capacity. When usage is unknown (no fresh data, or the Codex edition, which does not ship the usage
@@ -330,6 +334,26 @@ The offer is a convenience, not a requirement. To continue a task later, or afte
 
 **Finishing:** `scripts/fsa-task close` marks the checkpoint completed and releases ownership. It is refused while rows are open. `release` gives up ownership without closing.
 
+## Built-in task list (Codex Code)
+
+Codex Code's own task tools (the lead's task tracker, the lead's task tracker, `TaskList`; enabled for current models with
+`CLAUDE_CODE_ENABLE_TODO_TOOLS=1` in the user settings `env`) are the light way to track a multi-step turn. Only the lead
+has them; implementer subagents never do. The plugin observes them through hooks and never reads Codex Code's task files.
+
+- **Mirror.** A PostToolUse hook on `TaskCreate|TaskUpdate|TaskList` records successful results per session
+  (`scripts/lib/task_mirror.py`; state under `FSA_TASKS_DIR`/`mirror/`). A `TaskList` result replaces the mirror, so
+  calling it repairs any missed event.
+- **Dashboard and stop-guard.** With no ledger bound, the session's Tasks section and the stop-guard read the mirror:
+  open built-in tasks hold the turn the same way open ledger rows do. A bound ledger always wins.
+- **`/clear`.** Codex Code keeps the list across `/clear` under a new session id; the SessionEnd and SessionStart hooks
+  copy the mirror to the new id so the dashboard and stop-guard keep seeing it.
+- **Done gate.** Name a task after its ledger deliverable (`B1: mirror module`). When that row has an accepted
+  evidence spec (`fsa-task accept`), the `TaskCompleted` hook runs the same report as `fsa-task verify` and refuses the
+  completion with the blocking lines until the evidence passes. Rows without a spec, steps and unrelated tasks are
+  never gated.
+- **What stays in the ledger.** Evidence specs, blockers, checkpoints, approvals and ownership live only in the
+  Markdown ledger; a full-path task keeps one, and Codex sessions use the ledger alone.
+
 ## Codex edition limits
 
 The Codex bundle has no SessionEnd or compaction-recovery hook. In Codex:
@@ -342,14 +366,27 @@ The Codex bundle has no SessionEnd or compaction-recovery hook. In Codex:
 ## Requests, controls and revisions (coordination log)
 
 The plugin saves every genuine user message as a request (`R<n>`) in a per-project log before any ledger row exists, and the
-stop guard holds the turn while one is unclassified. Classifying is the lead's job; the tool only records it.
+stop guard holds the current owner's turn while a request is unclassified. The lead classifies each request.
 `--root` (and `--session`) go before the action word for `request` and `control`.
 
-- `fsa-task request --root <root> list` shows open requests. Classify each:
+- `fsa-task request --root <root> list` shows requests this session received or currently owns.
+  Add `--open` for unfinished requests. Add `--all` to either view to see every session's requests.
+  In the plain list with `--all`, `session` identifies the current owner.
+- Handover carries unfinished Issues and unfinished unclassified or ambiguous requests to the successor.
+  The stop guard follows the new owner. Use `--any-session` with `classify`, `link` or `done` only to take
+  over a predecessor's request after a handover when it is missing from your own list.
+- Classify your own requests with the following command.
   `fsa-task request --root <root> classify --id R3 --as supplementary|queued|correction|status|pause|cancel|approval|answer|other|ambiguous [--rows A,B] [--note "..."]`.
+  `queued` means new independent work: it creates a per-session Issue and requires `--note` to state your understanding
+  of the user's prompt. Fixes and amendments of the running task are `supplementary` or `correction`.
   A supplementary or queued request never replaces the current objective. `ambiguous` keeps it open: report the uncertainty to
   the user instead of guessing. Link it to rows with `request link`, close it with `request done` (`--dropped --reason` when it
   will not be done).
+- List unfinished Issues with `request list --issues [--session <owner>]` (`--all` includes closed Issues).
+  Start one with `request start --id R3`; claim one with `request claim --id R3 [--to <session>]` (default: this session).
+  Close it with `request done --id R3` when its work is done. Starting or linking it does not close it.
+  `/clear` carries owned unfinished Issues to the new session best effort within 300 seconds; ledger adoption transfers
+  them too. After current ledger/mirror work is finished, owned unfinished Issues hold the turn within the stop guard's cap.
 - Business goals (`G<n>`) live in the same log and show on the dashboard's Goals tab, with progress taken from linked
   cards. Record one only when the user names a goal: `fsa-task goal --root <root> add --title "..." [--owner CTO]`.
   Link work with `goal link --id G1 [--requests R3,R4] [--sessions <id>]` (with neither, it links the current session). Change

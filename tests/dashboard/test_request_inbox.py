@@ -1,4 +1,5 @@
 """Durable request inbox: capture, `fsa-task request`, and the stop guard's unclassified hold; see docs/TASK_LIFECYCLE_DESIGN.md §15."""
+import argparse
 import contextlib
 import hashlib
 import importlib.util
@@ -51,6 +52,13 @@ def _capture_same(tasks_dir, guard_dir, root, session, host_id, text, barrier):
 
 
 class RequestInboxTestCase(unittest.TestCase):
+    def engines(self):
+        source = REPO / "plugins/fullstack-agents-codex/scripts/request_inbox.py"
+        spec = importlib.util.spec_from_file_location("codex_inbox", source)
+        codex = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(codex)
+        return (("claude", request_inbox), ("codex", codex))
+
     def setUp(self):
         self.scratch = tempfile.TemporaryDirectory(prefix="fsa-requests-")
         self.addCleanup(self.scratch.cleanup)
@@ -178,8 +186,11 @@ class CaptureTests(RequestInboxTestCase):
 
 
 class CaptureRaceTests(RequestInboxTestCase):
+    # Spawn independent workers without requiring a forkserver socket in restricted environments.
+    workers = multiprocessing.get_context("spawn")
+
     def test_two_processes_capturing_fifty_distinct_prompts_yield_fifty_distinct_ids(self):
-        processes = [multiprocessing.Process(target=_capture_distinct,
+        processes = [self.workers.Process(target=_capture_distinct,
                      args=(str(self.tasks_dir), str(self.guard_dir), str(self.root), worker, 25))
                      for worker in range(2)]
         for process in processes:
@@ -192,8 +203,8 @@ class CaptureRaceTests(RequestInboxTestCase):
         self.assertEqual(len({e["id"] for e in received}), 50)
 
     def test_two_processes_delivering_the_same_prompt_id_at_once_yield_one_received(self):
-        barrier = multiprocessing.Barrier(2)
-        processes = [multiprocessing.Process(target=_capture_same,
+        barrier = self.workers.Barrier(2)
+        processes = [self.workers.Process(target=_capture_same,
                      args=(str(self.tasks_dir), str(self.guard_dir), str(self.root), SESSION, "dup-1",
                            "same text", barrier))
                      for _ in range(2)]
@@ -209,6 +220,42 @@ class CaptureRaceTests(RequestInboxTestCase):
 
 
 class RequestOwnershipTests(RequestInboxTestCase):
+    def test_session_visibility_and_mutations_in_both_plugins(self):
+        root = str(self.root)
+        for engine, inbox in self.engines():
+            with self.subTest(engine=engine):
+                owner = f"{engine}-A"
+                rid = inbox.capture(self.hook(f"Investigate the {engine} build", engine, owner))
+                args = argparse.Namespace(session=f"{engine}-B", all=False, open_only=False,
+                                          issues=False, limit=20)
+                self.assertEqual([], inbox.cmd_list(args, root)["requests"])
+                args.all = True
+                listed = {row["id"]: row for row in inbox.cmd_list(args, root)["requests"]}
+                self.assertEqual(owner, listed[rid]["session"])
+
+                for command, fields in (
+                    (inbox.cmd_classify, dict(as_class="answer", rows="", note="")),
+                    (inbox.cmd_link, dict(rows="A")),
+                    (inbox.cmd_done, dict(dropped=False, reason="")),
+                ):
+                    action = argparse.Namespace(id=rid, session=args.session, any_session=False, **fields)
+                    with self.assertRaisesRegex(ValueError, "belongs to session"):
+                        command(action, root)
+                    action.any_session = True
+                    self.assertEqual(rid, command(action, root)["id"])
+
+    def test_transfer_moves_unclassified_request_in_both_plugins(self):
+        root = str(self.root)
+        for engine, inbox in self.engines():
+            with self.subTest(engine=engine):
+                owner, successor = f"{engine}-A", f"{engine}-C"
+                rid = inbox.capture(self.hook(f"Investigate the {engine} build", engine, owner))
+                self.assertIsNotNone(rid)
+                self.assertEqual(rid, inbox.oldest_unclassified(root, owner))
+                inbox.transfer_issues(root, owner, successor)
+                self.assertEqual(rid, inbox.oldest_unclassified(root, successor))
+                self.assertIsNone(inbox.oldest_unclassified(root, owner))
+
     def test_spawn_request_is_private_by_default(self):
         owner = "b3119ea1-owner"
         rid = request_inbox.capture(self.hook("[delivery abc] cto:R214 Investigate the build", session=owner))
@@ -406,13 +453,6 @@ class RequestCliTests(RequestInboxTestCase):
 
 
 class StopGuardHoldTests(RequestInboxTestCase):
-    def engines(self):
-        source = REPO / "plugins/fullstack-agents-codex/scripts/request_inbox.py"
-        spec = importlib.util.spec_from_file_location("codex_inbox", source)
-        codex = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(codex)
-        return (("claude", request_inbox), ("codex", codex))
-
     def test_questions_skip_housekeeping_in_both_plugins(self):
         for engine, inbox in self.engines():
             rid = inbox.capture(self.hook("How could that be done from the web ?", engine, engine))

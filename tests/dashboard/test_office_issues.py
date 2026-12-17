@@ -1,7 +1,13 @@
 """Office inbox grouping is scoped to live lead sessions."""
+import sys
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
+
+ROOT = str(Path(__file__).resolve().parents[2])
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
 
 from tests.dashboard.test_office_teams import dash
 

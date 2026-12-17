@@ -463,6 +463,7 @@ def _append_ownership_log(text, line):
 
 
 def _cmd_adopt(args, root, path):
+    import task_blockers
     import task_ownership
     import task_recovery
     from_record, from_binding = _load_binding(args.from_session)
@@ -482,8 +483,22 @@ def _cmd_adopt(args, root, path):
         _parse(text)
         _atomic(path, text)
     _delete_parked_matching(lambda record: record.get("old_session") == args.from_session)
+    request_inbox.transfer_issues(root, args.from_session, args.session)
+    settings = _inherit_agent_settings(args.session, args.from_session)
+    stale = task_blockers.withdraw_stale_workers(root, path, args.session, args.from_session)
     recovery = task_recovery.render(task_recovery.collect(args.session, str(root)))
-    return {"file": str(path), "adopted_from": args.from_session, "session_id": args.session, "recovery": recovery}
+    return {"file": str(path), "adopted_from": args.from_session, "session_id": args.session,
+            "agent_settings": settings, "withdrawn_stale": stale, "recovery": recovery}
+
+
+def _inherit_agent_settings(session, from_session):
+    """The handoff continues the old session, so it keeps that session's agent settings (decision D5)."""
+    import agent_config
+    try:
+        cfg = agent_config.inherit(session, from_session)
+    except (OSError, ValueError) as exc:
+        return f"not copied: {exc}"
+    return "kept from " + from_session if cfg is not None else "unchanged: the old session had none"
 
 
 def _cmd_close(args, root, path):
@@ -551,14 +566,14 @@ def _parser():
     import task_revisions, result_outbox
     evidence_commands = task_evidence.COMMANDS
     blocker_commands = task_blockers.COMMANDS
-    import goals
-    registrars = {"goal": goals.add_arguments, "request": request_inbox.add_arguments, "control": task_controls.add_arguments,
+    import goals, scope_cards
+    registrars = {"scope": scope_cards.add_arguments, "goal": goals.add_arguments, "request": request_inbox.add_arguments, "control": task_controls.add_arguments,
                   "revise": task_revisions.add_arguments, "report": result_outbox.add_arguments}
     for command in ("init", "bind", "set", "add", "show", "release", "checkpoint", "adopt", "close", "upgrade",
-                     "downgrade", "goal", "request", "control", "revise", "report", *evidence_commands, *blocker_commands):
+                     "downgrade", "goal", "request", "control", "revise", "report", "scope", *evidence_commands, *blocker_commands):
         sub = actions.add_parser(command)
         sub.add_argument("--root", required=True)
-        sub.add_argument("--file", required=command not in ("goal", "request", "control", "revise", "report"))
+        sub.add_argument("--file", required=command not in ("goal", "request", "control", "revise", "report", "scope"))
         sub.add_argument("--session", default=session_default)
         if command in evidence_commands:
             task_evidence_cli.add_arguments(command, sub)
@@ -604,8 +619,8 @@ def _cmd_init(args, root, path):
         line = task_rules.log_line("", "init")
         text = f"# {args.title}\n\n{START}{_render(items, 'v2')}{END}\n\n## Task log\n{LOG_START}\n{line}{LOG_END}\n"
     else:
-        if any(item["status"] == "verifying" for item in items):
-            raise ValueError("verifying requires a v2 ledger; run fsa-task upgrade")
+        if any(item["status"] in ("verifying", "scheduled") for item in items):
+            raise ValueError("verifying and scheduled require a v2 ledger; run fsa-task upgrade")
         text = f"# {args.title}\n\n{START}{_render(items)}{END}\n"
     _parse(text)
     with _lock(root, path):
@@ -619,8 +634,8 @@ def _cmd_init(args, root, path):
 def _validate_add(specs, items, version, parent_id):
     if parent_id and version != "v2":
         raise ValueError("--parent requires a v2 ledger")
-    if version != "v2" and any(spec["status"] == "verifying" for spec in specs):
-        raise ValueError("verifying requires a v2 ledger; run fsa-task upgrade")
+    if version != "v2" and any(spec["status"] in ("verifying", "scheduled") for spec in specs):
+        raise ValueError("verifying and scheduled require a v2 ledger; run fsa-task upgrade")
     identifiers = [spec["id"] for spec in specs]
     duplicates = set(identifiers) & {item["id"] for item in items}
     duplicates.update(identifier for identifier in identifiers if identifiers.count(identifier) > 1)
@@ -718,8 +733,8 @@ def _cmd_set(args, root, path):
         path, text = _owned_text(args, root, path)
         items, start, end = _parse(text)
         version, width = _format(text)
-        if args.status == "verifying" and version != "v2":
-            raise ValueError("verifying requires a v2 ledger; run fsa-task upgrade")
+        if args.status in ("verifying", "scheduled") and version != "v2":
+            raise ValueError("verifying and scheduled require a v2 ledger; run fsa-task upgrade")
         blk = None
         if version == "v2":
             import task_blockers
@@ -779,6 +794,9 @@ def _dispatch(args, root, path):
         commands[args.command] = lambda: task_blockers.dispatch(args, root, path)
     if args.command == "request":
         commands[args.command] = lambda: request_inbox.dispatch(args, root)
+    if args.command == "scope":
+        import scope_cards
+        commands[args.command] = lambda: scope_cards.dispatch(args, root)
     if args.command == "goal":
         import goals
         commands[args.command] = lambda: goals.dispatch(args, root)
@@ -815,7 +833,7 @@ def main(argv=None):
         root = _root(args.root)
         if args.command in ("init", "bind"):
             _binding_path(args.session)
-        no_ledger_path = args.command == "report" or (args.command in ("goal", "request", "control", "revise") and not args.file)
+        no_ledger_path = args.command == "report" or (args.command in ("goal", "request", "control", "revise", "scope") and not args.file)
         path = None if no_ledger_path else _file(root, args.file, existing=args.command != "init")
         result = _cmd_init(args, root, path) if args.command == "init" else _dispatch(args, root, path)
         if result is None:

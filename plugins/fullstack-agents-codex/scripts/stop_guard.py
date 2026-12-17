@@ -123,7 +123,8 @@ def record_prompt(hook):
             print(f"stop_guard: control coordination failed: {error}", file=sys.stderr)
     state = _load(path)
     _save(path, {**state, "paused": bool(PAUSE.search(text)), "approved": _approves(text), "blocks": 0,
-                 "signature": None, "request_blocks": 0, "request_signature": None})
+                 "signature": None, "request_blocks": 0, "request_signature": None,
+                 "issue_blocks": 0, "issue_signature": None})
     prompt_history.record(session_id, text)
 
 
@@ -155,10 +156,16 @@ def _legacy_continuation(ledger, message, engine, approved, excluded_rows=()):
     ids = ", ".join(f"{item['id']} ({item['status']})" for item in open_items[:8])
     wait = ("wait for running workers inside this turn (wait_agent with a long timeout), never end the turn on them"
             if engine == "codex" else "a running background task may be named in 'Waiting on: <task>'")
-    return (f"Open ledger tasks remain in {ledger.get('relative_file', 'the task ledger')}: {ids}. "
+    builtin = ledger.get("format") == "builtin"
+    source = ("Open built-in tasks remain" if builtin
+              else f"Open ledger tasks remain in {ledger.get('relative_file', 'the task ledger')}")
+    done = "tasks are" if builtin else "ledger is"
+    finish = ("Mark finished or abandoned tasks completed with TaskUpdate" if builtin
+              else "Mark finished or abandoned tasks in the ledger")
+    return (f"{source}: {ids}. "
             "Answering a question or reporting progress does not end the work: continue with the next step now. "
-            f"End the turn only when the ledger is done, or with a final line 'Waiting on: you - <decision>', "
-            f"'Paused: <user instruction>' or 'Blocked: <cause>'; {wait}. Mark finished or abandoned tasks in the ledger.")
+            f"End the turn only when the {done} done, or with a final line 'Waiting on: you - <decision>', "
+            f"'Paused: <user instruction>' or 'Blocked: <cause>'; {wait}. {finish}.")
 
 
 def _names_blocker(message, question):
@@ -210,6 +217,34 @@ def _request_hold(session_id, cwd, state, path):
         return None
     _save(path, {**state, "request_blocks": blocks + 1, "request_signature": oldest})
     return f"classify {oldest} with `fsa-task request classify`"
+
+
+def _issue_hold(session_id, cwd, state, path, message, engine, approved):
+    if state.get("paused") or _releases(message, engine, approved):
+        return None
+    try:
+        ledger = load_tasks(session_id, cwd) or {}
+        if ledger.get("session_state", {}).get("state") in ("blocked", "waiting_user"):
+            return None
+        owned = [issue for issue in request_inbox.issues(cwd)
+                 if issue["owner"] == session_id and issue["status"] in ("open", "in_progress")]
+    except COORDINATION_ERRORS:
+        return None
+    if not owned:
+        _save(path, {**state, "issue_blocks": 0, "issue_signature": None})
+        return None
+    issue = owned[0]
+    signature = f"{issue['id']}:{issue['status']}"
+    blocks = state.get("issue_blocks", 0) if state.get("issue_signature") == signature else 0
+    if blocks >= MAX_BLOCKS:
+        return None
+    _save(path, {**state, "issue_blocks": blocks + 1, "issue_signature": signature})
+    rid = issue["id"]
+    understanding = (issue["understanding"] or "(no understanding recorded)")[:80]
+    if issue["status"] == "in_progress":
+        return f'finish issue {rid} ("{understanding}"): `fsa-task request done --id {rid}` when its work is done'
+    return (f'start issue {rid} ("{understanding}") with `fsa-task request start --id {rid}`, '
+            f'or close it with `fsa-task request done --id {rid} [--dropped --reason ...]`')
 
 
 def _report_hold(session_id, cwd, state, path):
@@ -268,6 +303,14 @@ def _pause_and_approval(session_id, cwd, state):
     return excluded_rows, approved
 
 
+def _mirror_ledger(session_id):
+    try:
+        import task_mirror
+    except ImportError:
+        return {}
+    return task_mirror.as_ledger(session_id)
+
+
 def decide(session_id, cwd, message, engine, stop_hook_active=False):
     """Return a block reason, a release report mapping, or None."""
     if os.environ.get("FSA_STOP_GUARD", "on") == "off":
@@ -299,7 +342,14 @@ def decide(session_id, cwd, message, engine, stop_hook_active=False):
         excluded_rows, approved = set(), bool(state.get("approved"))
     if excluded_rows is None:
         return None
-    ledger = load_tasks(session_id, cwd)
+    ledger = load_tasks(session_id, cwd) or {}
+    if not ledger and engine != "codex" and os.environ.get("FSA_CTO") != "1":
+        ledger = _mirror_ledger(session_id)
+    if not ledger.get("error") and not any(item.get("status") in task_rules.OPEN
+                                           for item in ledger.get("items") or []):
+        hold = _issue_hold(session_id, cwd, state, path, message, engine, approved)
+        if hold is not None:
+            return hold
     if ledger.get("format") == "v2" and "session_state" in ledger:
         continuation = _v2_continuation(ledger, message, excluded_rows)
     else:
