@@ -66,6 +66,11 @@ chk() {
 }
 chk "own, overlapping-run, live-run, brief and in-window lead-edit paths are claimed; the rest is out of scope" "$want" "$got"
 
+printf '%s\n' 'x a-b' 'x a_b' 'x aB' > "$runs/locale.pre.txt"
+printf '%s\n' 'x aB' 'x a-b' 'x a_b' > "$runs/locale.post.txt"
+changed=$(LC_ALL=C run_touched "$runs" locale) || fail=1
+chk "snapshot order alone changes no paths" "" "$changed"
+
 run implement-6-clean "$root" $((now - 50)) $((now - 40)) src/clean.rs
 touch_paths implement-6-clean src/clean.rs
 chk "a run touching only its own paths has nothing out of scope" "" "$(run_outside "$runs" implement-6-clean "$root" "$brief")"

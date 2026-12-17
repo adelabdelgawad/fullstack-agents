@@ -135,7 +135,30 @@ def _simple_question(text):
     )
 
 
-def capture(hook):
+def capture_answer(hook):
+    """Record a CTO dialog response as one request, keyed by the tool invocation."""
+    if not isinstance(hook, dict):
+        return None
+    cwd, tool_id = hook.get("cwd"), hook.get("tool_use_id")
+    if not isinstance(tool_id, str) or not tool_id or not isinstance(cwd, str) or not cwd or not _in_cto_folder(cwd):
+        return None
+    for key in ("tool_response", "tool_input"):
+        payload = hook.get(key)
+        answers = payload.get("answers") if isinstance(payload, dict) else None
+        if isinstance(answers, dict) and answers:
+            pairs = []
+            for question, answer in answers.items():
+                if isinstance(answer, list):
+                    answer = ", ".join(item for item in answer if isinstance(item, str) and item.strip())
+                if isinstance(answer, str) and answer.strip():
+                    pairs.append(f"Q: {question}\nA: {answer}")
+            if pairs:
+                text = "Answer to the CTO's question:\n" + "\n".join(pairs)
+                return capture(dict(hook, prompt=text, prompt_id="answer:" + tool_id), replay=False)
+    return None
+
+
+def capture(hook, *, replay=True):
     """Append `request.received` for a genuine prompt; idempotent on duplicate hook delivery. The read, duplicate
     check and append all happen under one held lock so two concurrent captures can neither pick the same id nor
     both miss a duplicate. Never raises: a storage failure is reported on stderr and marked, and the hook keeps
@@ -156,7 +179,9 @@ def capture(hook):
     try:
         with coordination_log.locked(cwd) as path:
             events = coordination_log.read_path(path)["events"]
-            duplicate = _duplicate(events, session, host_id, digest, moment) or _replay(events, capped, moment)
+            duplicate = _duplicate(events, session, host_id, digest, moment)
+            if duplicate is None and replay:
+                duplicate = _replay(events, capped, moment)
             if duplicate is not None:
                 coordination_log.append_locked(path, session, "request.duplicate_delivery", id=duplicate["id"])
                 return duplicate["id"]
@@ -199,6 +224,12 @@ def _execution(entry):
     return "none"
 
 
+def _queued_status(entry):
+    if entry["_done"] is not None:
+        return entry["execution"]
+    return "in_progress" if entry["started"] or entry["linked_rows"] else "open"
+
+
 def _fold(events):
     requests = {}
     for event in events:
@@ -233,8 +264,7 @@ def _fold(events):
         entry["open"] = entry["class"] in OPEN_CLASSES
         entry["execution"] = _execution(entry)
         if entry["class"] == "queued":
-            entry["status"] = (entry["execution"] if entry["_done"] is not None else
-                               "in_progress" if entry["started"] or entry["linked_rows"] else "open")
+            entry["status"] = _queued_status(entry)
             entry["understanding"] = entry["note"]
             entry["received_session"] = entry["session"]
     return requests
@@ -247,12 +277,17 @@ def issues(cwd):
     return [{key: entry[key] for key in fields} for entry in entries if entry["class"] == "queued"]
 
 
-def _require_issue(requests, rid):
+def _require_issue(requests, rid, *, assume_queued=False):
     _require(requests, rid)
     entry = requests[rid]
-    if entry["class"] != "queued" or entry["status"] not in ("open", "in_progress"):
+    if (not assume_queued and entry["class"] != "queued") or _queued_status(entry) not in ("open", "in_progress"):
         raise ValueError(f"Request {rid} must be an open queued issue")
     return entry
+
+
+def require_spawnable(root, rid):
+    """Check whether the request could be claimed after classification as queued."""
+    _require_issue(_fold(coordination_log.read(root)["events"]), rid, assume_queued=True)
 
 
 def _transfer(path, actor, entry, destination):

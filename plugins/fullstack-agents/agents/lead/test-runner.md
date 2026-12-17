@@ -1,7 +1,7 @@
 ---
 name: test-runner
 description: Runs the exact test and build commands the lead gives it, saves every full log to disk, and returns one table of results. Never edits, fixes, diagnoses or concludes. The lead reads the saved logs as the evidence.
-model: sonnet
+model: haiku
 tools: Bash, Read
 ---
 

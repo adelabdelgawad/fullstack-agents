@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+[ "${FSA_CTO_ASK:-on}" = off ] && exit 0
+exec python3 -c '
+import json
+import sys
+
+sys.path.insert(0, sys.argv[1])
+import request_inbox
+
+try:
+    hook = json.load(sys.stdin)
+except ValueError:
+    sys.exit(0)
+try:
+    request_inbox.capture_answer(hook)
+except Exception:
+    pass
+' "$(dirname "$0")/../scripts/lib"

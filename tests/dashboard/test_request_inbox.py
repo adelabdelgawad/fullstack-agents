@@ -100,6 +100,39 @@ class RequestInboxTestCase(unittest.TestCase):
 
 
 class CaptureTests(RequestInboxTestCase):
+    def test_answer_is_one_unclassified_request_only_in_cto_folder(self):
+        hook = dict(self.hook(""), tool_use_id="tool1", tool_response={"answers": {"Proceed?": "Yes"}})
+        with patch.dict(os.environ, FSA_CTO_DIR=str(self.root.parent / "elsewhere")):
+            self.assertIsNone(request_inbox.capture_answer(hook))
+            self.assertEqual([], self.events())
+        with patch.dict(os.environ, FSA_CTO_DIR=str(self.root)):
+            rid = request_inbox.capture_answer(hook)
+            self.assertEqual(rid, request_inbox.capture_answer(hook))
+        received, duplicate = self.events()
+        self.assertEqual("request.received", received["type"])
+        self.assertEqual("answer:tool1", received["host_id"])
+        self.assertEqual("Answer to the CTO's question:\nQ: Proceed?\nA: Yes", received["text"])
+        self.assertEqual("request.duplicate_delivery", duplicate["type"])
+        self.assertEqual("unclassified", request_inbox._fold([received])[rid]["class"])
+
+    def test_identical_answers_to_separate_tool_calls_are_distinct_requests(self):
+        hook = dict(self.hook(""), tool_use_id="tool1", tool_response={"answers": {"Proceed?": "Yes"}})
+        with patch.dict(os.environ, FSA_CTO_DIR=str(self.root)):
+            request_inbox.capture_answer(hook)
+            request_inbox.capture_answer(dict(hook, tool_use_id="tool2"))
+        first, second = self.events()
+        self.assertEqual("request.received", first["type"])
+        self.assertEqual("request.received", second["type"])
+        self.assertNotEqual(first["id"], second["id"])
+
+    def test_multiselect_answer_joins_choices_and_skips_empty_answers(self):
+        answers = {"Choose?": ["A", "B"], "Anything else?": [], "Other?": False}
+        hook = dict(self.hook(""), tool_use_id="tool1", tool_response={"answers": answers})
+        with patch.dict(os.environ, FSA_CTO_DIR=str(self.root)):
+            request_inbox.capture_answer(hook)
+        received, = self.events()
+        self.assertEqual("Answer to the CTO's question:\nQ: Choose?\nA: A, B", received["text"])
+
     def test_genuine_prompt_is_captured_with_expected_fields(self):
         rid = request_inbox.capture(self.hook("please fix the login bug", host_id="h1"))
         self.assertEqual(rid, "R1")
@@ -220,6 +253,15 @@ class CaptureRaceTests(RequestInboxTestCase):
 
 
 class RequestOwnershipTests(RequestInboxTestCase):
+    def test_handover_leaves_third_session_cto_delivery_private(self):
+        owner = "worker-B"
+        rid = request_inbox.capture(self.hook("[delivery abc] cto:R214 Investigate the build", session=owner))
+        request_inbox.transfer_issues(str(self.root), "worker-A", SESSION)
+        self.assertEqual(owner, request_inbox._fold(self.events())[rid]["owner"])
+        self.assertEqual([], self.call("list")["requests"])
+        for action, args in (("classify", ["--as", "answer"]), ("done", [])):
+            self.assertIn(f"belongs to session {owner}", self.call_fail(action, "--id", rid, *args))
+
     def test_session_visibility_and_mutations_in_both_plugins(self):
         root = str(self.root)
         for engine, inbox in self.engines():

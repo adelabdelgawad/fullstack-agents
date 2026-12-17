@@ -43,16 +43,17 @@ def caller(pane):
     return False
 
 
-def assignment(events, rid):
+def assignment(events, rid, *, require_open=False):
     entry = request_inbox._fold(events).get(rid)
-    if not entry or entry["class"] != "queued" or entry["_done"] is not None:
+    if not entry or entry["class"] != "queued" or (
+            entry["_done"] is not None and (require_open or entry["_done"]["dropped"])):
         raise ValueError("No open CTO assignment")
     relevant = [e for e in events if e.get("id") == rid]
     sent = next((e for e in reversed(relevant) if e["type"] in ("cto.sent", "request.owner")), None)
     if not sent or sent["type"] != "cto.sent" or not sent.get("dispatcher") or sent["session"] != entry["owner"]:
         raise ValueError("No current verified dispatch")
     reports = [e for e in relevant if e["type"] == "cto.result" and e.get("dispatch") == sent["seq"]]
-    return sent, reports[0] if reports else None
+    return sent, reports[-1] if reports else None
 
 
 def _session(pane):
@@ -89,9 +90,7 @@ def submit(rid, token, text):
         current, saved = assignment(events, rid)
         if current["seq"] != sent["seq"]:
             raise ValueError("Assignment changed")
-        if saved:
-            if saved["text"] != text:
-                raise ValueError("A different completion report is already recorded")
+        if saved and saved["text"] == text:
             if any(e["type"] == "cto.result_notified" and e.get("report") == saved["seq"] for e in events):
                 return {"ok": True, "saved": True, "notified": True}
         else:
@@ -131,7 +130,7 @@ def question_events(events, sent):
 
 def questions(rid):
     events = log.read(str(cto_session.cto_dir()))["events"]
-    sent, _ = assignment(events, rid)
+    sent, _ = assignment(events, rid, require_open=True)
     items, seen = [], set()
     for e in question_events(events, sent):
         if e["text"] not in seen:
@@ -157,7 +156,7 @@ def ask(session_id, text, source):
     text = text[:2000]
     for rid, seq in candidates.items():
         try:
-            sent, reported = assignment(events, rid)
+            sent, reported = assignment(events, rid, require_open=True)
         except ValueError:
             continue
         # A successor in the dispatched pane asks only while the work is unreported.
@@ -166,7 +165,7 @@ def ask(session_id, text, source):
         with log.locked(root) as path:
             latest = log.read_path(path)["events"]
             try:
-                current, _ = assignment(latest, rid)
+                current, _ = assignment(latest, rid, require_open=True)
             except ValueError:
                 continue
             if current["seq"] != seq or any(e["text"] == text and e.get("notified", True)

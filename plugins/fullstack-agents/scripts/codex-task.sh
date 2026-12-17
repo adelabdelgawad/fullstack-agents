@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Dispatch one implementer unit (headless Claude Sonnet by default); prints only the manifest.
+# Dispatch one implementer unit (Codex by default). Print only the manifest.
 # Engine: the brief's IMPLEMENTER: line, then the session's agent settings (Office; lib/agent_config.py), then
-# FSA_IMPLEMENTER=grok|codex, then claude. The session settings also override the FSA_*_MODEL_* environment.
+# FSA_IMPLEMENTER=claude|grok|codex, then codex. The session settings also override the FSA_*_MODEL_* environment.
 set -euo pipefail
 
 # `release <run-id> [--confirm]`: free a run's paths only when no process can still edit for it (lib/liveness.py).
@@ -115,11 +115,11 @@ case "${FSA_SESSION_PIN:-}" in
       esac
     done < <(python3 -I "$(dirname "${BASH_SOURCE[0]}")/lib/agent_config.py" env "$cfg_sid" 2> /dev/null) ;;
 esac
-# Engine precedence: the brief's IMPLEMENTER: line (per task), then the session's settings, then FSA_IMPLEMENTER, then claude.
+# Engine precedence: the brief's IMPLEMENTER: line (per task), then the session's settings, then FSA_IMPLEMENTER, then codex.
 engine=$(sed -nE 's/^IMPLEMENTER:[[:space:]]*([a-z]+).*/\1/p' "$brief" | head -1)
 engine_source=brief
 [ -n "$engine" ] || { [ "$session_cfg" = 1 ] && engine_source=session || { [ -n "${FSA_IMPLEMENTER:-}" ] && engine_source=env || engine_source=default; }; }
-engine=${engine:-${FSA_IMPLEMENTER:-claude}}
+engine=${engine:-${FSA_IMPLEMENTER:-codex}}
 # CTO choices apply to this run only. Refuse a conflict with an explicit brief.
 if [ "${3:-}" = --cto-model ]; then
   [ "$mode" = implement ] && [ "$#" = 4 ] || exit 2
@@ -147,7 +147,7 @@ case "$engine:$mode" in
   grok:implement)    model=${FSA_GROK_MODEL_IMPLEMENT:-xai/grok-4.7};   sandbox=workspace-write ;;
   claude:implement)  model=${FSA_CLAUDE_MODEL_IMPLEMENT:-claude-sonnet-5-5}; sandbox=workspace-write ;;
   claude:investigate|claude:plan)
-                     echo "the Claude engine only implements: plans are the lead's, wide scans go to the bounded-extractor (FSA_IMPLEMENTER=grok|codex for $mode runs)" >&2; exit 2 ;;
+                     echo "Claude only implements. The lead owns plans. Send triage scans to Codex investigate (FSA_IMPLEMENTER=codex)." >&2; exit 2 ;;
   *) echo "FSA_IMPLEMENTER must be claude|grok|codex and mode investigate|plan|implement" >&2; exit 2 ;;
 esac
 case "$engine" in

@@ -88,7 +88,7 @@ class StoreTests(unittest.TestCase):
 
         shown = cli()
         self.assertEqual(shown.returncode, 0, shown.stderr)
-        self.assertIn("implementer: claude", shown.stdout)
+        self.assertIn("implementer: codex", shown.stdout)
         self.assertFalse(agent_config.path_of("s9").exists())
         run = cli("Codex")
         self.assertEqual(run.returncode, 0, run.stderr)

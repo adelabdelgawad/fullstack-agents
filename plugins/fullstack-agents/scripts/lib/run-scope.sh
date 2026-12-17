@@ -3,7 +3,9 @@
 . "$(dirname "${BASH_SOURCE[0]}")/runs-dir.sh"
 
 run_touched() {
-  { comm -13 "$1/$2.pre.txt" "$1/$2.post.txt"; comm -23 "$1/$2.pre.txt" "$1/$2.post.txt"; } | cut -d' ' -f2- | sort -u
+  # Older snapshots may have been written under different collation rules.
+  LC_ALL=C comm -3 <(LC_ALL=C sort "$1/$2.pre.txt") <(LC_ALL=C sort "$1/$2.post.txt") |
+    cut -d' ' -f2- | sort -u
 }
 
 # A run without a post snapshot is still live, so its window ends now.

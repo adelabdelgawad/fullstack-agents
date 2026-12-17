@@ -125,6 +125,16 @@ class CtoRouteTests(unittest.TestCase):
                 cto_route.spawn("ucm-export", str(self.ucm), self.rid, "export", engine="codex", model=model,
                                 run=lambda *args: self.fail("unexpected herdr call"))
 
+    def test_spawn_refuses_closed_or_unknown_request_before_herdr(self):
+        self.assertEqual(0, self.cli("close", self.rid)[0])
+        for rid, error in ((self.rid, "must be an open queued issue"), ("R999", "Unknown request id")):
+            with self.subTest(rid=rid):
+                run, calls = fake_herdr([])
+                with self.assertRaisesRegex(ValueError, error):
+                    cto_route.spawn("ucm-export", str(self.ucm), rid, "export", run=run)
+                self.assertEqual([], calls)
+                self.assertEqual([], scope_cards.list_cards())
+
     def test_spawn_refuses_above_the_cap(self):
         os.environ["FSA_CTO_MAX_SESSIONS"] = "1"
         self.card(SID_A, "ucm-a", "a", started_by="cto")
@@ -356,11 +366,35 @@ class CtoRouteTests(unittest.TestCase):
             code, data = self.cli("result", self.rid)
             self.assertEqual((0, body, False), (code, data["evidence"], data["approval"]))
             self.assertIsNone(self.folded()[self.rid]["_done"])
-            with self.assertRaises(ValueError):
-                cto_results.submit(self.rid, token, "different")
-            self.cli("close", self.rid)
-            with self.assertRaises(ValueError):
-                cto_results.submit(self.rid, token, body)
+
+    def test_worker_can_report_after_routing_close(self):
+        token = self.dispatch_live()
+        self.assertEqual(0, self.cli("close", self.rid)[0])
+        with patch.object(cto_session, "snapshot", return_value=self.live()), \
+                patch.object(cto_results, "caller", return_value=True), \
+                patch.object(cto_session, "run_herdr", return_value=OK):
+            self.assertTrue(cto_results.submit(self.rid, token, "done")["notified"])
+            self.assertEqual("done", cto_results.read(self.rid)["evidence"])
+
+    def test_withdrawn_assignment_refuses_report(self):
+        token = self.dispatch_live()
+        self.assertEqual(0, self.cli("close", self.rid, "--dropped", "--reason", "withdrawn")[0])
+        with patch.object(cto_session, "snapshot", return_value=self.live()), \
+                patch.object(cto_results, "caller", return_value=True), \
+                self.assertRaisesRegex(ValueError, "No open CTO assignment"):
+            cto_results.submit(self.rid, token, "done")
+
+    def test_revised_report_supersedes_previous_evidence_and_notifies_once(self):
+        token = self.dispatch_live()
+        with patch.object(cto_session, "snapshot", return_value=self.live()), \
+                patch.object(cto_results, "caller", return_value=True), \
+                patch.object(cto_session, "run_herdr", return_value=OK) as run:
+            for body in ("first", "revised", "revised"):
+                self.assertTrue(cto_results.submit(self.rid, token, body)["notified"])
+            self.assertEqual(2, run.call_count)
+        self.assertEqual("revised", cto_results.read(self.rid)["evidence"])
+        events = coordination_log.read(str(self.cto))["events"]
+        self.assertEqual(["first", "revised"], [e["text"] for e in events if e["type"] == "cto.result"])
 
     def cleared(self, pane_id="wA:p2"):
         snap = self.live()

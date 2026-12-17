@@ -5,21 +5,23 @@ description: Lead operating flow — light or full path, direct edit or delegati
 
 # Agent task flow
 
-Claude remains the lead; headless Claude Sonnet remains the default implementer.
-Grok/Codex are alternatives selected by existing bindings or the user's request.
-`IMPLEMENTER:` in a brief wins over `FSA_IMPLEMENTER`. Lead planning, audit and
-conclusion never transfer to the implementer. The lead runs tests itself through
-Bash, each to its own log: about a minute in the foreground, longer with
-`run_in_background` (one completion notice, no runner turns), then greps the log. The project's
-`CLAUDE.md` supplies bindings and wins over defaults.
+Codex handles implementation, repairs, triage scans and first drafts by default.
+Select Claude Sonnet with `FSA_IMPLEMENTER=claude` or `/fullstack-agents:implementer claude`.
+`IMPLEMENTER:` in a brief wins over `FSA_IMPLEMENTER`. Opus leads, writes plans and briefs,
+reads diffs and logs, reviews the work and draws the conclusion.
+Batch tests and benchmarks into one `fullstack-agents:test-runner` Agent call per
+verification with `model: "haiku"`, exact `COMMANDS:` and a `LOGS:` directory.
+Include database suites through the project's test script. Read the summary and failure
+lines from the saved logs yourself. A single quick compile or lint check may stay inline
+in Bash. The project's `CLAUDE.md` supplies bindings and wins over defaults.
 
 ## Light path and full path
 
 Pick the path at intake and say which in one line. **Light** is the default for:
 a question; web or documentation research; a direct edit within the project's
 `edit_budget`, outside every carve-out, with known sites and a focused check.
-On the light path: no task ledger, no `fsa-usage` calls, no detailed-guide read,
-no test-runner (run the focused check yourself and tee it to a log), no manual
+On the light path, skip the task ledger, `fsa-usage` calls and detailed guide.
+A single focused check may run inline. Tee its output to a log. Skip manual
 `team-board` calls (the `reply-classify` Stop hook marks a waiting reply). Lane
 skills, the evidence rules and the audit of your own diff still apply.
 
@@ -90,8 +92,8 @@ A frontend brief that creates or changes a page, sheet or table copies the appli
 
 Search → ranged reads → bounded extraction only if the narrowed set is still
 too wide. Delegated scans need exact `FILES:` and `REPORT:` table contracts
-(`file:line` plus values); ask for facts, never conclusions. Bounded-extractor
-is default; Grok investigation is opt-in. Filter passing noise, deny dependency/
+(`file:line` plus values); ask for facts, never conclusions. Codex `investigate` is the default delegated scan.
+If Codex is unavailable, use bounded-extractor. Grok investigation is opt-in. Filter passing noise, deny dependency/
 build/archive reads. Batch checks once per workspace/task group, not per edit.
 
 ## Conditional detail

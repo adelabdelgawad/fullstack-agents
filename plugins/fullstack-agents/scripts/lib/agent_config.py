@@ -31,8 +31,8 @@ MODELS = {
     "grok_investigate": ("FSA_GROK_MODEL_INVESTIGATE", "xai/grok-4.7"),
     "grok_implement": ("FSA_GROK_MODEL_IMPLEMENT", "xai/grok-4.7"),
 }
-SUBAGENTS = {"bounded-extractor": "haiku", "test-runner": "sonnet", "diff-reviewer": "sonnet", "web-researcher": "sonnet"}
-BUILTIN = {"implementer": "claude", "models": {k: v[1] for k, v in MODELS.items()}, "grok_scan": False,
+SUBAGENTS = {"bounded-extractor": "haiku", "test-runner": "haiku", "diff-reviewer": "sonnet", "web-researcher": "sonnet"}
+BUILTIN = {"implementer": "codex", "models": {k: v[1] for k, v in MODELS.items()}, "grok_scan": False,
            "subagents": dict(SUBAGENTS)}
 # Models offered in the Office per engine. Codex's own visible models (its model cache) replace the Codex list.
 MODEL_CHOICES = {

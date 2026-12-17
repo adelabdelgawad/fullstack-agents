@@ -15,15 +15,17 @@ Everything above **Project bindings** is project-independent; the bindings come 
 |---|---|---|
 | 1. Investigate | Orchestrator | Lane skill loaded first; for latency, server vs client time measured first. Then root cause with `file:line`, the command/event path, minimal fix shape |
 | 2. Plan | Orchestrator (saved plan first; no extra user approval for authorized work) | ≤ 40 lines: outcome, files with `file:line`, minimum test set, verification commands, deploy class, risks |
-| 3. Implement | Orchestrator (small) or Implementer (rest) | The diff, nothing else |
-| 4. Audit | Orchestrator (Codex) | The implementer's git diff reviewed for conformity with the brief and the architecture docs (and accessibility on UI diffs), the plan's tests re-run, each `ACCEPTANCE:` item marked met with its evidence; `diff-reviewer` lens passes as extra evidence when the diff warrants them |
+| 3. Implement | Codex by default | Source changes, repairs and first drafts |
+| 4. Audit | Orchestrator (the configured Codex model) | Review the diff against the brief and architecture docs. Check accessibility on UI diffs. Read the saved test logs and cite evidence for each `ACCEPTANCE:` item. Use `diff-reviewer` for extra evidence when warranted. |
 | 5. Loop | Orchestrator | Re-brief with raw output; two retries, then hand the failure to the user |
 
-The orchestrator owns every step but the writing of large changes. It never delegates the
-conclusion, the plan, or responsibility for verification. The orchestrator runs test commands itself through Bash, each
-redirected to its own scratchpad log: a check of about a minute in the foreground, a longer suite with `run_in_background`, which
-wakes the orchestrator once when it exits. A runner agent costs a lead turn for every interim update it sends, so test execution is
-not delegated; the log, grepped for its summary and failure lines, is the evidence.
+the configured Codex model owns the plan, briefs, review, verification and conclusion. Start with one grep.
+Send delegated triage scans to Codex (`codex-task.sh investigate`). Use
+`fullstack-agents-bounded-extractor` if Codex is unavailable.
+Batch tests and benchmarks into one `fullstack-agents-test-runner` Agent call per verification
+with `model: "haiku"`, exact `COMMANDS:` and a `LOGS:` directory. Include database suites
+through the project's test script. the configured Codex model reads the summary and failure lines from the saved logs.
+A single quick compile or lint check may stay inline in Bash.
 
 ## The size threshold
 
@@ -32,8 +34,8 @@ change that is more work than the change. So size decides the route:
 
 - **Direct edit** — the orchestrator edits source itself when the change is within the file
   budget, touches no risk path, and is straightforward: the cause and the edit sites are already
-  known, the change follows an existing pattern, and its check is a focused build or test the lead
-  can run in about a minute. It still runs the tests.
+  known, the change follows an existing pattern, and its check is a focused build or test that
+  takes about a minute. On the light path, a single focused check may run inline. Tee it to a log.
 - **Delegated** — anything over the budget, touching a risk path, or below the budget but still
   open-ended: a new module or abstraction, a cross-layer wire-contract change, edits whose sites
   are not yet known, or a check that needs the test database or a long suite. The user asking for
@@ -250,8 +252,8 @@ an enforced tool restriction. Evidence for the current tree state is not rerun s
 The implementer's completion report is not evidence. Read the git diff restricted to the paths the
 run reports as touched and review it for conformity: the brief's scope, the project's architecture
 documents and language lanes, the wire contract, and — on UI diffs — accessibility (labels, roles,
-keyboard reach, focus, contrast). Then run the plan's test commands yourself (long suites with `run_in_background`, each to its
-own log) and grep the result and failure lines from those logs. A targeted run that skips a surface the
+keyboard reach, focus, contrast). Send the plan's tests and benchmarks to the the configured Codex model test-runner in one batch.
+Read the summary and failure lines from the saved logs yourself. A targeted run that skips a surface the
 diff touched is not a green result. The implementer does not run test suites (they are denied to the implementer); it runs only the brief's
 `BUILD:` compile or type check, so test output never inflates its context.
 
@@ -306,9 +308,9 @@ it. Take the cheapest rung that answers the question:
 2. **Ranged reads.** If the hits fit in a dozen or so files, the orchestrator reads them directly
    and keeps the conclusion.
 3. **Delegated scan.** Only when the narrowed set is still too wide, or one file is too big —
-   `fullstack-agents-bounded-extractor` (the configured Codex model) by default. Grok's read-only
-   `investigate` mode is opt-in (`FSA_IMPLEMENTER=grok FSA_GROK_INVESTIGATE=1`) for sweeps that need its larger context;
-   reading is cheap on the configured Codex model and expensive on the implementer.
+   use Codex (`codex-task.sh investigate`, read-only) by default.
+   If Codex is unavailable, use `fullstack-agents-bounded-extractor` (the configured Codex model).
+   Grok investigation is opt-in (`FSA_IMPLEMENTER=grok FSA_GROK_INVESTIGATE=1`).
 
 **Code map (opt-in: `code_map=on` in `.claude/fsa-team.conf`).** On a full-path cross-layer or impact question, after grep,
 run the plugin's `scripts/lib/code_map.py` (the Codex bundle ships it as `scripts/code_map.py`) from the project root:
@@ -418,8 +420,8 @@ A binding the project leaves unset means that route is unavailable, not that a d
 | Binding | Value |
 |---|---|
 | Orchestrator | `fullstack-agents-fullstack-agent` as session lead (activated by the plugin) |
-| Implementer | *(command that dispatches one implementation unit; the plugin ships `scripts/codex-task.sh`, which runs headless Codex the configured Codex model by default; an `IMPLEMENTER: grok|codex` brief line, the session's agent settings (set from the Office; a new session copies the CTO default at start) or `FSA_IMPLEMENTER` selects Grok through opencode or Codex, in that order; the session settings also carry the engine models and the Grok scan switch (from the settings file or an earlier release; the Office edits only the implementer and the subagent models); `/fullstack-agents-implementer claude|codex` switches the current session's engine with its preset implement model)* |
-| Wide read-only scan | *(default `fullstack-agents-bounded-extractor`; `codex-task.sh investigate` only with `FSA_IMPLEMENTER=grok FSA_GROK_INVESTIGATE=1`; needs a `FILES:` block and a `REPORT:` line)* |
+| Implementer | *(`scripts/codex-task.sh` runs Codex by default. The brief's `IMPLEMENTER:` takes precedence over session settings, then `FSA_IMPLEMENTER`. Select Codex the configured Codex model with `FSA_IMPLEMENTER=claude` or `/fullstack-agents-implementer claude`. A new session copies the CTO default. Session settings also carry engine models and the Grok scan switch. The Office edits only the implementer and subagent models.)* |
+| Wide read-only scan | *(Use `codex-task.sh investigate` (Codex) by default. If Codex is unavailable, use `fullstack-agents-bounded-extractor`. Use Grok only with `FSA_IMPLEMENTER=grok FSA_GROK_INVESTIGATE=1`. Each scan needs a `FILES:` block and a `REPORT:` line.)* |
 | Bounded extraction | `fullstack-agents-bounded-extractor` — narrowed file list, mechanical only |
 | Read guard | *(hook refusing unranged dumps of gated files)* |
 | Scan gate | *(hook refusing a brief without `FILES:` and `REPORT:`)* |

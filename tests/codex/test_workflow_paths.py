@@ -22,9 +22,9 @@ class WorkflowPathTests(unittest.TestCase):
 
     def test_light_path_drops_the_orchestration_overhead(self):
         light = self.section()
-        for dropped in ("no task ledger", "no `fsa-usage` calls", "no detailed-guide read", "no test-runner",
-                        "no manual `team-board` calls"):
-            self.assertIn(dropped, light)
+        for phrase in ("skip the task ledger", "`fsa-usage` calls", "detailed guide",
+                       "A single focused check may run inline", "Skip manual `team-board` calls"):
+            self.assertIn(phrase, light)
         self.assertIn("audit of your own diff still apply", light)
 
     def test_escalation_criteria_cover_risk_and_coordination(self):

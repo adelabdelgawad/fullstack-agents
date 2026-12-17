@@ -241,6 +241,9 @@ def spawn(name, cwd, rid, scope, engine="claude", model=None, run=cto_session.ru
         raise ValueError("--name must be a short lowercase slug, e.g. ucm-templates")
     if not Path(cwd).is_dir():
         raise ValueError(f"No such folder: {cwd}")
+    import cto_delivery
+    import request_inbox as inbox
+    inbox.require_spawnable(cto_delivery.root(), rid)
     snap = cto_session.snapshot(run)
     if snap is None:
         raise RuntimeError("herdr is not running")
@@ -264,8 +267,6 @@ def spawn(name, cwd, rid, scope, engine="claude", model=None, run=cto_session.ru
     if engine == "codex":
         card.update(engine=engine, engine_model=model)
     scope_cards.write({**card, "started_by": "cto", "requests": sorted({*card.get("requests", []), rid})})
-    import cto_delivery
-    import request_inbox as inbox
     ns = argparse.Namespace(id=rid, as_class="queued", rows=None, note=scope, any_session=True,
                             session=dispatcher or _cto_actor(), to=session_id)
     inbox.cmd_classify(ns, cto_delivery.root())
