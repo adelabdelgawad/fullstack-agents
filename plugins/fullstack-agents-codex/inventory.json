@@ -84,7 +84,7 @@
     }
   ],
   "source_hashes": {
-    ".claude-plugin/plugin.json": "49ad1431c00c9772bf905e61a290bc125f6614702dc16ffd37279ff7293ac455",
+    ".claude-plugin/plugin.json": "7e788eb24ea5436930a9b4fe57eb0fb5547cd6be8297faf4e216d778c5cc6b1e",
     "README.md": "dc82241641183a996a0041fdb30fdda248f14dae956d35ca29a12b1f6f750361",
     "agents/lead/bounded-extractor.md": "610bd8956a5df0204e6b8257dea773cfe30d0416407e58554c39a7f4593c1f56",
     "agents/lead/cto.md": "6c20034591684f574642c9c801fed0d0ab18dab7f212421ce21b215fbfb233c3",
