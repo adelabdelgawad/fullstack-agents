@@ -95,9 +95,15 @@ For each user message the CTO:
   Only the CTO session can run `relay --blocker` or `relay --flush`.
   A newer queued answer replaces the older one for the same blocker in the same session.
   A pane with status `idle` or `done` receives the answer immediately. A pane with status `working` or
-  `unknown` queues it. Run `fsa-cto relay --flush` when the pane becomes `idle` or `done`. A changed pane
-  makes the queued delivery stale, a missing pane prevents delivery and a failed prompt invalidates its token.
-  If the prompt fails during a flush, the answer stays queued for the next flush.
+  `unknown` queues it. Run `fsa-cto relay --flush` when the pane becomes `idle` or `done`; the CTO's Stop hook
+  also flushes (from the real CTO pane only). A handover in the same pane (the queued session is gone, the pane runs
+  one new session outside the CTO folder whose scope name, when both are known, matches) re-targets the answer
+  to the new session (`cto.retargeted`), which owns the adopted blocker. Any other change (pane moved, pane gone,
+  a differently named session) makes the delivery stale. A stale answer is never dropped: the flush exits non-zero
+  with the action, the CTO's Stop hook blocks once while one is stale, and `fsa-cto close` / `request done` refuse a
+  request with a queued or stale answer. It clears only when the same request's answer to that blocker is sent by
+  pane, or the request is closed `--dropped --reason`. A failed prompt invalidates its token and, during a flush,
+  leaves the answer queued for the next flush.
 - The worker records origin `cto:R<n>` as usual. For blocker evidence it also checks the latest unused pane
   token for that request and session, takes the blocker from the CTO delivery log and compares SHA-256 hashes of
   the complete whitespace-normalized verbatim block and CTO request text. Truncated answers fail verification.

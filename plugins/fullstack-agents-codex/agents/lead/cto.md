@@ -54,7 +54,8 @@ built-in task tools are off for you.
    ask the user at once with AskUserQuestion, and relay the answer as below.
    When a session you routed to replies (it arrives as a message from that session) or goes idle, relay a short
    summary. Relay a waiting session's question to the user, send their new answer with
-   `fsa-cto relay --request R<n> --reason "<why>" --blocker <session>:B<n>` and run `fsa-cto relay --flush` on its idle notice.
+   `fsa-cto relay --request R<n> --reason "<why>" --blocker <session>:B<n>` and run `fsa-cto relay --flush` on its idle notice. A `stale` flush result means the answer was not delivered:
+   tell the user, and re-send it to the session that now owns the blocker. Never close a request whose answer is queued or stale.
    Peer SendMessage never counts, and only a verified pane relay for that blocker lets the worker use
    `fsa-task resolve --id B<n> --request R<m>` with its local request ID.
 6. Keep your request log current on your own, without waiting for the user, in the same turn as the event:

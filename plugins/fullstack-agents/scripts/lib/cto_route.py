@@ -314,34 +314,80 @@ def _send_answer(sid, pane, rid, blocker, message):
     return {"ok": ok, "state": "sent" if ok else "failed", "request": rid, "session": sid, "blocker": blocker}
 
 
+def _session_of(pane):
+    return (pane.get("agent_session") or {}).get("value")
+
+
+def _successor(snap, sessions, sid, pane):
+    """A same-pane handover: `sid` is gone and its pane now runs one other session outside the CTO's folder whose
+    scope name, when both cards have one, is the same. That session adopted the ledger and owns the blocker."""
+    if sid in sessions:
+        return None
+    holders = [p for p in snap.get("panes", []) if p.get("pane_id") == pane]
+    new = _session_of(holders[0]) if len(holders) == 1 else None
+    cwd = holders[0].get("cwd") if holders else None
+    if not new or new == sid or (cwd and Path(cwd).resolve() == cto_session.cto_dir().resolve()):
+        return None
+    old_name, new_name = ((scope_cards.read(s) or {}).get("name") or "" for s in (sid, new))
+    return None if old_name and new_name and old_name.lower() != new_name.lower() else new
+
+
+STALE_ACTION = ("Not delivered: re-send it to the session that now owns the blocker (`fsa-cto relay --request R<n> "
+                "--reason ... --blocker <session>:B<n>`), or close the request with --dropped --reason")
+
+
+def _flush_one(root, snap, sessions, sid, blocker, queued):
+    rid, pane, extra = queued["id"], queued["pane"], {}
+    if sessions.get(sid, {}).get("pane_id") != pane:
+        new = _successor(snap, sessions, sid, pane)
+        if not new and sid not in sessions and any(p.get("pane_id") == pane and not _session_of(p)
+                                                   for p in snap.get("panes", [])):
+            return None  # The pane is between sessions (a handover still starting): keep the answer queued.
+        if not new:
+            coordination_log.append(root, sid, "cto.stale", id=rid, blocker=blocker, pane=pane)
+            return {"ok": False, "state": "stale", "request": rid, "session": sid, "blocker": blocker,
+                    "action": STALE_ACTION}
+        coordination_log.append(root, sid, "cto.retargeted", id=rid, blocker=blocker, pane=pane, to=new)
+        coordination_log.append(root, new, "cto.queued", id=rid, blocker=blocker, pane=pane,
+                                reason=queued["reason"], note=queued.get("note"))
+        sid, extra = new, {"retargeted_from": sid}
+    if sessions[sid].get("agent_status") not in READY:
+        return {"ok": True, "state": "queued", "request": rid, "session": sid, "blocker": blocker, **extra} if extra else None
+    result = _send_answer(sid, pane, rid, blocker, relay_message(rid, queued["reason"], blocker=blocker,
+                                                                 note=queued.get("note")))
+    if not result["ok"]:
+        coordination_log.append(root, sid, "cto.queued", id=rid, blocker=blocker, pane=pane,
+                                reason=queued["reason"], note=queued.get("note"))
+    return {**result, **extra}
+
+
 def _flush_answers(snap):
+    """Send each queued answer whose target is idle; follow a same-pane handover to the new session; otherwise mark
+    it stale, which keeps it listed (`cto_delivery.relays`) and blocks the CTO's Stop and the request's close."""
     if snap is None:
         return {"ok": False, "error": "herdr snapshot unavailable", "results": []}
-    sessions = _live_sessions(snap)
-    root = str(cto_session.cto_dir())
-    pending = {}
-    for event in coordination_log.read(root)["events"]:
-        key = event.get("session"), event.get("blocker")
-        if event["type"] == "cto.queued":
-            pending[key] = event
-        elif event["type"] == "cto.stale" or (event["type"] == "cto.sent" and event.get("via") == "pane"):
-            pending.pop(key, None)
-    results = []
-    for (sid, blocker), queued in pending.items():
-        rid = queued["id"]
-        live = sessions.get(sid, {})
-        pane = queued["pane"]
-        if live.get("pane_id") != pane:
-            coordination_log.append(root, sid, "cto.stale", id=rid, blocker=blocker, pane=pane)
-            results.append({"state": "stale", "request": rid, "session": sid, "blocker": blocker})
-        elif live.get("agent_status") in READY:
-            message = relay_message(rid, queued["reason"], blocker=blocker, note=queued.get("note"))
-            result = _send_answer(sid, pane, rid, blocker, message)
-            if not result["ok"]:
-                coordination_log.append(root, sid, "cto.queued", id=rid, blocker=blocker, pane=pane,
-                                        reason=queued["reason"], note=queued.get("note"))
-            results.append(result)
+    sessions, root = _live_sessions(snap), str(cto_session.cto_dir())
+    import cto_delivery
+    pending = cto_delivery.relays(coordination_log.read(root)["events"])["pending"]
+    results = [r for (sid, blocker), queued in pending.items()
+               if (r := _flush_one(root, snap, sessions, sid, blocker, queued))]
     return {"ok": all(r.get("ok", True) for r in results), "results": results}
+
+
+def stop_check(session_id, stop_hook_active=False):
+    """CTO Stop hook: flush queued answers (only from the real CTO pane), then block once while any relayed user
+    answer is stale, so it is never dropped without the CTO and the user seeing it."""
+    snap = cto_session.snapshot()
+    pane = cto_results.cto_pane(snap, session_id) if snap and session_id else None
+    if pane and cto_results.caller(pane):
+        _flush_answers(snap)
+    import cto_delivery
+    stale = cto_delivery.relays(coordination_log.read(str(cto_session.cto_dir()))["events"])["stale"]
+    if not stale or stop_hook_active:
+        return None
+    lines = "; ".join(f"{rid} -> {e['session']}:{blocker}" for (rid, blocker), e in stale.items())
+    return (f"Undelivered relayed user answer(s): {lines}. The target session left its pane and no successor was "
+            f"found. {STALE_ACTION}. Tell the user which answer is waiting.")
 
 
 def cmd_relay(args):
@@ -424,6 +470,11 @@ def cmd_close(args):
         raise ValueError("--dropped requires --reason")
     import request_inbox as inbox
     root, actor = str(cto_session.cto_dir()), _cto_actor()
+    if not args.dropped:
+        import cto_delivery
+        events = coordination_log.read(root)["events"]
+        for rid in args.requests:
+            cto_delivery.refuse_close(events, rid)
     closed = []
     for rid in args.requests:
         if cto_requests().get(rid, {}).get("class") == "unclassified":

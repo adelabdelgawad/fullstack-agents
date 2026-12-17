@@ -46,6 +46,45 @@ def prepare(rid, target, message, dispatcher=None, pane=None, blocker=None, via=
     return f"[delivery {token}] {message}"
 
 
+def relays(events):
+    """User answers the CTO relayed to a blocker and has not delivered: `pending` (queued, keyed by target session
+    and blocker) and `stale` (the target left its pane with no successor; keyed by request and blocker). A stale
+    relay stays until the same request's answer to that blocker goes out by pane or the request closes dropped."""
+    pending, stale = {}, {}
+    for event in events:
+        kind, rid, blocker = event["type"], event.get("id"), event.get("blocker")
+        key = event.get("session"), blocker
+        if kind == "cto.queued":
+            pending[key] = event
+        elif kind in ("cto.stale", "cto.retargeted"):
+            pending.pop(key, None)
+            if kind == "cto.stale":
+                stale[rid, blocker] = event
+        elif kind == "cto.sent" and event.get("via") == "pane":
+            pending.pop(key, None)
+            stale.pop((rid, blocker), None)
+        elif kind == "request.done" and event.get("dropped"):
+            pending = {k: v for k, v in pending.items() if v.get("id") != rid}
+            stale = {k: v for k, v in stale.items() if k[0] != rid}
+    return {"pending": pending, "stale": stale}
+
+
+def undelivered(events, rid):
+    """The request's queued or stale relays, as `<session>:<blocker> (<state>)` strings."""
+    found = relays(events)
+    return ([f"{e['session']}:{e.get('blocker')} (queued)" for e in found["pending"].values() if e.get("id") == rid]
+            + [f"{e['session']}:{e.get('blocker')} (stale)" for e in found["stale"].values() if e.get("id") == rid])
+
+
+def refuse_close(events, rid):
+    """A request whose user answer is still queued or stale cannot close as answered: the answer has not arrived."""
+    waiting = undelivered(events, rid)
+    if waiting:
+        raise ValueError(f"{rid} has an undelivered relayed answer: {', '.join(waiting)}. Flush it "
+                         "(`fsa-cto relay --flush`), re-send it to the session that now owns the blocker, "
+                         "or close with --dropped --reason")
+
+
 def _latest(events, rid):
     return next((e for e in reversed(events) if e.get("id") == rid
                  and e["type"] in ("cto.sent", "cto.received")), None)

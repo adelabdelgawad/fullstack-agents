@@ -74,6 +74,18 @@ def last_reply(transcript):
     return ""
 
 
+def _cto_relays(hook):
+    """In the CTO's folder: deliver queued user answers and refuse a quiet stop while one is stale."""
+    try:
+        import request_inbox
+        if not hook.get("cwd") or not request_inbox._in_cto_folder(hook["cwd"]):
+            return None
+        import cto_route
+        return cto_route.stop_check(hook.get("session_id"), bool(hook.get("stop_hook_active")))
+    except Exception:  # noqa: BLE001 - a hook never breaks the turn; the flush output and close refusal still show it
+        return None
+
+
 def main():
     try:
         hook = json.load(sys.stdin)
@@ -91,8 +103,8 @@ def main():
         texts = _assistant_texts(transcript)
         earlier = texts[:-1] if texts and _normalize(texts[-1]) == _normalize(message) else texts
         result_outbox.record_emission(hook.get("cwd"), hook.get("session_id"), message, earlier)
-        reason = stop_guard.decide(hook.get("session_id"), hook.get("cwd"), message, "claude",
-                                   stop_hook_active=bool(hook.get("stop_hook_active")))
+        reason = _cto_relays(hook) or stop_guard.decide(hook.get("session_id"), hook.get("cwd"), message, "claude",
+                                                        stop_hook_active=bool(hook.get("stop_hook_active")))
         if isinstance(reason, dict):
             print(json.dumps(reason))
         elif reason:

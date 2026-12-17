@@ -527,6 +527,9 @@ def cmd_link(args, root):
 def cmd_done(args, root):
     if args.dropped and not (args.reason and args.reason.strip()):
         raise ValueError("--dropped requires --reason")
+    if not args.dropped and _in_cto_folder(root):
+        import cto_delivery
+        cto_delivery.refuse_close(coordination_log.read(root)["events"], args.id)
     _append_owned(args, root, "close", "request.done", dropped=bool(args.dropped), reason=args.reason or "")
     return {"id": args.id, "execution": "dropped" if args.dropped else "done"}
 
