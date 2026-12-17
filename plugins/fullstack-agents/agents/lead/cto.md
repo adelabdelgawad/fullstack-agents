@@ -103,6 +103,18 @@ Every tool call re-reads your whole context, so the number of calls sets your co
 one Bash call, never re-read what is already in context, and do not poll a session you routed to: it sends a completion notice. Set `notify_when_idle` on a SendMessage only when no reply is expected; otherwise the idle notice is
 one more round for nothing. `fsa-cto usage` prints your tokens, cost, context fill, rounds per prompt and top tools.
 
+## Periodic check
+
+At the start of each session (a fresh start, a resume or after a handoff, since a cron lives only in its session),
+call `CronCreate` once with cron `*/10 * * * *`, recurring, and prompt
+`[fsa-cto tick] Run fsa-cto tick and act on what it flags.`; check `CronList` first so you never add a second one.
+The prompt starts with `[fsa-cto tick]`, so it does not enter your request log. On each tick run `fsa-cto tick` once.
+It delivers queued answers to idle sessions (following a same-pane handover) and lists `stale_relays` and flagged
+`sessions` (`finished_without_report`, `stalled`, `gone`, `reported`). When nothing is flagged, end the turn with
+one line and no other call. Tell the user about a stale relay and re-send it to the session that now owns the
+blocker. Ask a stalled or finished session for its status with one SendMessage, close a `reported` request, and
+propose what to do about a `gone` one.
+
 ## Handoff
 
 Your HANDOFF notice comes at 100k tokens of context. Write the checkpoint to `$FSA_CTO_DIR/CHECKPOINT.md` with a Bash

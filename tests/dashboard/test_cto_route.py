@@ -465,6 +465,67 @@ class CtoRouteTests(unittest.TestCase):
         self.assertEqual(0, code)
         return result["message"].split("]")[0].split()[1]
 
+    def tick(self, snap, now=None):
+        import cto_tick
+        with patch.object(cto_session, "snapshot", return_value=snap), \
+                patch.object(cto_results, "caller", return_value=True), \
+                patch.object(cto_session, "run_herdr", return_value=OK):
+            return cto_tick.tick(now)
+
+    def test_tick_flags_finished_stalled_gone_and_reported_sessions(self):
+        import cto_tick
+        token = self.dispatch_live()
+        snap = self.live()
+        self.assertEqual(("finished_without_report", 0), (self.tick(snap)["sessions"][0]["state"], self.tick(snap)["running"]))
+        snap["panes"][0]["agent_status"] = "working"
+        transcript = self.tmp / "t.jsonl"
+        transcript.write_text("{}")
+        with patch.object(cto_tick.cto_usage, "transcript", return_value=transcript):
+            result = self.tick(snap, now=transcript.stat().st_mtime + 60)
+            self.assertEqual(([], 1, ""), (result["sessions"], result["running"], result["action"]))
+            stalled = self.tick(snap, now=transcript.stat().st_mtime + cto_tick.STALL_S + 1)["sessions"][0]
+            self.assertEqual("stalled", stalled["state"])
+        del snap["panes"][0]
+        self.assertEqual("gone", self.tick(snap)["sessions"][0]["state"])
+        with patch.object(cto_session, "snapshot", return_value=self.live()), \
+                patch.object(cto_results, "caller", return_value=True), \
+                patch.object(cto_session, "run_herdr", return_value=OK), patch("sys.stdin", io.StringIO("done")):
+            self.assertEqual(0, self.cli("report", self.rid, "--delivery", token)[0])
+        self.assertEqual("reported", self.tick(self.live())["sessions"][0]["state"])
+
+    def test_tick_flushes_queued_answers_lists_stale_and_is_cto_only(self):
+        import cto_tick
+        snap = self.live()
+        snap["panes"][0]["agent_status"] = "working"
+        with patch.object(cto_session, "snapshot", return_value=snap), patch.object(cto_results, "caller", return_value=True):
+            self.assertEqual("queued", self.relay()[1]["state"])
+        snap["panes"][0].update(agent_status="idle", agent_session={"value": SID_NEW})
+        result = self.tick(snap)
+        self.assertEqual(("sent", SID_NEW, True), (result["relays"][0]["state"], result["relays"][0]["session"], result["ok"]))
+        with patch.object(cto_session, "snapshot", return_value=snap), patch.object(cto_results, "caller", return_value=True):
+            self.relay()
+        snap["panes"][0]["agent_status"] = "working"
+        with patch.object(cto_session, "snapshot", return_value=snap), patch.object(cto_results, "caller", return_value=True):
+            self.cli("relay", "--request", self.rid, "--reason", "again", "--blocker", f"{SID_NEW}:B54")
+        del snap["panes"][0]
+        result = self.tick(snap)
+        self.assertEqual((False, [{"request": self.rid, "session": SID_NEW, "blocker": "B54"}]),
+                         (result["ok"], result["stale_relays"]))
+        self.assertTrue(result["action"])
+        with patch.object(cto_session, "snapshot", return_value=snap), patch.object(cto_results, "caller", return_value=False):
+            with self.assertRaises(ValueError):
+                cto_tick.tick()
+
+    def test_tick_prompt_is_not_a_cto_request(self):
+        import cto_tick
+        before = len(self.folded())
+        request_inbox.capture({"session_id": "cto-sid", "cwd": str(self.cto), "prompt_id": "tick",
+                               "prompt": f"{cto_tick.PROMPT} Run fsa-cto tick and act on what it flags."})
+        self.assertEqual(before, len(self.folded()))
+        request_inbox.capture({"session_id": SID_A, "cwd": str(self.ucm), "prompt_id": "tick",
+                               "prompt": f"{cto_tick.PROMPT} elsewhere it is a request"})
+        self.assertTrue(request_inbox._fold(coordination_log.read(str(self.ucm))["events"]))
+
     def test_repeat_dispatch_accepts_first_token_until_reported(self):
         token = self.dispatch_live()
         self.assertEqual(token, self.dispatch_live())

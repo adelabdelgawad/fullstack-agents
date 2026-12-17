@@ -147,11 +147,14 @@ def main(argv):
     if argv[1:2] and argv[1] in ("route", "relay", "spawn", "verify", "dispatch", "close", "usage"):
         import cto_route
         return cto_route.main(argv[1:])
+    if argv[1:] == ["tick"]:
+        import cto_tick
+        return cto_tick.main(argv[2:])
     if argv[1:2] == ["peer"]:
         import cto_peer
         return cto_peer.main(argv[2:])
     if argv[1:] not in (["start"], ["status"]):
-        print("usage: fsa-cto start|status|route|relay|dispatch|close|spawn|report|result|ask|verify|usage|peer", file=sys.stderr)
+        print("usage: fsa-cto start|status|route|relay|dispatch|close|spawn|report|result|ask|verify|usage|tick|peer", file=sys.stderr)
         return 2
     if argv[1] == "status":
         snap = snapshot()

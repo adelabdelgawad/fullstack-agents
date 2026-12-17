@@ -112,6 +112,12 @@ For each user message the CTO:
   session owns it and only for the named user blocker created before the CTO received the answer. A peer
   SendMessage never counts. Neither peer messages nor relays qualify for `--quote`. Deploys, production data
   changes and other gated actions keep their own gates.
+- Periodic check (R417): the CTO creates a session cron (`*/10 * * * *`, prompt starting `[fsa-cto tick]`, which the
+  request log ignores in the CTO folder) and runs `fsa-cto tick` on each fire. The tick flushes queued answers as
+  above, lists stale relays, and flags each open dispatched request whose session is `finished_without_report`
+  (pane idle or done), `stalled` (pane working, transcript silent for `FSA_CTO_STALL_S`, default 600 s), `gone`
+  (no session in the assigned or handed-over pane) or `reported` (close it). It sends workers nothing but queued
+  answers; the CTO decides whom to ask. The cron lives only in the CTO session and is re-created on each start.
 
 ### 4.5 One board: tasks grouped by session (unit U1)
 

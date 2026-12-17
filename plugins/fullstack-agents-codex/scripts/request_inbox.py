@@ -86,6 +86,7 @@ def _mark_capture_failed(cwd, error):
 
 HARNESS_NOTICES = ("[Cross-session idle notice]", "[Cross-session delivery notice]")
 PEER_MESSAGE = "<cross-session-message"
+CTO_TICK = "[fsa-cto tick]"  # The CTO's own 10-minute cron prompt (cto_tick.PROMPT), never the user's words.
 
 
 def _in_cto_folder(cwd):
@@ -100,7 +101,7 @@ def _not_a_request(text, cto_folder):
     """Harness idle/delivery notices are never the user's words; in the CTO's folder neither is a peer session's
     message (a reply or a status note from a session it routed to), so neither becomes a request there."""
     head = text.lstrip()
-    return head.startswith(HARNESS_NOTICES) or (cto_folder and head.startswith(PEER_MESSAGE))
+    return head.startswith(HARNESS_NOTICES) or (cto_folder and head.startswith((PEER_MESSAGE, CTO_TICK)))
 
 
 def _cto_origin(cwd, text):
@@ -196,7 +197,8 @@ def capture(hook, *, replay=True):
     session, cwd, text = hook.get("session_id"), hook.get("cwd"), hook.get("prompt")
     if not isinstance(session, str) or not isinstance(cwd, str) or not isinstance(text, str) or not text.strip():
         return None
-    if coordination_log.is_notification(text) or _not_a_request(text, PEER_MESSAGE in text and _in_cto_folder(cwd)):
+    if coordination_log.is_notification(text) or _not_a_request(
+            text, (PEER_MESSAGE in text or CTO_TICK in text) and _in_cto_folder(cwd)):
         return None
     capped = _cap(text)
     digest = _digest(capped)
