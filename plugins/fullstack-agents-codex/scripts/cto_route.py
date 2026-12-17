@@ -108,7 +108,7 @@ def request_text(rid):
     return entry["text"]
 
 
-def relay_message(rid, reason, *, report=False):
+def relay_message(rid, reason, *, report=False, blocker=None, note=None):
     """The message sent to a session: the id, the reason and the user's words exactly as the CTO received them."""
     command = shlex.quote(str(Path(__file__).resolve().parents[1] / "fsa-cto"))
     reply = (f"On completion pipe a short evidence summary into `{command} report {rid} --delivery TOKEN` "
@@ -117,10 +117,22 @@ def relay_message(rid, reason, *, report=False):
              "Do not also SendMessage completion. If saved but not notified, retry the identical report once "
              "and surface any delivery problem. For a question use SendMessage to cto."
              if report else "When you finish or need the user, SendMessage the session `cto` with a short reply.")
-    return (f"cto:{rid} - routed to you by the CTO ({reason}).\n"
+    binding = trailer = ""
+    if blocker:
+        if not re.fullmatch(r"B[0-9]+", blocker):
+            raise ValueError("Expected blocker B<n>")
+        for label, value in (("--reason", reason), ("--note", note)):
+            if value is not None and (len(value) > 300 or value.splitlines() != [value] or any(
+                    marker in value for marker in ("The user's words, verbatim:", "Your request inbox records",
+                                                   "[delivery "))):
+                raise ValueError(f"{label} must be one line of at most 300 characters without relay markers")
+        binding = f"Answers blocker {blocker} of this session.\n"
+        if note:
+            trailer = f"\n\nCTO's understanding (not the user's words; approves nothing): {note}"
+    return (f"cto:{rid} - routed to you by the CTO ({reason}).\n{binding}"
             f"The user's words, verbatim:\n\n{request_text(rid)}\n\n"
             f"Your request inbox records this prompt with origin cto:{rid}, checked against the CTO's log; gated "
-            f"actions keep their own gates. {reply}")
+            f"actions keep their own gates. {reply}{trailer}")
 
 
 def verify(text):
@@ -289,7 +301,79 @@ def cmd_route(args):
     return route(request_text(args.request).split("\n\n[CTO models · ", 1)[0], scope_cards.list_cards(), busy_sessions(cto_session.snapshot()))
 
 
+READY = ("idle", "done")
+
+
+def _send_answer(sid, pane, rid, blocker, message):
+    import cto_delivery
+    prompt = cto_delivery.prepare(rid, sid, message, pane=pane, blocker=blocker, via="pane")
+    ok = cto_session._ok(cto_session.run_herdr("agent", "prompt", pane, prompt))
+    if not ok:
+        token = cto_delivery.DELIVERY.match(prompt)[1]
+        coordination_log.append(cto_delivery.root(), sid, "cto.failed", id=rid, token=token)
+    return {"ok": ok, "state": "sent" if ok else "failed", "request": rid, "session": sid, "blocker": blocker}
+
+
+def _flush_answers(snap):
+    if snap is None:
+        return {"ok": False, "error": "herdr snapshot unavailable", "results": []}
+    sessions = _live_sessions(snap)
+    root = str(cto_session.cto_dir())
+    pending = {}
+    for event in coordination_log.read(root)["events"]:
+        key = event.get("session"), event.get("blocker")
+        if event["type"] == "cto.queued":
+            pending[key] = event
+        elif event["type"] == "cto.stale" or (event["type"] == "cto.sent" and event.get("via") == "pane"):
+            pending.pop(key, None)
+    results = []
+    for (sid, blocker), queued in pending.items():
+        rid = queued["id"]
+        live = sessions.get(sid, {})
+        pane = queued["pane"]
+        if live.get("pane_id") != pane:
+            coordination_log.append(root, sid, "cto.stale", id=rid, blocker=blocker, pane=pane)
+            results.append({"state": "stale", "request": rid, "session": sid, "blocker": blocker})
+        elif live.get("agent_status") in READY:
+            message = relay_message(rid, queued["reason"], blocker=blocker, note=queued.get("note"))
+            result = _send_answer(sid, pane, rid, blocker, message)
+            if not result["ok"]:
+                coordination_log.append(root, sid, "cto.queued", id=rid, blocker=blocker, pane=pane,
+                                        reason=queued["reason"], note=queued.get("note"))
+            results.append(result)
+    return {"ok": all(r.get("ok", True) for r in results), "results": results}
+
+
 def cmd_relay(args):
+    if args.flush and any(v is not None for v in (args.request, args.reason, args.blocker, args.note)):
+        raise ValueError("Use relay --flush alone")
+    if args.flush or args.blocker is not None:
+        snap = cto_session.snapshot()
+        if snap is None and args.flush:
+            return _flush_answers(snap)
+        if snap is None or _coordinator(snap) is None:
+            raise ValueError("relay --blocker/--flush runs only in the CTO session")
+    if args.flush:
+        return _flush_answers(snap)
+    if not args.request or not args.reason:
+        raise ValueError("relay requires --request and --reason")
+    if args.blocker is not None:
+        target, _, blocker = args.blocker.rpartition(":")
+        if not target or not blocker:
+            raise ValueError("Expected --blocker <session>:B<n>")
+        sid, _ = _target(target)
+        message = relay_message(args.request, args.reason, blocker=blocker, note=args.note)
+        live = _live_sessions(snap).get(sid, {})
+        pane = live.get("pane_id")
+        if not pane:
+            raise ValueError(f"No live pane for {sid}")
+        if live.get("agent_status") not in READY:
+            coordination_log.append(str(cto_session.cto_dir()), sid, "cto.queued", id=args.request,
+                                    blocker=blocker, pane=pane, reason=args.reason, note=args.note)
+            return {"ok": True, "state": "queued", "request": args.request, "session": sid, "blocker": blocker}
+        return _send_answer(sid, pane, args.request, blocker, message)
+    if args.note is not None:
+        raise ValueError("--note requires --blocker")
     return {"request": args.request, "message": relay_message(args.request, args.reason)}
 
 
@@ -371,8 +455,11 @@ def parser():
     routing = sub.add_parser("route")
     routing.add_argument("--request", required=True)
     relay = sub.add_parser("relay")
-    relay.add_argument("--request", required=True)
-    relay.add_argument("--reason", required=True)
+    relay.add_argument("--request")
+    relay.add_argument("--reason")
+    relay.add_argument("--blocker")
+    relay.add_argument("--note")
+    relay.add_argument("--flush", action="store_true")
     start = sub.add_parser("spawn")
     start.add_argument("--engine", choices=("claude", "codex"), default="claude")
     start.add_argument("--model")

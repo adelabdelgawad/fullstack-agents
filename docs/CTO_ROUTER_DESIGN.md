@@ -90,10 +90,22 @@ For each user message the CTO:
   relays a short summary to the user in the CTO chat, with a link that opens the session in Office/herdr.
 - A session that waits on the user ("Waiting on: you – …") is shown in **Needs you**; the user can answer in the CTO
   chat (relayed verbatim) or jump to the session.
-- Consent rule: a relayed message carries the user's exact words and the CTO request id. The receiving session's
-  request hook records it as a request with source `cto:R<n>` and may treat it as the user's words only after
-  checking that id in the CTO's request log (read-only). Deploys, production data changes and other gated actions keep
-  their own gates; the CTO never adds its own approval.
+- The CTO selects the user's answer and the blocker it answers. Run
+  `fsa-cto relay --request R<n> --reason "<why>" --blocker <session>:B<n> [--note "<context>"]`.
+  Only the CTO session can run `relay --blocker` or `relay --flush`.
+  A newer queued answer replaces the older one for the same blocker in the same session.
+  A pane with status `idle` or `done` receives the answer immediately. A pane with status `working` or
+  `unknown` queues it. Run `fsa-cto relay --flush` when the pane becomes `idle` or `done`. A changed pane
+  makes the queued delivery stale, a missing pane prevents delivery and a failed prompt invalidates its token.
+  If the prompt fails during a flush, the answer stays queued for the next flush.
+- The worker records origin `cto:R<n>` as usual. For blocker evidence it also checks the latest unused pane
+  token for that request and session, takes the blocker from the CTO delivery log and compares SHA-256 hashes of
+  the complete whitespace-normalized verbatim block and CTO request text. Truncated answers fail verification.
+  The optional CTO note follows the inbox paragraph and approves nothing.
+- Use `fsa-task resolve --id B<n> --request R<m>` with the worker's local request ID only while the capturing
+  session owns it and only for the named user blocker created before the CTO received the answer. A peer
+  SendMessage never counts. Neither peer messages nor relays qualify for `--quote`. Deploys, production data
+  changes and other gated actions keep their own gates.
 
 ### 4.5 One board: tasks grouped by session (unit U1)
 

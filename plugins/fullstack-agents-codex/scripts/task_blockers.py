@@ -342,15 +342,40 @@ def _resolve_capacity(args, entry, root):
                       "resolve with --evidence <file> --reason for a manual observation")
 
 
+def _relay_evidence(args, entry, root):
+    import coordination_log
+    import request_inbox
+    requests = request_inbox._fold(coordination_log.read(str(root))["events"])
+    request_inbox._require(requests, args.request)
+    request = requests[args.request]
+    if request["session"] != args.session:
+        raise ValueError("Request was captured in another session")
+    if request["owner"] != args.session:
+        raise ValueError("Request is owned by another session")
+    if not request["relay_user_word"]:
+        raise ValueError("Request is not a verified CTO pane relay")
+    if request["relay_blocker"] != args.id:
+        raise ValueError(f"Relay does not answer blocker {args.id}")
+    answered = request_inbox._parse_at(request["relay_answer_at"])
+    created = request_inbox._parse_at(entry.get("created_at"))
+    if answered is None or created is None or answered <= created:
+        raise ValueError("CTO answer must be later than blocker creation")
+    return f"{request['origin']} via {args.request} (pane relay, verified)"
+
+
 def _resolve_evidence(args, entry, root, session):
     kind = entry["kind"]
+    if args.request is not None and kind != "user":
+        raise ValueError("--request is only valid for user blockers")
     if kind == "row":
         raise ValueError("row blockers resolve automatically when the target row is marked done")
     if kind == "user":
         if args.evidence:
-            raise ValueError("user blockers resolve with --quote, not --evidence")
-        if not args.quote:
-            raise ValueError("user blockers resolve with --quote")
+            raise ValueError("user blockers resolve with --quote or --request, not --evidence")
+        if (args.quote is None) == (args.request is None):
+            raise ValueError("user blockers require exactly one of --quote or --request")
+        if args.request is not None:
+            return _relay_evidence(args, entry, root)
         import prompt_history
         if not prompt_history.contains(session, args.quote):
             raise ValueError("quote not found in prompts recorded for this session")
@@ -403,7 +428,9 @@ def cmd_resolve(args, root, path):
         logs.extend(resume_logs)
         _write(path, text, items, start, end, block, logs, root, args.session)
     result = {"file": str(path), "resumed": resumed}
-    if entry["kind"] == "user":
+    if args.request is not None:
+        result["note"] = evidence_text
+    elif entry["kind"] == "user":
         result["note"] = ("quote matched a recorded prompt; resolving records the lead's interpretation of the "
                           "user's answer and authorizes nothing else")
     return result
@@ -486,6 +513,7 @@ def add_arguments(command, sub):
     elif command == "resolve":
         sub.add_argument("--id", required=True)
         sub.add_argument("--quote")
+        sub.add_argument("--request")
         sub.add_argument("--evidence")
         sub.add_argument("--reason")
     elif command == "withdraw":

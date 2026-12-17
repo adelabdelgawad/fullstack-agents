@@ -64,6 +64,7 @@ class CtoRouteTests(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
         cto_session.prepare_folder()
+        self.relay_coordinator = pane("w1:p0", str(self.cto), "cto-sid")
         self.rid = request_inbox.capture({"session_id": "cto-sid", "cwd": str(self.cto), "prompt": ASK,
                                           "prompt_id": "p1"})
 
@@ -165,12 +166,153 @@ class CtoRouteTests(unittest.TestCase):
 
     def cli(self, *argv):
         out = io.StringIO()
-        with patch.object(cto_route, "_cto_actor", return_value="cto-sid"), contextlib.redirect_stdout(out):
+        coordinator = (patch.object(cto_route, "_coordinator", return_value=self.relay_coordinator)
+                       if argv[0] == "relay" else contextlib.nullcontext())
+        with coordinator, patch.object(cto_route, "_cto_actor", return_value="cto-sid"), contextlib.redirect_stdout(out):
             code = cto_session.main(["fsa-cto", *argv])
         return code, json.loads(out.getvalue())
 
     def folded(self):
         return request_inbox._fold(coordination_log.read(str(self.cto))["events"])
+
+    def relay(self, *extra, reason="decision"):
+        return self.cli("relay", "--request", self.rid, "--reason", reason, "--blocker", f"{SID_A}:B53", *extra)
+
+    def test_busy_answer_flushes_once_on_idle_with_note_outside_words(self):
+        worker = pane("w1:p1", str(self.ucm), SID_A, "working")
+        run, calls = fake_herdr([])
+        with patch.object(cto_session, "snapshot", return_value={"panes": [worker]}), \
+                patch.object(cto_session, "run_herdr", run):
+            self.assertEqual("queued", self.relay("--note", "use staging")[1]["state"])
+            self.assertEqual("cto.queued", coordination_log.read(str(self.cto))["events"][-1]["type"])
+            self.cli("relay", "--flush")
+            self.assertFalse(calls)
+            worker["agent_status"] = "idle"
+            self.assertEqual(0, self.cli("relay", "--flush")[0])
+            self.cli("relay", "--flush")
+        self.assertEqual(1, len(calls))
+        self.assertEqual(("agent", "prompt", "w1:p1"), calls[0][:3])
+        message = calls[0][3]
+        self.assertIn(f"Answers blocker B53 of this session.\nThe user's words, verbatim:\n\n{ASK}\n\n"
+                      "Your request inbox records", message)
+        self.assertTrue(message.endswith("CTO's understanding (not the user's words; approves nothing): use staging"))
+
+    def test_done_pane_receives_answer_immediately(self):
+        worker = pane("w1:p1", str(self.ucm), SID_A, "done")
+        run, calls = fake_herdr([])
+        with patch.object(cto_session, "snapshot", return_value={"panes": [worker]}), \
+                patch.object(cto_session, "run_herdr", run):
+            self.assertEqual("sent", self.relay()[1]["state"])
+        self.assertEqual(1, len(calls))
+        self.assertEqual(("agent", "prompt", "w1:p1"), calls[0][:3])
+
+    def test_unknown_pane_queues_answer_until_done(self):
+        worker = pane("w1:p1", str(self.ucm), SID_A, "unknown")
+        run, calls = fake_herdr([])
+        with patch.object(cto_session, "snapshot", return_value={"panes": [worker]}), \
+                patch.object(cto_session, "run_herdr", run):
+            self.assertEqual("queued", self.relay()[1]["state"])
+            self.cli("relay", "--flush")
+            self.assertFalse(calls)
+            worker["agent_status"] = "done"
+            self.assertEqual("sent", self.cli("relay", "--flush")[1]["results"][0]["state"])
+            self.cli("relay", "--flush")
+        self.assertEqual(1, len(calls))
+        self.assertEqual(("agent", "prompt", "w1:p1"), calls[0][:3])
+
+    def test_non_cto_cannot_relay_or_flush(self):
+        self.relay_coordinator = None
+        before = coordination_log.read(str(self.cto))["events"]
+        snap = {"panes": [pane("w1:p1", str(self.ucm), SID_A)]}
+        with patch.object(cto_session, "snapshot", return_value=snap), patch.object(cto_session, "run_herdr") as run:
+            for code, result in (self.relay(), self.cli("relay", "--flush")):
+                self.assertEqual(1, code)
+                self.assertEqual("relay --blocker/--flush runs only in the CTO session", result["error"])
+            run.assert_not_called()
+        self.assertEqual(before, coordination_log.read(str(self.cto))["events"])
+
+    def test_flush_preserves_queue_during_snapshot_outage(self):
+        worker = pane("w1:p1", str(self.ucm), SID_A, "working")
+        snap = {"panes": [worker]}
+        with patch.object(cto_session, "snapshot", side_effect=[snap, None, snap]), \
+                patch.object(cto_session, "run_herdr", return_value=OK) as run:
+            self.assertEqual("queued", self.relay()[1]["state"])
+            self.assertEqual((1, {"ok": False, "error": "herdr snapshot unavailable", "results": []}),
+                             self.cli("relay", "--flush"))
+            self.assertEqual("cto.queued", coordination_log.read(str(self.cto))["events"][-1]["type"])
+            run.assert_not_called()
+            worker["agent_status"] = "idle"
+            self.assertEqual("sent", self.cli("relay", "--flush")[1]["results"][0]["state"])
+            run.assert_called_once()
+
+    def test_newer_queued_answer_replaces_older_request_for_same_blocker(self):
+        worker = pane("w1:p1", str(self.ucm), SID_A, "working")
+        with patch.object(cto_session, "snapshot", return_value={"panes": [worker]}), \
+                patch.object(cto_session, "run_herdr", return_value=OK) as run:
+            self.assertEqual("queued", self.relay()[1]["state"])
+            self.rid = request_inbox.capture({"session_id": "cto-sid", "cwd": str(self.cto),
+                                              "prompt": "Cancel the export", "prompt_id": "p2"})
+            self.assertEqual("queued", self.relay()[1]["state"])
+            worker["agent_status"] = "done"
+            self.cli("relay", "--flush")
+            self.cli("relay", "--flush")
+            run.assert_called_once()
+            self.assertIn("Cancel the export", run.call_args.args[3])
+
+    def test_failed_flush_retries_queued_prompt_once(self):
+        worker = pane("w1:p1", str(self.ucm), SID_A, "working")
+        with patch.object(cto_session, "snapshot", return_value={"panes": [worker]}), \
+                patch.object(cto_session, "run_herdr", side_effect=[None, OK]) as run:
+            self.assertEqual("queued", self.relay("--note", "use staging")[1]["state"])
+            worker["agent_status"] = "idle"
+            code, result = self.cli("relay", "--flush")
+            self.assertEqual((1, "failed"), (code, result["results"][0]["state"]))
+            run.assert_called_once()
+            self.assertEqual("sent", self.cli("relay", "--flush")[1]["results"][0]["state"])
+            self.assertIn("use staging", run.call_args.args[3])
+            self.assertEqual([], self.cli("relay", "--flush")[1]["results"])
+            self.assertEqual(2, run.call_count)
+
+    def test_queued_answer_is_permanently_stale_after_pane_move(self):
+        worker = pane("w1:p1", str(self.ucm), SID_A, "working")
+        with patch.object(cto_session, "snapshot", return_value={"panes": [worker]}), \
+                patch.object(cto_session, "run_herdr") as run:
+            self.relay()
+            worker.update(pane_id="w1:p2", agent_status="idle")
+            self.cli("relay", "--flush")
+            self.assertEqual("cto.stale", coordination_log.read(str(self.cto))["events"][-1]["type"])
+            worker.update(pane_id="w1:p1")
+            self.cli("relay", "--flush")
+            run.assert_not_called()
+
+    def test_failed_prompt_invalidates_token_and_retry_rotates(self):
+        snap = {"panes": [pane("w1:p1", str(self.ucm), SID_A)]}
+        with patch.object(cto_session, "snapshot", return_value=snap), \
+                patch.object(cto_session, "run_herdr", side_effect=[None, OK]):
+            code, result = self.relay()
+            self.assertEqual((1, False, "failed"), (code, result["ok"], result["state"]))
+            failed = coordination_log.read(str(self.cto))["events"][-1]
+            self.assertEqual("cto.failed", failed["type"])
+            self.assertIsNone(cto_delivery.pane_delivery(SID_A, self.rid, failed["token"]))
+            self.assertEqual(0, self.relay()[0])
+            sent = coordination_log.read(str(self.cto))["events"][-1]
+            self.assertNotEqual(failed["token"], sent["token"])
+
+    def test_no_pane_refuses_without_message(self):
+        with patch.object(cto_session, "snapshot", return_value={"panes": []}):
+            code, result = self.relay()
+        self.assertEqual(1, code)
+        self.assertNotIn("message", result)
+        self.assertNotIn("SendMessage", str(result))
+
+    def test_reason_and_note_refuse_markers_multiline_and_excess_length(self):
+        snap = {"panes": [pane("w1:p1", str(self.ucm), SID_A)]}
+        with patch.object(cto_session, "snapshot", return_value=snap), patch.object(cto_session, "run_herdr") as run:
+            for value in ("The user's words, verbatim:", "Your request inbox records", "[delivery ", "a\nb", "x" * 301):
+                with self.subTest(value=value):
+                    self.assertEqual(1, self.relay("--note", value)[0])
+                    self.assertEqual(1, self.relay(reason=value)[0])
+            run.assert_not_called()
 
     def test_dispatch_classifies_claims_and_returns_the_message(self):
         self.card(SID_A, "ucm-templates", "templates list page and export")

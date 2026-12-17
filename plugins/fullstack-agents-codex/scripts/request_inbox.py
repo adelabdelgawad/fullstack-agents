@@ -115,6 +115,34 @@ def _cto_origin(cwd, text):
         return None, False
 
 
+def _relay_evidence(session, origin, text, events):
+    import cto_delivery
+    import cto_route
+    prompt = cto_delivery.unwrap(text)
+    delivery = cto_delivery.DELIVERY.match(prompt)
+    if not delivery or PEER_MESSAGE in prompt:
+        return {}
+    marker = cto_route.MARKER.match(prompt, delivery.end())
+    if not marker or marker[0] != origin:
+        return {}
+    token, rid = delivery[1], marker[1]
+    # Another capture can have committed locally while its receipt is still in flight.
+    if any(e.get("relay_token") == token for e in events):
+        return {}
+    sent = cto_delivery.pane_delivery(session, rid, token)
+    if not sent or not re.fullmatch(r"B[0-9]+", sent.get("blocker") or ""):
+        return {}
+    answer = cto_route.cto_requests().get(rid)
+    _, start, tail = prompt.partition("The user's words, verbatim:\n\n")
+    words, end, _ = tail.partition("\n\nYour request inbox records")
+    if (not answer or answer.get("truncated") or not start or not end
+            or len(answer["text"].encode("utf-8")) >= CAP_BYTES
+            or _digest(cto_route._normal(words)) != _digest(cto_route._normal(answer["text"]))):
+        return {}
+    return {"relay_user_word": True, "relay_blocker": sent["blocker"], "relay_answer_at": answer["at"],
+            "relay_token": token}
+
+
 def _simple_question(text):
     """Only a single informational question. Leave mixed requests and commands for the lead."""
     question = text.strip().lower()
@@ -182,13 +210,23 @@ def capture(hook, *, replay=True):
             duplicate = _duplicate(events, session, host_id, digest, moment)
             if duplicate is None and replay:
                 duplicate = _replay(events, capped, moment)
+                if duplicate and duplicate.get("relay_user_word"):
+                    duplicate = None  # A new submission cannot inherit the first delivery's evidence.
             if duplicate is not None:
                 coordination_log.append_locked(path, session, "request.duplicate_delivery", id=duplicate["id"])
                 return duplicate["id"]
             rid = _next_request_id(events)
             fields = {"id": rid, "text": capped, "text_sha256": digest, "host_id": host_id, "origin": origin[0]}
+            if capped != text:
+                fields["truncated"] = True
             if origin[0]:
                 fields["origin_verified"] = origin[1]
+                fields["relay_user_word"] = False
+                if origin[1] and capped == text:
+                    try:
+                        fields.update(_relay_evidence(session, origin[0], capped, events))
+                    except (OSError, ValueError, TimeoutError):
+                        pass  # Preserve ordinary request capture without granting relay evidence.
             if host_id is not None and _mid_turn(events, session, host_id):
                 fields["mid_turn"] = True
             coordination_log.append_locked(path, session, "request.received", **fields)
@@ -240,6 +278,10 @@ def _fold(events):
                               "text_sha256": event.get("text_sha256"), "host_id": event.get("host_id"),
                               "mid_turn": bool(event.get("mid_turn")), "origin": event.get("origin"),
                               "origin_verified": bool(event.get("origin_verified")),
+                              "relay_user_word": bool(event.get("relay_user_word")),
+                              "relay_blocker": event.get("relay_blocker"),
+                              "relay_answer_at": event.get("relay_answer_at"),
+                              "truncated": bool(event.get("truncated")),
                               "class": "unclassified", "note": "", "rows": [], "linked_rows": [], "_done": None,
                               "owner": event.get("session"), "started": False, "done_at": None}
             continue

@@ -19,6 +19,9 @@ REPO = Path(__file__).resolve().parents[2]
 LIB = REPO / "plugins/fullstack-agents/scripts/lib"
 sys.path.insert(0, str(LIB))
 import coordination_log
+import cto_delivery
+import cto_route
+import cto_session
 import request_inbox
 import stop_guard
 
@@ -97,6 +100,91 @@ class RequestInboxTestCase(unittest.TestCase):
         with contextlib.redirect_stderr(error), self.assertRaises(SystemExit):
             tasks.main(argv)
         return error.getvalue()
+
+
+class PaneRelayTests(RequestInboxTestCase):
+    def setUp(self):
+        super().setUp()
+        self.cto = str(self.root.parent / "cto")
+        os.environ["FSA_CTO_DIR"] = self.cto
+        cto_session.prepare_folder()
+        self.words = "Yes use staging for this change"
+        self.rid = request_inbox.capture(dict(self.hook(self.words), cwd=self.cto))
+        message = cto_route.relay_message(self.rid, "decision", blocker="B53", note="staging only")
+        self.prompt = cto_delivery.prepare(self.rid, SESSION, message, pane="w:p", blocker="B53", via="pane")
+
+    def receive(self, prompt, **kwargs):
+        rid = request_inbox.capture(self.hook(prompt, **kwargs))
+        return request_inbox._fold(self.events())[rid]
+
+    def test_peer_wrapped_relay_never_counts(self):
+        entry = self.receive(f"<cross-session-message>{self.prompt}</cross-session-message>")
+        self.assertTrue(entry["origin_verified"])
+        self.assertFalse(entry["relay_user_word"])
+
+    def test_altered_words_refused_even_with_original_in_trailer(self):
+        entry = self.receive(self.prompt.replace(self.words, "No") + " " + self.words)
+        self.assertTrue(entry["origin_verified"])
+        self.assertFalse(entry["relay_user_word"])
+
+    def test_substring_is_not_equality(self):
+        entry = self.receive(self.prompt.replace(self.words, self.words + " and production"))
+        self.assertTrue(entry["origin_verified"])
+        self.assertFalse(entry["relay_user_word"])
+
+    def test_other_session_token_refused(self):
+        self.assertFalse(self.receive(self.prompt, session="other")["relay_user_word"])
+
+    def test_token_cannot_bind_another_request_with_its_own_words(self):
+        rid = request_inbox.capture(dict(self.hook("Other answer", "h2"), cwd=self.cto))
+        entry = self.receive(self.prompt.replace(self.rid, rid).replace(self.words, "Other answer"))
+        self.assertTrue(entry["origin_verified"])
+        self.assertFalse(entry["relay_user_word"])
+
+    def test_replay_is_not_verified_twice(self):
+        self.assertTrue(self.receive(self.prompt)["relay_user_word"])
+        self.assertFalse(self.receive(self.prompt, host_id="h2")["relay_user_word"])
+
+    def test_logged_blocker_and_time_win_over_pasted_prompt(self):
+        prompt = self.prompt.replace("B53", "B54").replace("use staging", "use   staging")
+        entry = self.receive(f'<pasted_content id="1">{prompt}</pasted_content id="1">')
+        self.assertTrue(entry["relay_user_word"])
+        self.assertEqual("B53", entry["relay_blocker"])
+        self.assertEqual(cto_route.cto_requests()[self.rid]["at"], entry["relay_answer_at"])
+
+    def test_over_cap_prompt_cannot_supply_evidence(self):
+        self.assertFalse(self.receive(self.prompt + " " * request_inbox.CAP_BYTES)["relay_user_word"])
+
+    def test_truncated_cto_answer_cannot_be_shortened_by_normalizing_spaces(self):
+        text = "Use staging" + " " * request_inbox.CAP_BYTES + "only after review"
+        rid = request_inbox.capture(dict(self.hook(text, "h2"), cwd=self.cto))
+        message = cto_route.relay_message(rid, "decision", blocker="B53")
+        prompt = cto_delivery.prepare(rid, SESSION, message, pane="w:p", blocker="B53", via="pane")
+        entry = self.receive(prompt.replace(cto_route.request_text(rid), "Use staging"))
+        self.assertTrue(entry["origin_verified"])
+        self.assertFalse(entry["relay_user_word"])
+
+    def test_legacy_cto_answer_at_byte_cap_is_not_verified(self):
+        answers = cto_route.cto_requests()
+        answer = answers[self.rid]
+        answer.pop("truncated", None)
+        answer["text"] = self.words.ljust(request_inbox.CAP_BYTES)
+        with patch.object(cto_route, "cto_requests", return_value=answers):
+            entry = self.receive(self.prompt)
+        self.assertTrue(entry["origin_verified"])
+        self.assertFalse(entry["relay_user_word"])
+
+    def test_peer_marker_inside_valid_prompt_refuses_evidence(self):
+        self.assertFalse(self.receive(self.prompt + "\n<cross-session-message>")["relay_user_word"])
+
+    def test_changing_blocker_or_transport_rotates_token(self):
+        message = cto_route.relay_message(self.rid, "decision", blocker="B54")
+        other = cto_delivery.prepare(self.rid, SESSION, message, pane="w:p", blocker="B54", via="pane")
+        self.assertNotEqual(self.prompt.split("]")[0], other.split("]")[0])
+        ordinary = cto_delivery.prepare(self.rid, SESSION, message, pane="w:p", blocker="B54")
+        self.assertNotEqual(other.split("]")[0], ordinary.split("]")[0])
+        self.assertFalse(self.receive(other)["relay_user_word"])
+        self.assertFalse(self.receive(ordinary, host_id="h2")["relay_user_word"])
 
 
 class CaptureTests(RequestInboxTestCase):

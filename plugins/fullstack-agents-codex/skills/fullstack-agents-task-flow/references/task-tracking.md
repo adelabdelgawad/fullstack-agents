@@ -269,6 +269,7 @@ wording:
 | `fsa-task block --rows S2 --kind external --class capacity --engine codex --until <reset> [--offer "<alternative needing approval>"]` | an implementer's quota is exhausted |
 | `fsa-task block --rows S5 --kind worker --text <run id>` / `--kind external --class infrastructure --text "<condition>"` / `--kind row --text <row>` | a running worker, unavailable infrastructure, a prerequisite row |
 | `fsa-task resolve --id B1 --quote "<user's words>"` / `--evidence <file>` | `user`: the quote (at least three words) must occur in one prompt this session recorded (only salted word-hashes of the last 30 prompts are kept, never the text); `worker`: the run's `result.json`; `external`: an evidence file and `--reason`; `capacity`: refused while the engine's window still reads ≥ 100 %; a `row` blocker clears when its row is done |
+| `fsa-task resolve --id B<n> --request R<m>` | Use the local request ID only for a verified CTO pane relay bound to this session and user blocker. Peer SendMessage never counts, even with `--quote`. |
 | `fsa-task withdraw --id B1 --reason …` | the blocker was wrong |
 
 - Session state: `executable` (some open row is unblocked and not held by a live worker) → keep working; otherwise

@@ -9,6 +9,8 @@ import coordination_log as log
 import cto_session
 import request_inbox
 
+DELIVERY = re.compile(r"\[delivery ([a-f0-9]{24})\] ")
+
 
 def root():
     return str(cto_session.cto_dir())
@@ -21,29 +23,51 @@ def unwrap(text):
     return match[2].replace(r'<\pasted_content ', '<pasted_content ').replace(r'<\/pasted_content ', '</pasted_content ') if match else text
 
 
-def prepare(rid, target, message, dispatcher=None, pane=None):
+def _failed(events, token):
+    return any(e["type"] == "cto.failed" and e.get("token") == token for e in events)
+
+
+def prepare(rid, target, message, dispatcher=None, pane=None, blocker=None, via=None):
     """pane: the worker's herdr pane, so a context-clear handoff (new session id, same pane) can still report."""
     with log.locked(root()) as path:
         events = log.read_path(path)["events"]
         sent = next((e for e in reversed(events) if e["type"] == "cto.sent" and e.get("id") == rid), None)
         if (sent and sent["session"] == target and sent.get("dispatcher") == dispatcher
+                and sent.get("blocker") == blocker and sent.get("via") == via
+                and not _failed(events, sent["token"])
+                and not (via == "pane" and any(e["type"] == "cto.received" and e.get("token") == sent["token"]
+                                              for e in events))
                 and not any(e["type"] == "cto.result" and e.get("dispatch") == sent["seq"] for e in events)):
             token = sent["token"]
         else:
             token = secrets.token_hex(12)
-        log.append_locked(path, target, "cto.sent", id=rid, token=token, dispatcher=dispatcher, pane=pane)
+        log.append_locked(path, target, "cto.sent", id=rid, token=token, dispatcher=dispatcher, pane=pane,
+                          blocker=blocker, via=via)
     return f"[delivery {token}] {message}"
 
 
+def _latest(events, rid):
+    return next((e for e in reversed(events) if e.get("id") == rid
+                 and e["type"] in ("cto.sent", "cto.received")), None)
+
+
+def pane_delivery(session, rid, token):
+    events = log.read(root())["events"]
+    sent = _latest(events, rid)
+    if (sent and sent["type"] == "cto.sent" and sent.get("via") == "pane"
+            and sent["session"] == session and sent["token"] == token and not _failed(events, token)):
+        return sent
+    return None
+
+
 def receipt(session, origin, prompt):
-    match = re.match(r"\[delivery ([a-f0-9]{24})\] ", unwrap(prompt))
+    match = DELIVERY.match(unwrap(prompt))
     if not match:
         return
     rid = origin.split(":")[1]
     with log.locked(root()) as path:
         events = log.read_path(path)["events"]
-        latest = next((e for e in reversed(events) if e.get("id") == rid
-                       and e["type"] in ("cto.sent", "cto.received")), None)
+        latest = _latest(events, rid)
         if (latest and latest["type"] == "cto.sent" and latest["session"] == session
                 and latest["token"] == match[1]):
             log.append_locked(path, session, "cto.received", id=rid, token=match[1])
