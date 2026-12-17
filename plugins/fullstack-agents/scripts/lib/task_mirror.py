@@ -156,6 +156,16 @@ def _handoff():
     return directory / f"{identity[0]}-{identity[1]}.json" if identity else None
 
 
+def _owns_unfinished_work(cwd, session_id):
+    if not cwd:
+        return False
+    if any(issue["owner"] == session_id and issue["status"] in ("open", "in_progress")
+           for issue in request_inbox.issues(cwd)):
+        return True
+    return any(entry["owner"] == session_id and entry["_done"] is None
+               for entry in request_inbox.open_requests(cwd))
+
+
 def session_end(payload):
     try:
         if payload.get("reason") != "clear":
@@ -164,9 +174,7 @@ def session_end(payload):
         _path(session_id)
         path = _handoff()
         cwd = payload.get("cwd")
-        owned = bool(cwd) and any(issue["owner"] == session_id and issue["status"] in ("open", "in_progress")
-                                  for issue in request_inbox.issues(cwd))
-        if path is not None and (load(session_id) or owned):
+        if path is not None and (load(session_id) or _owns_unfinished_work(cwd, session_id)):
             with _lock(path.parent, path):
                 _atomic(path, json.dumps({"session_id": session_id}) + "\n")
     except (OSError, ValueError, TypeError, AttributeError):

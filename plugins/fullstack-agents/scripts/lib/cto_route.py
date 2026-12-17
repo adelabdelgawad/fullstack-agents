@@ -266,7 +266,8 @@ def spawn(name, cwd, rid, scope, engine="claude", model=None, run=cto_session.ru
     scope_cards.write({**card, "started_by": "cto", "requests": sorted({*card.get("requests", []), rid})})
     import cto_delivery
     import request_inbox as inbox
-    ns = argparse.Namespace(id=rid, as_class="queued", rows=None, note=scope, session=dispatcher or _cto_actor(), to=session_id)
+    ns = argparse.Namespace(id=rid, as_class="queued", rows=None, note=scope, any_session=True,
+                            session=dispatcher or _cto_actor(), to=session_id)
     inbox.cmd_classify(ns, cto_delivery.root())
     inbox.cmd_claim(ns, cto_delivery.root())
     message = cto_delivery.prepare(rid, session_id, message, dispatcher, pane=pane)
@@ -323,7 +324,7 @@ def cmd_dispatch(args):
     message = relay_message(args.request, args.reason, report=bool(dispatcher))
     root, actor = str(cto_session.cto_dir()), dispatcher or _cto_actor()
     ns = argparse.Namespace(id=args.request, as_class="queued", rows=None, note=args.note or args.reason,
-                            session=actor, to=sid)
+                            session=actor, to=sid, any_session=True)
     inbox.cmd_classify(ns, root)
     inbox.cmd_claim(ns, root)
     import cto_delivery
@@ -343,8 +344,10 @@ def cmd_close(args):
         if cto_requests().get(rid, {}).get("class") == "unclassified":
             classification = args.as_class or ("cancel" if args.dropped else "answer")
             inbox.cmd_classify(argparse.Namespace(id=rid, as_class=classification, rows=None,
-                                                  note=args.reason or "closed by CTO", session=actor), root)
-        done = argparse.Namespace(id=rid, dropped=args.dropped, reason=args.reason or "", session=actor)
+                                                  note=args.reason or "closed by CTO", session=actor,
+                                                  any_session=True), root)
+        done = argparse.Namespace(id=rid, dropped=args.dropped, reason=args.reason or "", session=actor,
+                                  any_session=True)
         closed.append(inbox.cmd_done(done, root)["id"])
     return {"closed": closed}
 

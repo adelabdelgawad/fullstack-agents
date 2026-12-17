@@ -262,17 +262,18 @@ def _transfer(path, actor, entry, destination):
 
 
 def transfer_issues(cwd, old_session, new_session):
-    """Transfer only still-owned unfinished Issues; repeated handoffs are no-ops."""
+    """Carry still-owned unfinished Issues, unclassified and ambiguous requests to the successor."""
     with coordination_log.locked(cwd) as path:
         for entry in _fold(coordination_log.read_path(path)["events"]).values():
-            if (entry["class"] == "queued" and entry["owner"] == old_session
-                    and entry["status"] in ("open", "in_progress")):
+            if (entry["owner"] == old_session and entry["_done"] is None
+                    and (entry["open"] or entry["class"] == "queued")):
                 _transfer(path, new_session, entry, new_session)
 
 
 def oldest_unclassified(cwd, session):
+    """Return the oldest unclassified ID held by the current owner, following handovers."""
     candidates = [r for r in _fold(coordination_log.read(cwd)["events"]).values()
-                  if r["session"] == session and r["class"] == "unclassified"]
+                  if r["owner"] == session and r["class"] == "unclassified"]
     if not candidates:
         return None
     return min(candidates, key=lambda entry: entry["seq"])["id"]
@@ -373,6 +374,23 @@ def _require(requests, rid):
         raise ValueError(f"Unknown request id: {rid}")
 
 
+def _owned(entry, session):
+    return entry["owner"] == session or entry["session"] == session
+
+
+def _append_owned(args, root, action, event, **fields):
+    with coordination_log.locked(root) as path:
+        requests = _fold(coordination_log.read_path(path)["events"])
+        _require(requests, args.id)
+        entry = requests[args.id]
+        if not _owned(entry, args.session) and not getattr(args, "any_session", False):
+            raise ValueError(
+                f"{args.id} belongs to session {entry['owner']}, not this session: "
+                f"{action} only your own requests (`fsa-task request list`); "
+                "pass --any-session only to take over a predecessor's request after a handover")
+        coordination_log.append_locked(path, args.session, event, id=args.id, **fields)
+
+
 def cmd_list(args, root):
     if getattr(args, "ack_capture_failure", False):
         coordination_log.ack_capture_failed(root)
@@ -383,18 +401,23 @@ def cmd_list(args, root):
         return {"issues": [{**entry, "understanding": entry["understanding"] or
                             "(no understanding recorded)"} for entry in entries]}
     requests = _fold(coordination_log.read(root)["events"])
-    ordered = sorted(requests.values(), key=lambda entry: entry["seq"])
+    visible = (r for r in requests.values() if args.all or _owned(r, args.session))
+    ordered = sorted(visible, key=lambda entry: entry["seq"])
     if getattr(args, "open_only", False):
-        return _open_brief(ordered, args.limit)
+        return _open_brief(ordered, args.limit, args.all)
     return {"requests": [{"id": r["id"], "class": r["class"], "execution": r["execution"], "open": r["open"],
-                           "preview": _preview(r["text"])} for r in ordered]}
+                           "preview": _preview(r["text"]), **({"session": r["owner"]} if args.all else {})}
+                          for r in ordered]}
 
 
-def _open_brief(ordered, limit):
+def _open_brief(ordered, limit, show_all):
     """One short line per request not yet closed, newest first, at most `limit`: the cheap view for a busy session."""
     rows = [entry for entry in ordered if entry["_done"] is None][::-1]
-    lines = [f"{e['id']} {_request_status(e)}{' -> ' + e['owner'][:8] if e['owner'] != e['session'] else ''} "
-             f"{_preview(e['note'] or ' '.join(e['text'].split()))[:70]}" for e in rows[:limit]]
+    lines = []
+    for entry in rows[:limit]:
+        owner = f" -> {entry['owner'][:8]}" if show_all or entry["owner"] != entry["session"] else ""
+        preview = _preview(entry["note"] or " ".join(entry["text"].split()))[:70]
+        lines.append(f"{entry['id']} {_request_status(entry)}{owner} {preview}")
     return {"open": len(rows), "shown": len(lines), "requests": lines}
 
 
@@ -412,29 +435,22 @@ def cmd_classify(args, root):
         raise ValueError(f"Unknown classification: {args.as_class}")
     if args.as_class == "queued" and not (args.note or "").strip():
         raise ValueError("state your understanding of the prompt with --note")
-    requests = _fold(coordination_log.read(root)["events"])
-    _require(requests, args.id)
     rows = _parse_rows(args.rows) if args.rows else []
-    coordination_log.append(root, args.session, "request.classified",
-                             **{"id": args.id, "as": args.as_class, "rows": rows, "note": args.note or ""})
+    _append_owned(args, root, "classify", "request.classified",
+                  **{"as": args.as_class, "rows": rows, "note": args.note or ""})
     return {"id": args.id, "as": args.as_class}
 
 
 def cmd_link(args, root):
-    requests = _fold(coordination_log.read(root)["events"])
-    _require(requests, args.id)
     rows = _parse_rows(args.rows)
-    coordination_log.append(root, args.session, "request.linked", id=args.id, rows=rows)
+    _append_owned(args, root, "link", "request.linked", rows=rows)
     return {"id": args.id, "rows": rows}
 
 
 def cmd_done(args, root):
-    requests = _fold(coordination_log.read(root)["events"])
-    _require(requests, args.id)
     if args.dropped and not (args.reason and args.reason.strip()):
         raise ValueError("--dropped requires --reason")
-    coordination_log.append(root, args.session, "request.done", id=args.id,
-                             dropped=bool(args.dropped), reason=args.reason or "")
+    _append_owned(args, root, "close", "request.done", dropped=bool(args.dropped), reason=args.reason or "")
     return {"id": args.id, "execution": "dropped" if args.dropped else "done"}
 
 
@@ -485,6 +501,9 @@ def add_arguments(command, sub):
     done.add_argument("--id", required=True)
     done.add_argument("--dropped", action="store_true")
     done.add_argument("--reason")
+    for parser in (classify, link, done):
+        parser.add_argument("--any-session", action="store_true",
+                            help="take over a predecessor's request after a handover")
     start = actions.add_parser("start")
     start.add_argument("--id", required=True)
     claim = actions.add_parser("claim")

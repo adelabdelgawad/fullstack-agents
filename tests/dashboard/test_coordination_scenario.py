@@ -21,6 +21,7 @@ import deploy_hold
 import request_inbox
 import task_controls
 import task_lifecycle
+import task_mirror
 import task_revisions
 
 SPEC = importlib.util.spec_from_file_location("task_tracking_coordination_scenario_test", LIB / "task_tracking.py")
@@ -158,7 +159,7 @@ class CoordinationScenarioTests(unittest.TestCase):
         return report_file, saved["id"]
 
     def assert_requests_after_handover(self, r1, r2, r3, r4):
-        listed = self.run_command("request", "list", session=S2)["requests"]
+        listed = self.run_command("request", "list", "--all", session=S2)["requests"]
         states = {entry["id"]: entry["class"] for entry in listed}
         self.assertEqual(states, {r1: "unclassified", r2: "queued", r3: "queued", r4: "other"})
         self.assertFalse(self.run_command("request", "show", "--id", r1, session=S2).get("mid_turn"))
@@ -191,6 +192,7 @@ class CoordinationScenarioTests(unittest.TestCase):
 
         self.assertIn("Coordination:", output)
         self.assertIn(f'{r1} unclassified "Please investigate why the row X build is failing."', output)
+        self.assertNotIn("of other sessions", output)
         self.assertIn(f"{report_id} prepared", output)
         self.assertNotIn("capture failed", output)
 
@@ -201,8 +203,11 @@ class CoordinationScenarioTests(unittest.TestCase):
         self.dispatch_and_refuse_stale_worker()
         report_file, report_id = self.save_investigation_report(r1)
 
-        # Handover: a brand new session id, SessionStart(clear) only, no UserPromptSubmit hook at all.
-        output = task_lifecycle._session_start({"session_id": S2, "source": "clear", "cwd": str(self.root)})
+        start = {"session_id": S2, "source": "clear", "cwd": str(self.root)}
+        with patch.object(task_mirror.task_lifecycle, "_own_identity", return_value=(1, 2)):
+            task_mirror.session_end({"session_id": S1, "reason": "clear", "cwd": str(self.root)})
+            task_mirror.session_start(start)
+        output = task_lifecycle._session_start(start)
 
         self.assert_requests_after_handover(r1, r2, r3, r4)
         self.assert_controls_after_handover(controls_before)

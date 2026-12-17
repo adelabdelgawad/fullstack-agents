@@ -366,10 +366,16 @@ The Codex bundle has no SessionEnd or compaction-recovery hook. In Codex:
 ## Requests, controls and revisions (coordination log)
 
 The plugin saves every genuine user message as a request (`R<n>`) in a per-project log before any ledger row exists, and the
-stop guard holds the turn while one is unclassified. Classifying is the lead's job; the tool only records it.
+stop guard holds the current owner's turn while a request is unclassified. The lead classifies each request.
 `--root` (and `--session`) go before the action word for `request` and `control`.
 
-- `fsa-task request --root <root> list` shows open requests. Classify each:
+- `fsa-task request --root <root> list` shows requests this session received or currently owns.
+  Add `--open` for unfinished requests. Add `--all` to either view to see every session's requests.
+  In the plain list with `--all`, `session` identifies the current owner.
+- Handover carries unfinished Issues and unfinished unclassified or ambiguous requests to the successor.
+  The stop guard follows the new owner. Use `--any-session` with `classify`, `link` or `done` only to take
+  over a predecessor's request after a handover when it is missing from your own list.
+- Classify your own requests with the following command.
   `fsa-task request --root <root> classify --id R3 --as supplementary|queued|correction|status|pause|cancel|approval|answer|other|ambiguous [--rows A,B] [--note "..."]`.
   `queued` means new independent work: it creates a per-session Issue and requires `--note` to state your understanding
   of the user's prompt. Fixes and amendments of the running task are `supplementary` or `correction`.

@@ -96,6 +96,16 @@ class IssuesTest(unittest.TestCase):
             task_mirror.session_start({"session_id": "new", "source": "clear", "cwd": str(self.root)})
         self.assertEqual(request_inbox.issues(self.root)[0]["owner"], "new")
 
+    def test_clear_with_only_an_unclassified_request_transfers_it(self):
+        root = self.root / "request-only"
+        root.mkdir()
+        coordination_log.append(root, "old", "request.received", id="R1", text="user prompt")
+        with patch.object(task_mirror.task_lifecycle, "_own_identity", return_value=(1, 2)):
+            task_mirror.session_end({"session_id": "old", "reason": "clear", "cwd": str(root)})
+            task_mirror.session_start({"session_id": "new", "source": "clear", "cwd": str(root)})
+        self.assertEqual(request_inbox.oldest_unclassified(root, "new"), "R1")
+        self.assertIsNone(request_inbox.oldest_unclassified(root, "old"))
+
     def test_list_session_does_not_replace_calling_session(self):
         args = task_tracking._parser().parse_args(["request", "--root", str(self.root), "--session", "caller",
                                                    "list", "--issues", "--session", "owner"])

@@ -75,8 +75,8 @@ class RequestInboxTestCase(unittest.TestCase):
     def events(self):
         return coordination_log.read(str(self.root))["events"]
 
-    def call(self, action, *args):
-        argv = ["request", "--root", str(self.root), "--session", SESSION, action, *args]
+    def call(self, action, *args, session=SESSION):
+        argv = ["request", "--root", str(self.root), "--session", session, action, *args]
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
             self.assertEqual(tasks.main(argv), 0)
@@ -206,6 +206,43 @@ class CaptureRaceTests(RequestInboxTestCase):
         duplicates = [e for e in self.events() if e["type"] == "request.duplicate_delivery"]
         self.assertEqual(len(received), 1)
         self.assertEqual(len(duplicates), 1)
+
+
+class RequestOwnershipTests(RequestInboxTestCase):
+    def test_spawn_request_is_private_by_default(self):
+        owner = "b3119ea1-owner"
+        rid = request_inbox.capture(self.hook("[delivery abc] cto:R214 Investigate the build", session=owner))
+        self.assertIsNone(request_inbox.oldest_unclassified(str(self.root), SESSION))
+        self.assertIsNone(stop_guard.decide(SESSION, str(self.root), "", "claude"))
+        self.assertEqual([], self.call("list")["requests"])
+        self.assertEqual([], self.call("list", "--open")["requests"])
+        self.assertEqual(rid, self.call("list", session=owner)["requests"][0]["id"])
+        listed = self.call("list", "--all")["requests"][0]
+        self.assertEqual((rid, owner), (listed["id"], listed["session"]))
+        brief = self.call("list", "--open", "--all")
+        self.assertEqual(1, brief["open"])
+        self.assertIn(f" -> {owner[:8]} ", brief["requests"][0])
+        for action, args in (("classify", ["--as", "answer"]), ("link", ["--rows", "A"]), ("done", [])):
+            with self.subTest(action=action):
+                self.assertIn(f"belongs to session {owner}", self.call_fail(action, "--id", rid, *args))
+        self.call("classify", "--id", rid, "--as", "ambiguous", session=owner)
+        self.call("classify", "--id", rid, "--as", "answer", "--any-session")
+        self.assertEqual("answer", self.call("list", session=owner)["requests"][0]["class"])
+
+    def test_handover_moves_the_hold_and_unfinished_requests(self):
+        root = str(self.root)
+        rid = request_inbox.capture(self.hook("Investigate the build"))
+        unclear = request_inbox.capture(self.hook("Check the other one", "h2"))
+        closed = request_inbox.capture(self.hook("Close the old ticket", "h3"))
+        for request in (unclear, closed):
+            self.call("classify", "--id", request, "--as", "ambiguous")
+        self.call("done", "--id", closed)
+        request_inbox.transfer_issues(root, SESSION, "successor")
+        self.assertEqual(rid, request_inbox.oldest_unclassified(root, "successor"))
+        self.assertIsNone(request_inbox.oldest_unclassified(root, SESSION))
+        visible = self.call("list", session="successor")["requests"]
+        self.assertEqual([rid, unclear], [r["id"] for r in visible])
+        self.call("classify", "--id", rid, "--as", "answer", session="successor")
 
 
 class RequestCliTests(RequestInboxTestCase):

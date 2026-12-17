@@ -329,7 +329,7 @@ def _controls_notice(session_id, cwd):
         return None
 
 
-def _open_requests_part(cwd):
+def _open_requests_part(cwd, session_id):
     try:
         open_requests = request_inbox.open_requests(cwd)
     except (OSError, ValueError, KeyError, TypeError, RuntimeError) as error:
@@ -337,9 +337,16 @@ def _open_requests_part(cwd):
         return None
     if not open_requests:
         return None
-    shown = [f'{r["id"]} {r["class"]} "{_cut_title(r["text"])}"' for r in open_requests[:5]]
-    more = f"; and {len(open_requests) - 5} more" if len(open_requests) > 5 else ""
-    return f"{len(open_requests)} open request(s): " + "; ".join(shown) + more
+    own = [r for r in open_requests if request_inbox._owned(r, session_id)]
+    others = len(open_requests) - len(own)
+    parts = []
+    if own:
+        shown = [f'{r["id"]} {r["class"]} "{_cut_title(r["text"])}"' for r in own[:5]]
+        more = f"; and {len(own) - 5} more" if len(own) > 5 else ""
+        parts.append(f"{len(own)} open request(s): " + "; ".join(shown) + more)
+    if others:
+        parts.append(f"{others} open request(s) of other sessions (theirs to classify): `fsa-task request list --all`")
+    return "; ".join(parts)
 
 
 def _reports_part(cwd):
@@ -379,7 +386,7 @@ def _coordination_notice(cwd, session_id=None):
     fires after a handover, so SessionStart is the only carrier that offers these again without rerunning work."""
     if not isinstance(cwd, str) or not cwd:
         return None
-    parts = [part for part in (_open_requests_part(cwd), _reports_part(cwd), _capture_failed_part(cwd),
+    parts = [part for part in (_open_requests_part(cwd, session_id), _reports_part(cwd), _capture_failed_part(cwd),
                                _issues_part(cwd, session_id)) if part]
     return "Coordination: " + "; ".join(parts) if parts else None
 

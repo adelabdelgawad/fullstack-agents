@@ -392,15 +392,17 @@ class AdditionalCandidateAndRecoveryTests(RegressionTestCase):
 class CoordinationNoticeTests(RegressionTestCase):
     """(10) SessionStart carries one coordination line for open requests and a capture-failure warning."""
 
-    def test_coordination_line_lists_unclassified_and_ambiguous_requests_with_a_preview(self):
-        rid1 = request_inbox.capture(self.hook("investigate why the build is red", session="S1"))
+    def test_coordination_line_previews_own_requests_and_counts_others(self):
+        rid1 = request_inbox.capture(self.hook("investigate why the build is red", session="S2"))
         rid2 = request_inbox.capture(self.hook("not sure what this means", session="S1"))
         self.classify(rid2, "ambiguous", session="S1")
         output = task_lifecycle._session_start({"session_id": "S2", "source": "startup", "cwd": str(self.root)})
         self.assertIn("Coordination:", output)
-        self.assertIn("2 open request(s):", output)
+        self.assertIn("1 open request(s):", output)
         self.assertIn(f'{rid1} unclassified "investigate why the build is red"', output)
-        self.assertIn(f'{rid2} ambiguous "not sure what this means"', output)
+        self.assertIn("1 open request(s) of other sessions (theirs to classify): `fsa-task request list --all`", output)
+        self.assertNotIn(rid2, output)
+        self.assertNotIn("not sure what this means", output)
 
     def test_coordination_line_is_silent_once_every_request_is_classified(self):
         rid = request_inbox.capture(self.hook("here is a status update", session="S1"))
