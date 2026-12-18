@@ -38,6 +38,7 @@ What each lens looks for, in this change only:
   `ACCEPTANCE:` item that no command or observation could check; a failure path the plan never
   handles (retry, duplicate, partial write, concurrent caller, rollback); an unstated assumption the
   plan depends on; a step outside the stated outcome; a changed behaviour with no test named.
+  Does the plan harden a product model the request did not state? Report it as `gap:`.
   Read the plan or brief alone first and write its gap rows before opening any other listed file:
   a term, decision, path or step a reader holding only that text could not follow or carry out.
   A gap row cites the line where the missing fact is first needed, quotes it verbatim, and its

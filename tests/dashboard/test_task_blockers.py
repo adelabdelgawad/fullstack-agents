@@ -181,7 +181,10 @@ class TaskBlockersTests(unittest.TestCase):
         self.call("block", "--id", "B53", "--rows", "S3", "--kind", "user", "--text", "Proceed?", "--why", "gate")
         self.call("block", "--id", "B54", "--rows", "S4", "--kind", "row", "--text", "S3")
         rid = request_inbox.capture({"session_id": SESSION, "cwd": str(self.root), "prompt": "Yes please proceed"})
-        self.assertIn("verified", self.call_fail("resolve", "--id", "B53", "--request", rid))
+        refusal = self.call_fail("resolve", "--id", "B53", "--request", rid)
+        self.assertIn("not a verified CTO pane relay", refusal)
+        self.assertIn("fsa-cto relay --request R<n> --reason answer --blocker <session-id>:B<n>", refusal)
+        self.assertIn("herdr pane get", refusal)
         self.assertIn("only valid for user", self.call_fail("resolve", "--id", "B54", "--request", rid))
 
     def test_peer_and_relay_prompts_never_authenticate_quotes(self):

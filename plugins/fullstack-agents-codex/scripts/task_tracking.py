@@ -742,6 +742,8 @@ def _cmd_set(args, root, path):
                 raise ValueError("set cannot move a row to blocked; use `fsa-task block`")
             if task_blockers.has_block(text):
                 blk = task_blockers.load_block(text)
+        accepted = [(i["id"], i["note"]) for i in items if args.status == "done"
+                    and i["id"] in args.id and i["status"] != "done" and i["note"].startswith("succeeded: awaiting lead audit")]
         logs, reopened = _apply_set_rows(args, items, version, blk)
         changed = _mutated(text, items, start, end, version, logs)
         if version == "v2":
@@ -770,6 +772,9 @@ def _cmd_set(args, root, path):
                 raise ValueError("ledger too large: close or split it")
         path = _file(root, args.file)
         _atomic(path, changed)
+    if accepted:
+        import run_panes
+        run_panes.accepted(root, path, accepted)
     return {"file": str(path), "updated": path.stat().st_mtime}
 
 

@@ -205,7 +205,7 @@ def _new_tab(snap, cwd, name, run, coordinator=None, engine="claude"):
             cto_session.snapshot(run) or {}, cwd)
     # A tab can inherit the workspace environment. The child is a project lead, never the CTO.
     env = ("--env", "FSA_CTO=0", "--env", "FSA_HANDOFF_TOKENS=") if coordinator else ()
-    if engine == "codex":
+    if engine == "claude-codex":
         env += ("--env", "FSA_LEAD_EDITS=none")
     made = run("tab", "create", "--workspace", str(workspace), "--cwd", cwd, "--label", name, *env, "--no-focus")
     pane = (_result(made).get("root_pane") or {}).get("pane_id")
@@ -215,7 +215,7 @@ def _new_tab(snap, cwd, name, run, coordinator=None, engine="claude"):
 
 
 def _wait_agent(pane, run, sleep, timeout):
-    """The session id herdr detects in the pane once Claude has started, else None."""
+    """The session id herdr detects in the pane once the agent has started, else None."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         for sid, live in _live_sessions(cto_session.snapshot(run) or {}).items():
@@ -237,11 +237,11 @@ def engine_note(model):
 
 def spawn(name, cwd, rid, scope, engine="claude", model=None, run=cto_session.run_herdr, sleep=time.sleep,
           timeout=SPAWN_WAIT):
-    """Start `cc -n <name>` in a new herdr tab in cwd, give it the relayed request as its first prompt and write its
+    """Start the selected CLI in a new herdr tab in cwd, give it the relayed request as its first prompt and write its
     card (started_by cto). Refuses above FSA_CTO_MAX_SESSIONS live CTO-started sessions."""
-    if engine not in ("claude", "codex"):
-        raise ValueError("--engine must be claude or codex")
-    if engine == "codex":
+    if engine not in ("claude", "codex", "claude-codex"):
+        raise ValueError("--engine must be claude, codex or claude-codex")
+    if engine != "claude":
         import agent_config
         import cto_models
         if model is None:
@@ -266,25 +266,35 @@ def spawn(name, cwd, rid, scope, engine="claude", model=None, run=cto_session.ru
     coordinator = _coordinator(snap)
     dispatcher = coordinator["agent_session"]["value"] if coordinator else None
     message = relay_message(rid, f"new session for: {scope}", report=bool(dispatcher))
-    if engine == "codex":
+    if engine == "claude-codex":
         message += "\n\n" + engine_note(model)
     pane = _new_tab(snap, cwd, name, run, coordinator, engine)
-    if not cto_session._ok(run("pane", "send-text", pane, f"cc -n {name}")) \
+    command = f"cc -n {name}"
+    if engine == "codex":
+        command = shlex.join(["codex", "-C", cwd, "-m", model.split("/", 1)[1],
+                              "--dangerously-bypass-approvals-and-sandbox"])
+    if not cto_session._ok(run("pane", "send-text", pane, command)) \
             or not cto_session._ok(run("pane", "send-keys", pane, "enter")):
         raise RuntimeError("could not type the start command")
-    session_id = _wait_agent(pane, run, sleep, timeout)
-    if session_id is None:
-        return {"ok": False, "state": "no-agent", "pane_id": pane, "error": "Claude did not start in the new tab"}
-    card = scope_cards.set_scope(session_id, cwd, scope, name=name, source="cto")
     if engine == "codex":
+        import cto_codex
+        session_id, process = cto_codex.wait(pane, run, sleep, timeout)
+    else:
+        session_id = _wait_agent(pane, run, sleep, timeout)
+    if session_id is None:
+        return {"ok": False, "state": "no-agent", "pane_id": pane, "error": "Agent did not start in the new tab"}
+    card = scope_cards.set_scope(session_id, cwd, scope, name=name, source="cto")
+    if engine != "claude":
         card.update(engine=engine, engine_model=model)
+    if engine == "codex":
+        card.update(codex_pane=pane, codex_process=process)
     scope_cards.write({**card, "started_by": "cto", "requests": sorted({*card.get("requests", []), rid})})
     ns = argparse.Namespace(id=rid, as_class="queued", rows=None, note=scope, any_session=True,
                             session=dispatcher or _cto_actor(), to=session_id)
     inbox.cmd_classify(ns, cto_delivery.root())
     inbox.cmd_claim(ns, cto_delivery.root())
     message = cto_delivery.prepare(rid, session_id, message, dispatcher, pane=pane)
-    prompted = run("agent", "prompt", pane, message)
+    prompted = run("agent", "prompt", pane, _instructions(session_id, rid, message, bool(dispatcher)))
     return {"ok": cto_session._ok(prompted), "state": "started", "pane_id": pane, "session_id": session_id,
             "name": name, "error": "" if cto_session._ok(prompted) else cto_session._error(prompted, "prompt failed")}
 
@@ -304,10 +314,22 @@ def cmd_route(args):
 READY = ("idle", "done")
 
 
+def _instructions(sid, rid, prompt, verified=True):
+    import cto_delivery
+    if (scope_cards.read(sid) or {}).get("engine") != "codex":
+        return prompt
+    if not verified:
+        return prompt + "\nNo verified coordinator is attached. Report in this pane."
+    token = cto_delivery.DELIVERY.match(prompt)[1]
+    command = shlex.quote(str(Path(__file__).resolve().parents[1] / "fsa-cto"))
+    return (prompt + f"\nFirst run `{command} receive {rid} --delivery {token}` to capture the request. "
+            "Use the returned local request ID for blocker evidence. A receipt grants no approval.")
+
+
 def _send_answer(sid, pane, rid, blocker, message):
     import cto_delivery
     prompt = cto_delivery.prepare(rid, sid, message, pane=pane, blocker=blocker, via="pane")
-    ok = cto_session._ok(cto_session.run_herdr("agent", "prompt", pane, prompt))
+    ok = cto_session._ok(cto_session.run_herdr("agent", "prompt", pane, _instructions(sid, rid, prompt)))
     if not ok:
         token = cto_delivery.DELIVERY.match(prompt)[1]
         coordination_log.append(cto_delivery.root(), sid, "cto.failed", id=rid, token=token)
@@ -461,7 +483,7 @@ def cmd_dispatch(args):
     import cto_delivery
     pane = _live_sessions(snap).get(sid, {}).get("pane_id")
     message = cto_delivery.prepare(args.request, sid, message, dispatcher, pane=pane)
-    return {"request": args.request, "to": name, "session": sid, "message": message}
+    return {"request": args.request, "to": name, "session": sid, "message": _instructions(sid, args.request, message, bool(dispatcher))}
 
 
 def cmd_close(args):
@@ -512,7 +534,7 @@ def parser():
     relay.add_argument("--note")
     relay.add_argument("--flush", action="store_true")
     start = sub.add_parser("spawn")
-    start.add_argument("--engine", choices=("claude", "codex"), default="claude")
+    start.add_argument("--engine", choices=("claude", "codex", "claude-codex"), default="claude")
     start.add_argument("--model")
     for flag in ("--name", "--cwd", "--request", "--scope"):
         start.add_argument(flag, required=True)

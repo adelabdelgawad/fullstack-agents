@@ -195,9 +195,9 @@ Workers stay headless unless the user explicitly asks to use herdr and `HERDR_EN
 worker runs in its own herdr pane so the user can watch the whole session. Load herdr's own skill
 first with `herdr --skill`.
 
-- **Layout.** The first worker splits the lead's pane `down`; every later worker splits the
-  rightmost worker pane `right`, so the lead stays on top with one row of workers under it. Always
-  `--no-focus`, with the worker's repository root as `--cwd`.
+- **Layout.** Each worker opens in its own tab in a workspace named for the Codex session,
+  then a meaningful tab label, or finally the caller’s directory name and pane ID. Use
+  `--no-focus` with the worker’s repository root as `--cwd`.
 - **Implementer.** Dispatch with `--herdr` (the plugin's `scripts/codex-task.sh`, or the project's
   wrapper around it); the brief, touched-path snapshot and result file stay exactly as headless.
 - **Codex workers.** Launch them as ordinary background subagents, then open a read-only viewer on

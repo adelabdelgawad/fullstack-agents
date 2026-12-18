@@ -107,18 +107,81 @@ class CtoRouteTests(unittest.TestCase):
         card = scope_cards.read(SID_NEW)
         self.assertEqual(("cto", "ucm-export", [self.rid]), (card["started_by"], card["name"], card["requests"]))
 
-    def test_spawn_codex_restricts_lead_and_relays_model_without_coordinator(self):
+    def test_spawn_codex_launches_native_cli(self):
+        base = {"workspaces": [], "tabs": [], "panes": [pane("w1:p1", str(self.ucm), "other-sid")]}
+        started = {**base, "panes": [*base["panes"], dict(pane("w1:p2", str(self.ucm), SID_NEW), agent="codex")]}
+        run, calls = fake_herdr([base, started], created={"root_pane": {"pane_id": "w1:p2"}})
+        cto_route.spawn("ucm-export", str(self.ucm), self.rid, "export", engine="codex", run=run, timeout=1)
+        import shlex
+        command = next(c[3] for c in calls if c[:2] == ("pane", "send-text"))
+        self.assertEqual(["codex", "-C", str(self.ucm), "-m", "gpt-6.3-astra",
+                          "--dangerously-bypass-approvals-and-sandbox"], shlex.split(command))
+        self.assertNotIn("FSA_LEAD_EDITS=none", str(calls))
+        self.assertNotIn("codex-task.sh", str(calls))
+        card = scope_cards.read(SID_NEW)
+        self.assertEqual(("cto", "codex", "codex/gpt-6.3-astra"),
+                         (card["started_by"], card["engine"], card["engine_model"]))
+
+    def test_codex_missing_thread_is_bound_only_to_original_process(self):
+        import cto_codex
+        live = dict(pane("w1:p2", str(self.ucm)), agent="codex")
+        snap = {"panes": [live]}
+        fake, calls = fake_herdr([snap])
+
+        def run(*args):
+            if args[:2] == ("agent", "prompt"):
+                Path(args[3].split("> ")[1].split("`")[0]).write_text(SID_NEW)
+            return fake(*args)
+
+        with patch.object(cto_codex, "foreground", return_value=[33, 55]) as foreground:
+            self.assertEqual((SID_NEW, [33, 55]), cto_codex.wait("w1:p2", run, lambda _: None, 1))
+            self.card(SID_NEW, "test", "test", started_by="cto", engine="codex",
+                      codex_pane="w1:p2", codex_process=[33, 55])
+            self.assertIn(SID_NEW, cto_route.started_live(cto_session.snapshot(run)))
+            foreground.return_value = [33, 56]
+            self.assertNotIn(SID_NEW, cto_route.started_live(cto_session.snapshot(run)))
+
+    def test_codex_receipt_report_and_blocker_require_assigned_thread_and_process(self):
+        snap = self.live()
+        worker = snap["panes"][0]
+        worker["agent"] = "codex"
+        self.card(SID_A, "test", "export", started_by="cto", engine="codex", codex_pane="wA:p2")
+        result = types.SimpleNamespace(returncode=0, stdout=json.dumps({"result": {"process_info": {
+            "foreground_processes": [{"name": "codex", "pid": 1024}]}}}))
+        with patch.object(cto_session, "snapshot", return_value=snap), patch.dict(os.environ, CODEX_THREAD_ID=SID_A), \
+                patch.object(cto_session, "run_herdr", return_value=result), patch.object(os, "getppid", return_value=1024):
+            with patch.object(cto_route, "_coordinator", return_value=snap["panes"][1]):
+                message = cto_route.cmd_dispatch(types.SimpleNamespace(to=SID_A, request=self.rid,
+                                                                       reason="scope", note=None))["message"]
+            token = cto_delivery.DELIVERY.match(message)[1]
+            self.assertIn("fsa-cto receive", message)
+            self.assertTrue(cto_results.receive(self.rid, token)["ok"])
+            with patch.dict(os.environ, CODEX_THREAD_ID=SID_B), self.assertRaises(ValueError):
+                cto_results.submit(self.rid, token, "wrong thread")
+            with patch.object(os, "getppid", return_value=1), self.assertRaises(ValueError):
+                cto_results.submit(self.rid, token, "wrong process")
+            self.assertTrue(cto_results.submit(self.rid, token, "done")["notified"])
+            prompt = cto_delivery.prepare(self.rid, SID_A, "answer", pane="wA:p2", via="pane", blocker="B53")
+            token = cto_delivery.DELIVERY.match(prompt)[1]
+            local = cto_results.receive(self.rid, token)["request"]
+            entry = request_inbox._fold(coordination_log.read(str(self.ucm))["events"])[local]
+            self.assertTrue(entry["relay_user_word"])
+            self.assertEqual("B53", entry["relay_blocker"])
+            with self.assertRaises(ValueError):
+                cto_results.receive(self.rid, token)
+
+    def test_spawn_hybrid_restricts_lead_and_relays_model_without_coordinator(self):
         base = {"workspaces": [], "tabs": [], "panes": [pane("w1:p1", str(self.ucm), "other-sid")]}
         started = {**base, "panes": [*base["panes"], pane("w1:p2", str(self.ucm), SID_NEW)]}
         run, calls = fake_herdr([base, started], created={"root_pane": {"pane_id": "w1:p2"}})
-        cto_route.spawn("ucm-export", str(self.ucm), self.rid, "export", engine="codex", run=run, timeout=1)
+        cto_route.spawn("ucm-export", str(self.ucm), self.rid, "export", engine="claude-codex", run=run, timeout=1)
         self.assertIn(("tab", "create", "--workspace", "w1", "--cwd", str(self.ucm), "--label", "ucm-export",
                        "--env", "FSA_LEAD_EDITS=none", "--no-focus"), calls)
         prompt = next(c[3] for c in calls if c[:2] == ("agent", "prompt"))
         self.assertIn("[CTO engine · codex/gpt-6.3-astra]", prompt)
         self.assertIn("codex-task.sh --herdr implement <brief> --cto-model codex/gpt-6.3-astra", prompt)
         card = scope_cards.read(SID_NEW)
-        self.assertEqual(("codex", "codex/gpt-6.3-astra"), (card["engine"], card["engine_model"]))
+        self.assertEqual(("claude-codex", "codex/gpt-6.3-astra"), (card["engine"], card["engine_model"]))
 
     def test_spawn_codex_rejects_claude_and_unknown_models(self):
         for model in ("claude/claude-sonnet-5-5", "codex/unknown-model"):
@@ -465,12 +528,39 @@ class CtoRouteTests(unittest.TestCase):
         self.assertEqual(0, code)
         return result["message"].split("]")[0].split()[1]
 
-    def tick(self, snap, now=None):
+    def tick(self, snap, now=None, read=OK):
         import cto_tick
         with patch.object(cto_session, "snapshot", return_value=snap), \
                 patch.object(cto_results, "caller", return_value=True), \
-                patch.object(cto_session, "run_herdr", return_value=OK):
+                patch.object(cto_session, "run_herdr", side_effect=lambda *args, **kw: read if args[2] == "wA:p3" else OK):
             return cto_tick.tick(now)
+
+    def test_tick_repeats_user_waits_until_answered_without_an_assignment(self):
+        import cto_tick
+        snap = self.live()
+        snap["panes"][0]["agent_status"] = "working"
+        snap["panes"].append(pane("wA:p3", str(self.ucm), SID_B))
+        blockers = {"B1": {"kind": "user", "text": "Which branch?", "created_at": "2026-01-01T00:00:00Z"},
+                    "B2": {"kind": "worker"}}
+        read = types.SimpleNamespace(returncode=0, stdout="Earlier output\nWaiting on: you - Ship today?\n  \n")
+
+        def ledger(sid, cwd):
+            return {"blockers": blockers} if sid == SID_A else {}
+
+        with patch.object(cto_tick.task_tracking, "load_tasks", side_effect=ledger), \
+                patch.object(cto_tick, "_silent_s", return_value=45):
+            for elapsed in (60, 660):
+                result = self.tick(snap, 1767225600 + elapsed, read)
+                self.assertFalse(result["ok"])
+                self.assertIn("tell the user now", result["action"].lower())
+                self.assertEqual([{"session": SID_A, "id": "B1", "question": "Which branch?", "age_s": elapsed},
+                                  {"session": SID_B, "pane": "wA:p3", "question": "Ship today?", "age_s": 45}],
+                                 result["waiting_on_user"])
+            del blockers["B1"]
+            self.assertFalse(self.tick(snap, read=read)["ok"])
+            read.stdout += "Answered.\n"
+            cleared = self.tick(snap, read=read)
+            self.assertEqual((True, [], ""), (cleared["ok"], cleared["waiting_on_user"], cleared["action"]))
 
     def test_tick_flags_finished_stalled_gone_and_reported_sessions(self):
         import cto_tick
