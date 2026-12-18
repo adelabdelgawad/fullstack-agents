@@ -195,8 +195,8 @@ Workers stay headless unless the user explicitly asks to use herdr and `HERDR_EN
 worker runs in its own herdr pane so the user can watch the whole session. Load herdr's own skill
 first with `herdr --skill`.
 
-- **Layout.** Each worker opens in its own tab in a workspace named after the lead’s tab.
-  An unnamed tab uses the caller’s workspace label. Keep the lead’s pane intact and use
+- **Layout.** Each worker opens in its own tab in a workspace named for the Claude session,
+  then a meaningful tab label, or finally the caller’s directory name and pane ID. Use
   `--no-focus` with the worker’s repository root as `--cwd`.
 - **Implementer.** Dispatch with `--herdr` (the plugin's `scripts/codex-task.sh`, or the project's
   wrapper around it); the brief, touched-path snapshot and result file stay exactly as headless.

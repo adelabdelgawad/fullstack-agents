@@ -10,6 +10,8 @@ class PaneCleanupTests(unittest.TestCase):
     def setUp(self):
         self.case = c = DispatchCase("codex")
         self.addCleanup(c.cleanup)
+        for key in ("FSA_CTO", "CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID", "CLAUDE_CONFIG_DIR"):
+            c.env.pop(key, None)
         self.runs = c.base / "runs"
         self.closed = c.base / "closed"
         c.env.update(HERDR_ENV="1", HERDR_PANE_ID="w1:p1", FSA_CODEX_RUNS_DIR=str(self.runs),
@@ -18,8 +20,8 @@ class PaneCleanupTests(unittest.TestCase):
         write(c.base / "bin/herdr", """#!/bin/bash
 echo "$*" >>"$CLOSED.calls"
 case "$1 $2" in
-"api snapshot") jq -n --arg label "${SESSION-lead}" '{result:{snapshot:{
-    panes:[{pane_id:"w1:p1",tab_id:"t1",workspace_id:"w1"}],
+"api snapshot") jq -n --arg label "${SESSION-lead}" --arg title "$TITLE" --arg pane "$HERDR_PANE_ID" '{result:{snapshot:{
+    panes:[{pane_id:$pane,cwd:"/work/manual",agent_session:{title:$title},tab_id:"t1",workspace_id:"w1"}],
     tabs:[{tab_id:"t1",label:$label}],workspaces:[{workspace_id:"w1",label:"caller"}]}}}' ;;
 "workspace list") jq -s '{result:{workspaces:.}}' < "$CLOSED.spaces" ;;
 "workspace create")
@@ -55,10 +57,28 @@ esac
         cwd = self.case.root
         self.assertEqual([line for line in calls if line.startswith("workspace create")],
                          [f"workspace create --cwd {cwd} --label {name} --no-focus"
-                          for name in ("lead A", "lead B", "caller")])
+                          for name in ("lead A", "lead B", "manual-w1:p1")])
         self.assertEqual([line for line in calls if line.startswith("tab create")],
                          [f"tab create --workspace w{i} --label {label} --cwd {cwd} --no-focus"
                           for _, label, i in sessions])
+
+    def test_manual_session_reuses_its_own_workspace(self):
+        self.assertNotIn("FSA_CTO", self.case.env)
+        for tab, pane in [("", "w1:p1"), ("", "w1:p1"), ("Tab 2", "w1:p2")]:
+            result = self.worker(tab, "worker", HERDR_PANE_ID=pane)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        spaces = (self.case.base / "closed.spaces").read_text().splitlines()
+        self.assertEqual([json.loads(line)["label"] for line in spaces], ["manual-w1:p1", "manual-w1:p2"])
+
+    def test_manual_session_name_precedes_tab(self):
+        transcript = self.case.home / ".claude/projects/manual/hand.jsonl"
+        transcript.parent.mkdir(parents=True, exist_ok=True)
+        transcript.write_text(json.dumps({"type": "custom-title", "customTitle": "Claude lead"}))
+        for env in ({"CLAUDE_CODE_SESSION_ID": "hand"}, {}):
+            result = self.worker("named tab", "worker", TITLE="Herdr lead", **env)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        spaces = (self.case.base / "closed.spaces").read_text().splitlines()
+        self.assertEqual([json.loads(line)["label"] for line in spaces], ["Claude lead", "Herdr lead"])
 
     def test_watch_uses_worker_tab(self):
         self.command("herdr-watch.sh", "log", "watch", WATCH_ONLY="1")

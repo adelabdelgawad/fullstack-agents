@@ -1,14 +1,38 @@
-# Give each worker a tab in the workspace named for its lead's tab.
+# Give each worker a tab in the workspace named for its session.
 herdr_worker_pane() {
   local cwd=$1 worker=${2:-worker} name workspace pane
   set -o pipefail
-  name=$(herdr api snapshot | jq -er --arg id "$HERDR_PANE_ID" '
-    .result.snapshot as $s |
-    first($s.panes[] | select(.pane_id == $id)) as $p |
-    first((($s.tabs[] | select(.tab_id == $p.tab_id)),
-           ($s.workspaces[] | select(.workspace_id == $p.workspace_id)))
-          | .label | strings | select(length > 0))') || {
-    echo "herdr: cannot resolve session label for $HERDR_PANE_ID" >&2
+  name=$(herdr api snapshot | python3 -I -c '
+import json, os, re, sys
+from pathlib import Path
+
+lib, pane_id = sys.argv[1:]
+snapshot = json.load(sys.stdin)["result"]["snapshot"]
+pane = next(p for p in snapshot["panes"] if p["pane_id"] == pane_id)
+agent = pane.get("agent_session") or {}
+sid = os.environ.get("CLAUDE_CODE_SESSION_ID") or os.environ.get("CLAUDE_SESSION_ID") or agent.get("value")
+name = ""
+if sid and pane.get("agent") in (None, "claude"):
+    sys.path.insert(0, lib)
+    import scope_cards
+    if scope_cards.SID.fullmatch(sid):
+        import cto_usage
+        try:
+            name = scope_cards.name_from_transcript(cto_usage.transcript(sid))
+        except OSError:
+            pass
+        name = name or (scope_cards.read(sid) or {}).get("name")
+name = (name or "").strip() or (agent.get("title") or "").strip()
+if not name:
+    tab = next((t for t in snapshot["tabs"] if t["tab_id"] == pane.get("tab_id")), {})
+    name = (tab.get("label") or "").strip()
+    if re.fullmatch(r"(?:new )?(?:tab|shell|terminal|bash|zsh|fish|claude|codex)?[ #0-9-]*", name, re.I):
+        folder = Path(pane.get("cwd") or os.getcwd()).name or "root"
+        short = pane_id if len(pane_id) <= 16 else pane_id[-8:]
+        name = f"{folder}-{short}"
+print(name)
+' "$(dirname "${BASH_SOURCE[0]}")" "$HERDR_PANE_ID") || {
+    echo "herdr: cannot resolve session name for $HERDR_PANE_ID" >&2
     return 1
   }
 
