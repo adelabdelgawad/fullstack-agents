@@ -8,6 +8,7 @@ import json
 import os
 import re
 import socket
+import ssl
 import threading
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -74,11 +75,11 @@ def validate(body):
         raw = "http://" + raw
     try:
         url = urlsplit(raw)
-        port = url.port or 80
+        port = url.port or (443 if url.scheme == "https" else 80)
     except ValueError:
         raise ValueError("the URL's port must be 1-65535") from None
-    if url.scheme != "http":
-        raise ValueError("paste the host's dashboard URL, starting http://")
+    if url.scheme not in ("http", "https"):
+        raise ValueError("paste the host's dashboard URL, starting http:// or https://")
     host = url.hostname or ""
     if not HOST_RE.match(host) or len(host) > 253:
         raise ValueError("the URL needs an IP address or host name")
@@ -98,28 +99,36 @@ def _slug(label, taken):
     return slug
 
 
-def probe(host, port, token):
+def connection(node, timeout):
+    client = http.client.HTTPSConnection if node.get("tls") else http.client.HTTPConnection
+    return client(node["host"], node["port"], timeout=timeout)
+
+
+def probe(host, port, token, tls=False):
     """'' when the host answers with this token, else why not."""
     try:
-        conn = http.client.HTTPConnection(host, port, timeout=TIMEOUT_S)
+        conn = connection(dict(host=host, port=port, tls=tls), TIMEOUT_S)
         conn.request("GET", "/api/herdr", headers={"Cookie": f"fsa_t={token}"})
         status = conn.getresponse().status
         conn.close()
     except (OSError, http.client.HTTPException) as exc:
         return f"unreachable: {exc}"
-    if status == 403:
+    if status in (401, 403):
         return "the host refused this token"
     return "" if status == 200 else f"the host answered HTTP {status}"
 
 
 def add(body):
     label, host, port, token = validate(body)
-    error = probe(host, port, token)
+    tls = str(body["url"]).strip().lower().startswith("https://")
+    error = probe(host, port, token, tls)
     if error:
         raise ConnectionError(error)
     with _lock:
         nodes = [n for n in load() if not (n["host"] == host and n["port"] == port)]
         node = {"id": _slug(label, {n["id"] for n in nodes}), "label": label, "host": host, "port": port, "token": token}
+        if tls:
+            node["tls"] = True
         _save([*nodes, node])
     return public([node])[0]
 
@@ -159,7 +168,7 @@ def forward(handler, node, rest, query, body=None):
         headers["Accept"] = handler.headers["Accept"]
     streaming = rest in STREAM_PATHS
     try:
-        conn = http.client.HTTPConnection(node["host"], node["port"], timeout=None if streaming else 15)
+        conn = connection(node, None if streaming else 15)
         conn.request(handler.command, target, body=body, headers=headers)
         resp = conn.getresponse()
     except (OSError, http.client.HTTPException) as exc:
@@ -217,14 +226,17 @@ def tunnel_websocket(handler, node, rest, query):
 
 
 def _tunnel(handler, node, rest, query):
+    scheme = "https" if node.get("tls") else "http"
     hostport = f"{node['host']}:{node['port']}"
     key = handler.headers.get("Sec-WebSocket-Key", "")
     query = "&".join(p for p in query.split("&") if p and not p.startswith("t=")) if query else ""
     request = (f"GET {rest}{'?' + query if query else ''} HTTP/1.1\r\nHost: {hostport}\r\nUpgrade: websocket\r\n"
                f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n"
-               f"Origin: http://{hostport}\r\nCookie: fsa_t={node['token']}\r\n\r\n")
+               f"Origin: {scheme}://{hostport}\r\nCookie: fsa_t={node['token']}\r\n\r\n")
     try:
         upstream = socket.create_connection((node["host"], node["port"]), timeout=TIMEOUT_S)
+        if node.get("tls"):
+            upstream = ssl.create_default_context().wrap_socket(upstream, server_hostname=node["host"])
         upstream.sendall(request.encode())
         upstream.settimeout(None)
     except OSError as exc:

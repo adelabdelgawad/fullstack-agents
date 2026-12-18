@@ -10,7 +10,7 @@ style, API call, poll interval, localStorage key and keyboard shortcut stays as 
 |---|---|
 | Source | `dashboard/` at the repository root (outside the plugin, so `node_modules` never ships) |
 | Build | `npm run build` = `tsc -b && vite build`; output committed to `plugins/fullstack-agents/scripts/lib/dashboard-react/` as `index.html`, `app.js`, `app.css` (fixed names, no hashes) |
-| Serving | `fsa-dashboard` serves the React `index.html` at `/`, `/next` and `/next/` (one token and cookie), assets at `/next/app.js` and `/next/app.css`; `ui_stamp` is the newest mtime of those three files, so open pages reload after an update |
+| Serving | `fsa-dashboard` serves the React `index.html` at `/`, `/next` and `/next/` (admin token or password session), assets at `/next/app.js` and `/next/app.css`; `ui_stamp` is the newest mtime of those three files, so open pages reload after an update |
 | xterm | Loaded from the existing vendored globals `/static/xterm/*` (5.5.0); `@xterm/xterm@5.5.0` and addons are types-only devDependencies |
 | Fonts | Existing `/static/fonts/*` routes |
 | CSS | The `<style>` block of `dashboard.html` and `fleet.css` copied verbatim to `dashboard/src/styles/`; global class names, no CSS modules |
