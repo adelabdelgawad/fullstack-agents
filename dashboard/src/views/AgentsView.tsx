@@ -1,8 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import { atoms } from "../state/atoms";
+import { useState } from "react";
+import { Sessions } from "./agents-t3/Sessions";
 import { RetroButton } from "../components/RetroControls";
 import { fleetCompare, fleetMatches } from "../lib/cards";
-import { setFavOnly, setFleet } from "../state";
+import { closePanel, setFavOnly, setFleet } from "../state";
 import { FleetOptions } from "./agents/FleetToolbar";
 import { Orchestrators } from "./agents/Orchestrators";
 
@@ -50,6 +52,10 @@ export function AgentsActions() {
 }
 
 export function AgentsView() {
+  const openKey = useAtomValue(atoms.openKey);
+  const [grid, setGrid] = useState(false);
+  const node = useAtomValue(atoms.node);
+  const wall = useAtomValue(atoms.wall);
   const state = useAtomValue(atoms.state);
   const favouriteOnly = useAtomValue(atoms.favOnly);
   const fleet = useAtomValue(atoms.fleet);
@@ -58,5 +64,21 @@ export function AgentsView() {
   const cards = pool
     .filter((card) => fleetMatches(card, fleet))
     .sort((left, right) => fleetCompare(left, right, fleet));
-  return <Orchestrators cards={cards} />;
+  if (wall) return <Orchestrators cards={cards} />;
+  if (grid || openKey)
+    return (
+      <>
+        <button
+          className="back-sessions"
+          onClick={() => {
+            closePanel();
+            setGrid(false);
+          }}
+        >
+          Sessions
+        </button>
+        <Orchestrators cards={cards} />
+      </>
+    );
+  return <Sessions key={node} cards={cards} repo={state.repo} showCards={() => setGrid(true)} />;
 }

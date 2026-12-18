@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fleetCompare, fleetMatches } from "../../lib/cards";
 import type { Card, DashState } from "../../lib/types";
 import { store } from "../../state";
-import { AgentsActions } from "../AgentsView";
+import { AgentsActions, AgentsView } from "../AgentsView";
 import { FleetTiles } from "./FleetTiles";
 import { OrcCard } from "./OrcCard";
 import { Orchestrators } from "./Orchestrators";
@@ -73,6 +73,67 @@ describe("fleet UI Python parity", () => {
     host.remove();
   });
 
+  // Session navigation
+  it("selects a session and shows its action, open work and blockers", () => {
+    const lead = {
+      id: "b",
+      name: "Beta",
+      state: "working",
+      action_running: true,
+      action: "Compile",
+      action_at: 1999999990,
+      task_tracking: {
+        items: [
+          { status: "pending", title: "Build app" },
+          { status: "done", title: "Old task" },
+        ],
+        session_state: { questions: [{ text: "Which build?" }] },
+      },
+    };
+    const beta = card({ title: "Beta", key: "b", sessions: [lead], now: [lead] });
+    store.set({ favOnly: false, state: dash([card(), beta]) });
+    render(<AgentsView />);
+    const click = (name: string) =>
+      act(() =>
+        Array.from(host.querySelectorAll<HTMLButtonElement>(".session-row button[aria-current]"))
+          .find((row) => row.textContent?.includes(name))!
+          .click(),
+      );
+    click("Search");
+    click("Beta");
+    const footer = host.querySelector("footer")!;
+    expect(footer.textContent).toContain("Working · 10s");
+    for (const label of ["Compile", "Build app", "Which build?"]) expect(footer.textContent).toContain(label);
+    expect(footer.textContent).not.toContain("Old task");
+    click("Search");
+    expect(host.querySelector("footer")!.textContent).not.toContain("Compile");
+  });
+
+  it("combines favourite and search filters and collapses after mobile selection", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    try {
+      store.set({ favOnly: false, state: dash([card({ favourite: true }), card({ title: "Other", key: "b" })]) });
+      render(<AgentsView />);
+      act(() => host.querySelector<HTMLButtonElement>('[title="Favourites only"]')!.click());
+      expect(host.querySelectorAll(".session-row")).toHaveLength(1);
+      const input = host.querySelector("input")!;
+      const search = (value: string) =>
+        act(() => {
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+      search("Other");
+      expect(host.textContent).toContain("No matching");
+      search("Search");
+      act(() => host.querySelector<HTMLButtonElement>(".session-row button")!.click());
+      expect(host.querySelector("nav")).toBeNull();
+      act(() => host.querySelector<HTMLButtonElement>('[aria-label="Sessions"]')!.click());
+      expect(host.querySelector("nav")).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+      store.set({ favOnly: false });
+    }
+  });
   it("orchestrator_card_shows_context_compactions_cost_and_git", () => {
     const usage = {
       fill: 0.93,
