@@ -54,8 +54,8 @@ Teammates use **Share link** or https://smhucm.andalusiagroup.net:8766/ with no 
 Prefer direct TLS on 8766. It leaves the existing andalusia-assist nginx on 80/443 alone.
 Before exposing the listener, change the bootstrap administrator password locally with
 `fsa-dashboard user passwd adel`. The initial username and password are both `adel`.
-Anyone reaching the host can claim that password until it is changed. If logging in
-with the default, set a new password immediately. Token access bypasses this step.
+Only a direct loopback connection can use the default. Remote password logins
+remain disabled until the default changes. Token access bypasses this step.
 
 ```sh
 fsa-dashboard tls set --cert /home/adel/workspace/ucm/docker/nginx/ssl/cert.pem --key /home/adel/workspace/ucm/docker/nginx/ssl/key.pem
@@ -74,8 +74,8 @@ Keep unencrypted traffic on a protected network.
 Admins can open **Users** to create Limited or Admin accounts, issue a one-time
 password, disable or remove an account. Reset also re-enables a disabled account.
 Deliver the temporary password privately. A password login must replace it before
-viewing data. Limited accounts have read access including transcripts, documents,
-history and diffs. Only give accounts to people trusted to see repository content.
+viewing data. Limited accounts can read board transcripts and history. Document,
+file, reply preview and diff endpoints require admin access. Only give accounts to people trusted to see repository content.
 Admin accounts can operate terminals and control the host.
 
 ```sh
@@ -87,12 +87,15 @@ fsa-dashboard user role sadek limited
 fsa-dashboard user remove sadek
 ```
 
-Passwords entered through the CLI are permanent. The private account file is
+CLI password changes preserve disabled status. The last enabled admin cannot be
+disabled, removed or demoted. Passwords entered through the CLI are permanent. The private account file is
 `~/.local/state/fsa-dashboard/users.json`. Password sessions expire after eight
 idle hours or seven days total and on server restart. Changes to credentials or
-roles revoke existing sessions. Logout clears this browser's cookies. To revoke
-the shared admin token, stop the server, remove only the repository's
-`$(git rev-parse --git-common-dir)/fsa-team/dashboard.token` and start again.
+roles revoke existing sessions. Logout clears this browser's cookies. Token links create browser
+sessions with the same time limits. Account changes invalidate all token-link
+sessions. The shared machine credential remains valid until rotated.
+Run `fsa-dashboard rotate-token` in the repository to rotate it without a restart.
+Retrieve the replacement link with `fsa-dashboard status`.
 Update linked hosts and scripts with the new token. Re-link dashboard nodes using the HTTPS token URL when switching to TLS. Legacy HTTP clients must
 use HTTPS and trust the certificate when connecting directly to a TLS listener.
 
@@ -105,7 +108,6 @@ directives to the container's read-only certificate mounts. Map
 `host.docker.internal:host-gateway` in the container's extra_hosts. For host-native
 nginx replace that upstream with `127.0.0.1:8766`. Run the dashboard in HTTP mode,
 restrict 8766 to the proxy, and set `FSA_DASHBOARD_TRUSTED_PROXIES` to the actual
-proxy source IP seen by the dashboard (comma-separated exact IPs, defaults
-`127.0.0.1,::1`). The proxy must overwrite forwarded headers and preserve Host.
+proxy source IP seen by the dashboard (comma-separated exact IPs, none trusted by default). The proxy must overwrite forwarded headers and preserve Host.
 Validate with nginx -t before a separately authorized reload. The teammate URL
 for this optional topology is https://smhucm.andalusiagroup.net/.
