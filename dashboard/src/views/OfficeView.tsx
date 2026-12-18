@@ -1,3 +1,5 @@
+import { useAtomValue } from "@effect/atom-react";
+import { atoms } from "../state/atoms";
 import { goTo } from "../navigation";
 import { useLayoutEffect, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import type { Card, DashState } from "../lib/types";
@@ -5,7 +7,7 @@ import { InfoTab, RunsList, prepareRunLog } from "../panel/InfoTab";
 import { WithSidebar } from "../panel/SessionSidebar";
 import { CardTerminal } from "../terminal/CardTerminal";
 import { IssuesPanel } from "./office/IssuesPanel";
-import { closePanel, focusNode, openCard, store, toggleFavourite, useStore } from "../store";
+import { closePanel, focusNode, openCard, store, toggleFavourite } from "../state";
 import { AgentTabsProvider, type AgentTab } from "./paperclip/AgentTabs";
 import { AssistChat, ctoCard } from "./office/AssistChat";
 import { openNewSession } from "../terminal/HerdrOverlay";
@@ -317,7 +319,7 @@ const officeFullscreen = (event: MouseEvent<HTMLElement>) => {
 function OfficeBuilding({ hosts }: { hosts: OfficeHost[] }) {
   const model = useOfficeBuilding(hosts);
   const { go } = model;
-  const state = useStore((s) => s.state);
+  const state = useAtomValue(atoms.state);
   const render = (tab: AgentTab, agentId: string, close: () => void) => agentTab(model, state, tab, agentId, close);
   const [roster, setRoster] = useState<HTMLElement | null>(null);
   const [pane, setPane] = useState<HTMLElement | null>(null);
@@ -467,7 +469,7 @@ function OfficeMenus({ model }: { model: BuildingModel }) {
 }
 
 function OfficeDialogs({ model }: { model: BuildingModel }) {
-  const focusedCards = useStore((s) => s.state?.cards);
+  const focusedCards = useAtomValue(atoms.snapshot, (s) => s.state?.cards);
   const { chat, setChat, office, usage, setUsage, history, setHistory, agentSettings, setAgentSettings } = model;
   return (
     <>

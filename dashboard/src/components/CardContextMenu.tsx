@@ -1,8 +1,10 @@
+import { useAtomValue } from "@effect/atom-react";
+import { atoms } from "../state/atoms";
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from "react";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { copyText } from "../lib/clipboard";
 import { esc } from "../lib/format";
-import { closeCtx, load, openCard, openCtx, store, toast, toggleFavourite, useStore } from "../store";
+import { closeCtx, load, openCard, openCtx, store, toast, toggleFavourite } from "../state";
 import { openHerdrConfirm, openHerdrContextMenu } from "../terminal/HerdrOverlay";
 
 const cardPane = (card: HTMLElement): string => (store.get().state?.session_panes || {})[card.dataset.sid || ""] || "";
@@ -120,7 +122,7 @@ function onMenuClick(card: HTMLElement | undefined, e: ReactMouseEvent<HTMLDivEl
 }
 
 export function CardContextMenu() {
-  const ctx = useStore((s) => s.ctx);
+  const ctx = useAtomValue(atoms.ctx);
   const ref = useRef<HTMLDivElement>(null);
   const last = useRef<MenuView | null>(null);
   useCtxListeners();

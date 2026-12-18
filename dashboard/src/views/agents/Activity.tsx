@@ -1,5 +1,7 @@
+import { useAtomValue } from "@effect/atom-react";
+import { atoms } from "../../state/atoms";
 import type { Card } from "../../lib/types";
-import { openCard, useStore } from "../../store";
+import { openCard } from "../../state";
 
 interface ActivityItem {
   at: number;
@@ -19,8 +21,8 @@ function time(at: number): string {
 }
 
 export function Activity() {
-  const state = useStore((value) => value.state);
-  const feed = useStore((value) => value.fleet.feed);
+  const state = useAtomValue(atoms.state);
+  const feed = useAtomValue(atoms.snapshot, (value) => value.fleet.feed);
   if (!feed) return null;
   const items = (state?.activity || []) as ActivityItem[];
   const known = new Set((state?.cards || []).map((card) => card.key));
@@ -66,7 +68,7 @@ function ActivityRow({ item, open }: { item: ActivityItem; open: boolean }) {
 }
 
 export function CardActivity({ card }: { card: Card }) {
-  const items = ((useStore((value) => value.state?.activity) || []) as ActivityItem[])
+  const items = ((useAtomValue(atoms.snapshot, (value) => value.state?.activity) || []) as ActivityItem[])
     .filter((item) => item.key === card.key)
     .slice(0, 20);
   return items.length ? (

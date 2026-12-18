@@ -1,3 +1,5 @@
+import { useAtomValue } from "@effect/atom-react";
+import { atoms } from "../state/atoms";
 import { goTo } from "../navigation";
 import { Fragment, useState } from "react";
 import { SessionTurns } from "../panel/HistoryTab";
@@ -5,7 +7,7 @@ import { RetroCard, RetroInput } from "../components/RetroControls";
 import type { HistoryEntry } from "../lib/types";
 import { STATE_TEXT } from "../lib/cards";
 import { ago, fmtCost, fmtTokens, modelFamily, modelShort } from "../lib/format";
-import { openCard, setFleet, store, useStore } from "../store";
+import { openCard, setFleet, store } from "../state";
 import { FleetTiles, SummaryToggle } from "./agents/FleetTiles";
 
 const rowKey = (h: HistoryEntry) => `${h.parent || ""}/${h.id}`;
@@ -150,8 +152,8 @@ export function SessionsTable({
 }
 
 export function HistoryView() {
-  const history = useStore((s) => s.state?.history) || [];
-  const raw = useStore((s) => s.fleet.text);
+  const history = useAtomValue(atoms.snapshot, (s) => s.state?.history) || [];
+  const raw = useAtomValue(atoms.snapshot, (s) => s.fleet.text);
   const text = raw.toLowerCase();
   const hit = (h: HistoryEntry) => !text || `${h.name} ${h.branch} ${h.model}`.toLowerCase().includes(text);
   const leads = new Set(history.filter((h) => !h.parent && hit(h)).map((h) => h.id));

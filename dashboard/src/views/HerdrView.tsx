@@ -1,5 +1,7 @@
+import { useAtomValue } from "@effect/atom-react";
+import { atoms } from "../state/atoms";
 import { useEffect, useRef } from "react";
-import { loadHerdr, useStore } from "../store";
+import { loadHerdr } from "../state";
 import type { HerdrState } from "../lib/types";
 import { closeHerdrClient, showHerdrClient } from "../terminal/herdrClient";
 import { HerdrTabs } from "./HerdrTabs";
@@ -60,7 +62,7 @@ function HerdrClient({
 }
 
 export function HerdrView({ active }: { active: boolean }) {
-  const herdrData = useStore((state) => state.herdrData);
+  const herdrData = useAtomValue(atoms.herdrData);
   // A host that cannot open a terminal (Windows without pywinpty) says why instead of starting the client.
   const problem = herdrData?.terminal_problem ?? "";
   const running = Boolean(herdrData?.running) && !problem;

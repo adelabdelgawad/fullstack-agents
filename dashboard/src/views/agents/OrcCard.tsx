@@ -1,3 +1,5 @@
+import { useAtomValue } from "@effect/atom-react";
+import { atoms } from "../../state/atoms";
 import { RetroCard } from "../../components/RetroControls";
 import {
   activeStep,
@@ -13,7 +15,7 @@ import { ago, fmtCost, fmtTokens, modelFamily, modelShort } from "../../lib/form
 import { lastPara, toolLine } from "../../lib/markup";
 import { sessionTodos } from "../../lib/taskStatus";
 import type { Card, Session } from "../../lib/types";
-import { openCard, store, toggleFavourite, useStore } from "../../store";
+import { openCard, store, toggleFavourite } from "../../state";
 import { Sparkline } from "./FleetTiles";
 import { WorkerSquares } from "./Workers";
 import { cardTpm } from "./tpm";
@@ -38,9 +40,9 @@ export function orcState(card: Card): OrcState {
 }
 
 export function orcPlan(card: Card): OrcPlanData | null {
-  const tracking = card.sessions
-    .map(sessionTodos)
-    .find((item) => item && !item.error && item.total) as Record<string, any> | undefined;
+  const tracking = card.sessions.map(sessionTodos).find((item) => item && !item.error && item.total) as
+    | Record<string, any>
+    | undefined;
   if (tracking) {
     const active = tracking.items.find(
       (item: Record<string, unknown>) => item.is_active === true && Date.parse(String(item.active_until)) > Date.now(),
@@ -350,7 +352,7 @@ function RespondButton({ card }: { card: Card }) {
 }
 
 export function OrcCard({ card }: { card: Card }) {
-  const openKey = useStore((state) => state.openKey);
+  const openKey = useAtomValue(atoms.openKey);
   const state = orcState(card),
     plan = orcPlan(card),
     workers = orcWorkers(card),

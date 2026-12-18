@@ -1,3 +1,5 @@
+import { useAtomValue } from "@effect/atom-react";
+import { atoms } from "../state/atoms";
 import { getJson, nodeUrl } from "../lib/api";
 import { retroCardHtml } from "../components/retroMarkup";
 import { RetroCard } from "../components/RetroControls";
@@ -6,7 +8,7 @@ import { cardAgents, FLAG_TEXT, STATE_TEXT } from "../lib/cards";
 import { ago, esc, fmtCost, fmtTokens, modelFamily, modelShort } from "../lib/format";
 import { lastPara, mdHtml, saidHtml } from "../lib/markup";
 import type { Card, DashState, Session, SessionQuestion } from "../lib/types";
-import { store, useStore } from "../store";
+import { store } from "../state";
 import { openAgent } from "../components/OutDialog";
 import { COPY_ICON, copyDoc, resumeHtml } from "./docs";
 import { allLiveItems, liveHtml, liveSets, liveTotal } from "./RunCards";
@@ -603,7 +605,7 @@ function clickInfo(event: React.MouseEvent, card: Card, state: DashState, root: 
 // The agent window's Runs tab: the card's worker and audit runs, always listed; a click opens result and log.
 export function RunsList({ card, state }: { card: Card; state: DashState }) {
   const root = useRef<HTMLDivElement>(null),
-    openRun = useStore((s) => s.openRun);
+    openRun = useAtomValue(atoms.openRun);
   useEffect(() => syncLog(card, openRun), [card, openRun]);
   if (!card.runs.length) return <p className="am-dim office-tasks-empty">No worker or audit runs for this session.</p>;
   return (

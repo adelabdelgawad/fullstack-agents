@@ -1,8 +1,10 @@
+import { useAtomValue } from "@effect/atom-react";
+import { atoms } from "../state/atoms";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { RetroButton } from "../components/RetroControls";
 import { getJson, postJson } from "../lib/api";
-import { openCard, useStore } from "../store";
+import { openCard } from "../state";
 import { needsHuman } from "../lib/cards";
 import "../styles/decisions.css";
 
@@ -91,7 +93,7 @@ function Question({ item, board, submit, busy }: { item: Card; board: Board; sub
 }
 
 function Inbox({ close }: { close: () => void }) {
-  const cards = useStore((s) => s.state?.cards);
+  const cards = useAtomValue(atoms.snapshot, (s) => s.state?.cards);
   const waiting = cards?.filter(needsHuman) ?? [];
   const dialog = useRef<HTMLDialogElement>(null);
   const [board, setBoard] = useState<Board>();
@@ -249,7 +251,7 @@ function Inbox({ close }: { close: () => void }) {
 
 export function DecisionInbox({ trigger }: { trigger?: React.Ref<HTMLButtonElement> } = {}) {
   const [open, setOpen] = useState(false);
-  const node = useStore((s) => s.node);
+  const node = useAtomValue(atoms.node);
   return (
     <>
       {trigger ? (

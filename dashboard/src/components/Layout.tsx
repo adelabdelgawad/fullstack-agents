@@ -1,3 +1,5 @@
+import { useAtomValue } from "@effect/atom-react";
+import { atoms } from "../state/atoms";
 import { createPortal } from "react-dom";
 import { createContext, useContext, useState, useEffect, useRef, type ReactNode } from "react";
 import { DecisionInbox } from "../views/DecisionInbox";
@@ -5,7 +7,7 @@ import { HostsButton, NodeSelect } from "./Hosts";
 import { RetroButton } from "./RetroControls";
 import { openNewSession } from "../terminal/HerdrOverlay";
 import type { DashState } from "../lib/types";
-import { setWall, useStore } from "../store";
+import { setWall } from "../state";
 import { Link } from "@tanstack/react-router";
 import { usePage, type Page } from "../navigation";
 
@@ -95,10 +97,10 @@ export function Layout({ actions, children }: { actions?: ReactNode; children: R
   );
   const [target, setTarget] = useState<HTMLDivElement | null>(null);
   const view = usePage();
-  const wall = useStore((state) => state.wall);
-  const state = useStore((storeState) => storeState.state);
-  const offline = useStore((storeState) => storeState.offline);
-  const host = useStore((storeState) =>
+  const wall = useAtomValue(atoms.wall);
+  const state = useAtomValue(atoms.state);
+  const offline = useAtomValue(atoms.offline);
+  const host = useAtomValue(atoms.snapshot, (storeState) =>
     storeState.node ? (storeState.nodes.find((n) => n.id === storeState.node)?.label ?? storeState.node) : "",
   );
   const links = <ViewLinks view={view} state={state} />;

@@ -1,7 +1,9 @@
+import { useAtomValue } from "@effect/atom-react";
+import { atoms } from "../state/atoms";
 import { useEffect, useRef, useState } from "react";
 import { nodeUrl } from "../lib/api";
 import type { HerdrState } from "../lib/types";
-import { focusNode, load, store, useStore } from "../store";
+import { focusNode, load, store } from "../state";
 
 export const SESSION_ENGINES = {
   claude: ["Claude", "Opens a new tab in the space and runs cc -n '<name>'"],
@@ -52,7 +54,12 @@ export function PathPicker({ node, start, pick }: { node: string; start: string;
   return (
     <div className="path-picker" role="group" aria-label="Choose a folder">
       <div className="path-picker-head">
-        <button type="button" disabled={!listing?.parent} onClick={() => listing?.parent && open(listing.parent)} aria-label="Parent folder">
+        <button
+          type="button"
+          disabled={!listing?.parent}
+          onClick={() => listing?.parent && open(listing.parent)}
+          aria-label="Parent folder"
+        >
           ..
         </button>
         <span>{listing?.path || "…"}</span>
@@ -92,8 +99,8 @@ function createdSpace(result: unknown, before: Set<string>): string {
 
 /** New session: the node, then a workspace on it (existing, or a new one at a folder picked there), agent and name. */
 export function NewSessionModal({ action, close }: { action: Action; close: () => void }) {
-  const focused = useStore((s) => s.node);
-  const nodes = useStore((s) => s.nodes);
+  const focused = useAtomValue(atoms.node);
+  const nodes = useAtomValue(atoms.nodes);
   const [node, setNode] = useState(focused);
   const [herdr, setHerdr] = useState<HerdrState | null>(null);
   const [herdrError, setHerdrError] = useState("");
@@ -114,7 +121,10 @@ export function NewSessionModal({ action, close }: { action: Action; close: () =
         setHerdr(data);
         const spaces = (data.workspaces || []) as Record<string, unknown>[];
         const panes = (data.panes || []) as Record<string, unknown>[];
-        const current = field(panes.find((pane) => field(pane, "pane_id") === data.focused_pane_id), "workspace_id");
+        const current = field(
+          panes.find((pane) => field(pane, "pane_id") === data.focused_pane_id),
+          "workspace_id",
+        );
         setSpace(data.running && spaces.length ? current || field(spaces[0], "workspace_id") : NEW_SPACE);
       })
       .catch((err: Error) => live && setHerdrError(err.message));
@@ -122,7 +132,7 @@ export function NewSessionModal({ action, close }: { action: Action; close: () =
       live = false;
     };
   }, [node]);
-  const spaces = ((herdr?.workspaces || []) as Record<string, unknown>[]);
+  const spaces = (herdr?.workspaces || []) as Record<string, unknown>[];
   const running = Boolean(herdr?.running);
   const fail = (message: string) => {
     const el = root.current?.querySelector<HTMLElement>(".herdr-modal-error");
@@ -130,14 +140,18 @@ export function NewSessionModal({ action, close }: { action: Action; close: () =
   };
   const submit = async (form: HTMLFormElement) => {
     const name = (form.elements.namedItem("name") as HTMLInputElement).value.trim();
-    if (!name || name.length > 80 || name.startsWith("-")) return fail('Name must be 1–80 characters and not start with "-"');
+    if (!name || name.length > 80 || name.startsWith("-"))
+      return fail('Name must be 1–80 characters and not start with "-"');
     if (space === NEW_SPACE && !path.startsWith("/")) return fail("Pick the workspace folder (an absolute path)");
     setBusy(true);
     const owner = root.current;
     focusNode(node);
     let workspace = space;
     if (space === NEW_SPACE) {
-      const label = ((form.elements.namedItem("space-label") as HTMLInputElement).value.trim() || baseName(path)).slice(0, 80);
+      const label = ((form.elements.namedItem("space-label") as HTMLInputElement).value.trim() || baseName(path)).slice(
+        0,
+        80,
+      );
       const before = spaceIds(herdr);
       const made = await action("workspace.create", { label, cwd: path }, owner);
       workspace = made.ok ? createdSpace(made.result, before) : "";
@@ -155,7 +169,12 @@ export function NewSessionModal({ action, close }: { action: Action; close: () =
   };
   return (
     <div className="herdr-modal-backdrop" ref={root}>
-      <div className="herdr-modal new-session-modal" role="dialog" aria-modal="true" aria-labelledby="new-session-title">
+      <div
+        className="herdr-modal new-session-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="new-session-title"
+      >
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -178,7 +197,11 @@ export function NewSessionModal({ action, close }: { action: Action; close: () =
           )}
           <label>
             agent
-            <select name="engine" value={engine} onChange={(event) => setEngine(event.currentTarget.value as typeof engine)}>
+            <select
+              name="engine"
+              value={engine}
+              onChange={(event) => setEngine(event.currentTarget.value as typeof engine)}
+            >
               {Object.entries(SESSION_ENGINES).map(([key, value]) => (
                 <option key={key} value={key}>
                   {value[0]}
@@ -192,7 +215,12 @@ export function NewSessionModal({ action, close }: { action: Action; close: () =
           </label>
           <label>
             workspace
-            <select name="space" value={space} disabled={!herdr || !running} onChange={(event) => setSpace(event.currentTarget.value)}>
+            <select
+              name="space"
+              value={space}
+              disabled={!herdr || !running}
+              onChange={(event) => setSpace(event.currentTarget.value)}
+            >
               {spaces.map((workspace) => (
                 <option key={field(workspace, "workspace_id")} value={field(workspace, "workspace_id")}>
                   {field(workspace, "label") || field(workspace, "workspace_id")}
@@ -205,7 +233,12 @@ export function NewSessionModal({ action, close }: { action: Action; close: () =
             <>
               <label>
                 workspace name
-                <input name="space-label" maxLength={80} autoComplete="off" placeholder={path ? baseName(path) : "the folder name"} />
+                <input
+                  name="space-label"
+                  maxLength={80}
+                  autoComplete="off"
+                  placeholder={path ? baseName(path) : "the folder name"}
+                />
               </label>
               <label htmlFor="new-space-path">folder</label>
               <div className="path-row">

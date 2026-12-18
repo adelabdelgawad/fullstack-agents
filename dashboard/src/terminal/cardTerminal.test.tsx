@@ -5,10 +5,11 @@ import { createRoot } from "react-dom/client";
 import type { Card } from "../lib/types";
 
 const fake = vi.hoisted(() => ({ value: {} as Record<string, unknown>, loadHerdr: vi.fn(async () => {}) }));
-vi.mock("../store", () => ({
-  useStore: (select: (value: Record<string, unknown>) => unknown) => select(fake.value),
+vi.mock("../state", () => ({
   loadHerdr: fake.loadHerdr,
 }));
+vi.mock("../state/atoms", () => ({ atoms: { state: "state", herdrData: "herdrData" } }));
+vi.mock("@effect/atom-react", () => ({ useAtomValue: (key: string) => fake.value[key] }));
 vi.mock("./liveTerminal", () => ({ mountTerminal: () => {}, stopTerminal: () => {} }));
 
 it("fetches the pane list again when the session's own pane is not in it, once", async () => {

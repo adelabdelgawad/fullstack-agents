@@ -1,4 +1,4 @@
-import { onStateLoaded, store } from "../../store";
+import { onStateLoaded, store } from "../../state";
 
 export const fleetTpm: number[] = [];
 export const cardTpm = new Map<string, number[]>();

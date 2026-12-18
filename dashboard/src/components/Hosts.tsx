@@ -1,6 +1,8 @@
+import { useAtomValue } from "@effect/atom-react";
+import { atoms } from "../state/atoms";
 import { createPortal } from "react-dom";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { focusNode, reloadNodes, useStore } from "../store";
+import { focusNode, reloadNodes } from "../state";
 
 async function postNodes(path: string, body: unknown): Promise<string> {
   const response = await fetch(path, {
@@ -13,9 +15,9 @@ async function postNodes(path: string, body: unknown): Promise<string> {
 
 /** Which dashboard every view shows: this host or a linked one. */
 export function NodeSelect() {
-  const node = useStore((s) => s.node);
-  const nodes = useStore((s) => s.nodes);
-  const nodeStates = useStore((s) => s.nodeStates);
+  const node = useAtomValue(atoms.node);
+  const nodes = useAtomValue(atoms.nodes);
+  const nodeStates = useAtomValue(atoms.nodeStates);
   if (!nodes.length) return null;
   return (
     <label className="node-select" title="The host every view shows">
@@ -35,8 +37,8 @@ export function NodeSelect() {
 
 /** Link another host's dashboard by its full URL (with ?t= token), list the links and remove one. */
 export function HostsDialog({ close }: { close: () => void }) {
-  const nodes = useStore((s) => s.nodes);
-  const nodeStates = useStore((s) => s.nodeStates);
+  const nodes = useAtomValue(atoms.nodes);
+  const nodeStates = useAtomValue(atoms.nodeStates);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const first = useRef<HTMLInputElement>(null);
@@ -83,7 +85,12 @@ export function HostsDialog({ close }: { close: () => void }) {
                     {n.host}:{n.port}
                     {nodeStates[n.id]?.offline ? " · offline" : ""}
                   </span>
-                  <button type="button" className="danger" onClick={() => void remove(n.id)} aria-label={`Remove ${n.label}`}>
+                  <button
+                    type="button"
+                    className="danger"
+                    onClick={() => void remove(n.id)}
+                    aria-label={`Remove ${n.label}`}
+                  >
                     remove
                   </button>
                 </li>
@@ -106,8 +113,8 @@ export function HostsDialog({ close }: { close: () => void }) {
             />
           </label>
           <p className="herdr-modal-note">
-            Paste the URL its dashboard opens with. The token is kept on this host and never sent back to the browser. Traffic to the linked host is plain HTTP, so link
-            hosts on a trusted network or through a tunnel.
+            Paste the URL its dashboard opens with. The token is kept on this host and never sent back to the browser.
+            Traffic to the linked host is plain HTTP, so link hosts on a trusted network or through a tunnel.
           </p>
           <div className="herdr-modal-error" aria-live="polite">
             {error}

@@ -1,10 +1,12 @@
+import { useAtomValue } from "@effect/atom-react";
+import { atoms } from "../state/atoms";
 import { goTo, currentPage } from "../navigation";
 import type { MouseEvent } from "react";
-import { dismissToast, openCard, useStore } from "../store";
-import type { Toast } from "../store";
+import { dismissToast, openCard } from "../state";
+import type { Toast } from "../state";
 
 export function Toasts() {
-  const toasts = useStore((s) => s.toasts);
+  const toasts = useAtomValue(atoms.toasts);
   return (
     <div id="toasts" aria-live="polite">
       {toasts.map((t) => (

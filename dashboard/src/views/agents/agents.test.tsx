@@ -1,8 +1,9 @@
+import { DashboardState } from "../../state/DashboardState";
 import { act } from "react-dom/test-utils";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Card, DashState } from "../../lib/types";
-import { store } from "../../store";
+import { store } from "../../state";
 import { OrcCard, orcPlan } from "./OrcCard";
 import { Orchestrators } from "./Orchestrators";
 import { WorkerSquares } from "./Workers";
@@ -36,7 +37,7 @@ let root: Root;
 let host: HTMLDivElement;
 
 function render(node: React.ReactNode): HTMLElement {
-  act(() => root.render(node));
+  act(() => root.render(<DashboardState>{node}</DashboardState>));
   return host;
 }
 
@@ -83,7 +84,13 @@ describe("agents view renderers", () => {
     expect(html).toContain("4 modified");
     expect(html).toContain("worktree");
     expect(html).toContain("orchestrator · claude");
-    act(() => root.render(<OrcCard card={card({ usage: { fill: 0.1, cost: null, tokens: 5 } })} />));
+    act(() =>
+      root.render(
+        <DashboardState>
+          <OrcCard card={card({ usage: { fill: 0.1, cost: null, tokens: 5 } })} />
+        </DashboardState>,
+      ),
+    );
     expect(host.innerHTML).toContain("<b>—</b>");
     expect(host.innerHTML).not.toContain("$0");
   });

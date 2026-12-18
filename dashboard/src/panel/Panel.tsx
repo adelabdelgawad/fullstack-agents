@@ -1,8 +1,10 @@
+import { useAtomValue } from "@effect/atom-react";
+import { atoms } from "../state/atoms";
 import { RetroButton } from "../components/RetroControls";
 import { useEffect, useRef } from "react";
 import { gitBadge } from "../lib/cards";
 import type { Card, DashState } from "../lib/types";
-import { closePanel, openCard, store, useStore } from "../store";
+import { closePanel, openCard, store } from "../state";
 import { CardTerminal } from "../terminal/CardTerminal";
 import { GitTab, resetGit } from "./GitTab";
 import { HistoryTab } from "./HistoryTab";
@@ -105,10 +107,10 @@ function PanelContent({
 }
 
 export function Panel() {
-  const state = useStore((s) => s.state),
-    openKey = useStore((s) => s.openKey),
-    openRun = useStore((s) => s.openRun),
-    tab = useStore((s) => s.tab2);
+  const state = useAtomValue(atoms.state),
+    openKey = useAtomValue(atoms.openKey),
+    openRun = useAtomValue(atoms.openRun),
+    tab = useAtomValue(atoms.tab2);
   const previousKey = useRef(openKey),
     previousRun = useRef(openRun);
   const card = openKey && state?.cards.find((item) => item.key === openKey);

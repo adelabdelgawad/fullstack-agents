@@ -1,3 +1,4 @@
+import { DashboardState } from "./state/DashboardState";
 import "./styles/retro-controls.css";
 import "./styles/fleet.css";
 import "./styles/dashboard.css";
@@ -9,4 +10,8 @@ import { RouterProvider } from "@tanstack/react-router";
 import { makeRouter } from "./router";
 
 const router = makeRouter();
-createRoot(document.body).render(<RouterProvider router={router} />);
+createRoot(document.body).render(
+  <DashboardState>
+    <RouterProvider router={router} />
+  </DashboardState>,
+);

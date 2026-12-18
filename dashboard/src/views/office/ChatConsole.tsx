@@ -1,10 +1,12 @@
+import { useAtomValue } from "@effect/atom-react";
+import { atoms } from "../../state/atoms";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { getJson, nodeUrl, postJson } from "../../lib/api";
 import { cardAgents, followHandoff, needsHuman, STATE_TEXT } from "../../lib/cards";
 import { esc } from "../../lib/format";
 import type { Card } from "../../lib/types";
 import { isCtoCard, keepOrder } from "./model";
-import { focusNode, load, openCard, toast, useStore } from "../../store";
+import { focusNode, load, openCard, toast } from "../../state";
 import { openHerdrConfirm, openNewSession, openTabRename } from "../../terminal/HerdrOverlay";
 import { filesFromPaste, LIVE_UPLOAD_MAX_BYTES, uploadFiles } from "../../terminal/files";
 import { inline } from "./markdown";
@@ -212,10 +214,10 @@ interface SessionGroup {
 
 /** The sessions of every host: this host alone, or with linked hosts one group per host ("Local host" first). */
 export function useSessionGroups(): SessionGroup[] {
-  const node = useStore((s) => s.node);
-  const nodes = useStore((s) => s.nodes);
-  const nodeStates = useStore((s) => s.nodeStates);
-  const state = useStore((s) => s.state);
+  const node = useAtomValue(atoms.node);
+  const nodes = useAtomValue(atoms.nodes);
+  const nodeStates = useAtomValue(atoms.nodeStates);
+  const state = useAtomValue(atoms.state);
   return useMemo(
     () =>
       [{ id: "", label: "Local host" }, ...nodes].map((host) => ({
@@ -248,7 +250,8 @@ function SidebarGroup({
   const listed = useMemo(() => (group.id ? group.cards : group.cards.filter((card) => !isCtoCard(card))), [group]);
   const cards = useStableCards(listed);
   // Panes, workers and "end session" belong to the host in focus; another host's sessions focus it when picked.
-  const panes = useStore((storeState) => (focused ? storeState.state?.session_panes : undefined)) || NO_PANES;
+  const panes =
+    useAtomValue(atoms.snapshot, (storeState) => (focused ? storeState.state?.session_panes : undefined)) || NO_PANES;
   return (
     <>
       {titled && <h3 className="chat-host">{group.label}</h3>}
@@ -300,7 +303,7 @@ function Sidebar({
   picked: string | null;
   pickWorker: (id: string) => void;
 }) {
-  const node = useStore((storeState) => storeState.node);
+  const node = useAtomValue(atoms.node);
   const groups = useSessionGroups();
   return (
     <nav className="chat-sidebar" aria-label="Running sessions">
@@ -602,8 +605,8 @@ export function ChatConsole({
   initial?: string;
   initialWorker?: string;
 }) {
-  const all = useStore((storeState) => storeState.state?.cards) || NO_CARDS;
-  const panes = useStore((storeState) => storeState.state?.session_panes) || NO_PANES;
+  const all = useAtomValue(atoms.snapshot, (storeState) => storeState.state?.cards) || NO_CARDS;
+  const panes = useAtomValue(atoms.snapshot, (storeState) => storeState.state?.session_panes) || NO_PANES;
   const cards = useStableCards(all);
   const [key, setKey] = useState<string | null>(initial ?? null);
   const [terminal, setTerminal] = useState(false);

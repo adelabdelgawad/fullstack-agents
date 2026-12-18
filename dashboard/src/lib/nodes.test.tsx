@@ -1,9 +1,10 @@
+import { DashboardState } from "../state/DashboardState";
 // @vitest-environment jsdom
 import { act } from "react-dom/test-utils";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nodeUrl, setApiNode, wsUrl } from "./api";
-import { load, store } from "../store";
+import { load, store } from "../state";
 import { NewSessionModal } from "../terminal/NewSession";
 import { HostsDialog } from "../components/Hosts";
 
@@ -37,7 +38,10 @@ describe("node URLs", () => {
       text
         .split("\n")
         .map((line, i) => [file, i + 1, line] as const)
-        .filter(([, , line]) => /(fetch|EventSource|WebSocket)\(\s*[`"']\/api\//.test(line) || /location\.host\}\/api/.test(line)),
+        .filter(
+          ([, , line]) =>
+            /(fetch|EventSource|WebSocket)\(\s*[`"']\/api\//.test(line) || /location\.host\}\/api/.test(line),
+        ),
     );
     expect(Object.keys(sources).length).toBeGreaterThan(20);
     // Only the host links (always this host) may call /api directly.
@@ -79,12 +83,25 @@ describe("new session dialog", () => {
       vi.fn(async (url: string) => {
         calls.push(url);
         const body = url.includes("/api/fs/dirs")
-          ? { path: "/srv", parent: "/", git: false, home: "/root", dirs: [{ name: "app", path: "/srv/app", git: true }], truncated: false }
+          ? {
+              path: "/srv",
+              parent: "/",
+              git: false,
+              home: "/root",
+              dirs: [{ name: "app", path: "/srv/app", git: true }],
+              truncated: false,
+            }
           : herdr;
         return new Response(JSON.stringify(body), { status: 200 });
       }),
     );
-    act(() => root.render(<NewSessionModal action={async () => ({ ok: true })} close={() => undefined} />));
+    act(() =>
+      root.render(
+        <DashboardState>
+          <NewSessionModal action={async () => ({ ok: true })} close={() => undefined} />
+        </DashboardState>,
+      ),
+    );
     await flush();
     expect(calls).toEqual(["/api/herdr"]);
     const node = host.querySelector<HTMLSelectElement>('select[name="node"]')!;
@@ -128,10 +145,11 @@ describe("page reload after an update", () => {
     );
     store.set({ node: "gpu-box" });
     setApiNode("gpu-box");
-    const tick = () => act(async () => {
-      await load();
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
+    const tick = () =>
+      act(async () => {
+        await load();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
     await tick();
     expect(reload).not.toHaveBeenCalled();
     localUi = "2";
@@ -153,10 +171,18 @@ describe("hosts dialog", () => {
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
         if (init?.method === "POST") posts.push(JSON.parse(String(init.body)));
-        return new Response(JSON.stringify(url === "/api/nodes" && !init ? { nodes: [] } : { ok: true }), { status: 200 });
+        return new Response(JSON.stringify(url === "/api/nodes" && !init ? { nodes: [] } : { ok: true }), {
+          status: 200,
+        });
       }),
     );
-    act(() => root.render(<HostsDialog close={() => undefined} />));
+    act(() =>
+      root.render(
+        <DashboardState>
+          <HostsDialog close={() => undefined} />
+        </DashboardState>,
+      ),
+    );
     expect(host.querySelectorAll("input").length).toBe(2);
     const url = host.querySelector<HTMLInputElement>('input[name="url"]')!;
     url.value = "http://10.0.0.12:8766/?t=abcdefgh";

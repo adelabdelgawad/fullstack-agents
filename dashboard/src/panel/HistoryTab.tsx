@@ -1,10 +1,11 @@
+import { useAtomValue } from "@effect/atom-react";
+import { atoms } from "../state/atoms";
 import { useEffect, useState } from "react";
 import { RetroCard } from "../components/RetroControls";
 import { getJson } from "../lib/api";
 import { STATE_TEXT } from "../lib/cards";
 import { ago, fmtCost, fmtTokens, modelFamily, modelShort } from "../lib/format";
 import type { Card, HistoryEntry, SessionQuestion } from "../lib/types";
-import { useStore } from "../store";
 import { SessionsTable } from "../views/HistoryView";
 
 const REFRESH_MS = 10000;
@@ -188,7 +189,7 @@ function earlierSessions(history: HistoryEntry[], sid: string | undefined): Hist
 /** The panel's History tab: this session's facts and totals, then its prompts, then its subagents and the
  * earlier sessions it continued as sessions tables, each row opening its own prompts. */
 export function HistoryTab({ card }: { card: Card }) {
-  const history = useStore((s) => s.state?.history) || [];
+  const history = useAtomValue(atoms.snapshot, (s) => s.state?.history) || [];
   const sid = card.sessions[0]?.id;
   const lead = history.find((h) => h.id === sid && !h.parent);
   const earlier = new Set(earlierSessions(history, sid).map((h) => h.id));

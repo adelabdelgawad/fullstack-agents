@@ -1,5 +1,6 @@
+import { useAtomValue } from "@effect/atom-react";
+import { atoms } from "../../state/atoms";
 import { ago, fmtCost, fmtTokens } from "../../lib/format";
-import { useStore } from "../../store";
 import { Sparkline, untilText, type PlanData, type PlanWindow, type SpendData } from "../agents/FleetTiles";
 import { fleetTpm } from "../agents/tpm";
 
@@ -101,7 +102,7 @@ function SpendCard({ plan }: { plan?: SpendData }) {
 
 /** The CTO's usage view: activity at a glance, each plan's limits as full-width bars, and token throughput. */
 export function UsagePanel() {
-  const state = useStore((value) => value.state);
+  const state = useAtomValue(atoms.state);
   const totals = (state?.totals || {}) as Record<string, number>;
   const plan = (state?.plan || {}) as Record<string, PlanData | SpendData>;
   return (

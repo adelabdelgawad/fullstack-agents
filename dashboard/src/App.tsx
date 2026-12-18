@@ -1,10 +1,12 @@
+import { useAtomValue } from "@effect/atom-react";
+import { atoms } from "./state/atoms";
 import { useEffect, useLayoutEffect } from "react";
 import { CardContextMenu } from "./components/CardContextMenu";
 import { Layout } from "./components/Layout";
 import { isOutOpen, OutDialog } from "./components/OutDialog";
 import { Toasts } from "./components/Toasts";
 import { Panel } from "./panel/Panel";
-import { closeCtx, closePanel, load, setWall, store, useStore } from "./store";
+import { closeCtx, closePanel, load, setWall, store } from "./state";
 import { HerdrOverlay } from "./terminal/HerdrOverlay";
 import { Outlet } from "@tanstack/react-router";
 import { currentPage, usePage } from "./navigation";
@@ -57,7 +59,7 @@ function useAppEffects(view: string, wall: boolean): void {
 
 export function App() {
   const view = usePage();
-  const wall = useStore((s) => s.wall);
+  const wall = useAtomValue(atoms.wall);
   useAppEffects(view, wall);
   useEffect(() => {
     try {

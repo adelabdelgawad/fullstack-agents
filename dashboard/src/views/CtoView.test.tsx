@@ -1,8 +1,9 @@
+import { DashboardState } from "../state/DashboardState";
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { store } from "../store";
+import { store } from "../state";
 import type { Card, DashState } from "../lib/types";
 import { commands, parseDraft } from "./ctoCommands";
 import { taskFor } from "./CtoModels";
@@ -42,7 +43,13 @@ it("addresses only the verified CTO, keeps session links direct and prepares edi
   const click = (selector: string) => act(() => rootElement.querySelector<HTMLButtonElement>(selector)!.click());
   try {
     store.set({ state, offline: false });
-    await act(async () => root.render(<CtoView />));
+    await act(async () =>
+      root.render(
+        <DashboardState>
+          <CtoView />
+        </DashboardState>,
+      ),
+    );
     expect(rootElement.querySelector<HTMLElement>(".cto-board")!.hidden).toBe(true);
     click('[aria-controls="cto-board"]');
     expect(rootElement.querySelector<HTMLElement>(".cto-board")!.hidden).toBe(false);

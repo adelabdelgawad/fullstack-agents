@@ -3,7 +3,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { saidText } from "../lib/markup";
 import { currentPage, history } from "../navigation";
-import { loadHerdr, store } from "../store";
+import { loadHerdr, store } from "../state";
 import { copySelection } from "./copy";
 import { closeHerdrClient, remountHerdrClient } from "./herdrClient";
 import { HerdrMenu, type HerdrMenuItem } from "./herdrMenus";

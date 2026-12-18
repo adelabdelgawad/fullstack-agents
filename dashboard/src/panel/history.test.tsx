@@ -1,3 +1,4 @@
+import { DashboardState } from "../state/DashboardState";
 // @vitest-environment jsdom
 import { act } from "react-dom/test-utils";
 import { createRoot, type Root } from "react-dom/client";
@@ -66,7 +67,11 @@ async function renderWith(response: Promise<Response>): Promise<ReturnType<typeo
   const fetchMock = vi.fn(() => response);
   vi.stubGlobal("fetch", fetchMock);
   await act(async () => {
-    root.render(<HistoryTab card={card} />);
+    root.render(
+      <DashboardState>
+        <HistoryTab card={card} />
+      </DashboardState>,
+    );
     await Promise.resolve();
   });
   await act(async () => {
@@ -102,7 +107,7 @@ describe("session History tab", () => {
 
 describe("History list", () => {
   it("opens a finished session's prompts under its row when it has no live card", async () => {
-    const { store } = await import("../store");
+    const { store } = await import("../state");
     const { HistoryView } = await import("../views/HistoryView");
     const fetchMock = vi.fn((_url: string) => Promise.resolve(new Response(JSON.stringify(payload))));
     vi.stubGlobal("fetch", fetchMock);
@@ -126,7 +131,11 @@ describe("History list", () => {
       },
     } as never);
     await act(async () => {
-      root.render(<HistoryView />);
+      root.render(
+        <DashboardState>
+          <HistoryView />
+        </DashboardState>,
+      );
       await Promise.resolve();
     });
     const row = host.querySelector('tr[data-hsid="done-1"]') as HTMLElement;
@@ -156,7 +165,7 @@ describe("History subagents and earlier sessions", () => {
   });
 
   it("nests a session's subagents under it and opens a subagent's own prompts", async () => {
-    const { store } = await import("../store");
+    const { store } = await import("../state");
     const { HistoryView } = await import("../views/HistoryView");
     const fetchMock = vi.fn((_url: string) => Promise.resolve(new Response(JSON.stringify(payload))));
     vi.stubGlobal("fetch", fetchMock);
@@ -164,7 +173,11 @@ describe("History subagents and earlier sessions", () => {
       state: { cards: [], history: [entry("lead-9"), entry("sub-1", { parent: "lead-9", name: "test-runner · Run" })] },
     } as never);
     await act(async () => {
-      root.render(<HistoryView />);
+      root.render(
+        <DashboardState>
+          <HistoryView />
+        </DashboardState>,
+      );
       await Promise.resolve();
     });
     expect(host.querySelector('tr[data-hsid="sub-1"]')).toBeNull();
@@ -181,7 +194,7 @@ describe("History subagents and earlier sessions", () => {
   });
 
   it("the card's History tab shows its facts and totals, then prompts, then its subagents and the sessions it continued", async () => {
-    const { store } = await import("../store");
+    const { store } = await import("../state");
     const fetchMock = vi.fn((_url: string) => Promise.resolve(new Response(JSON.stringify(payload))));
     vi.stubGlobal("fetch", fetchMock);
     store.set({
@@ -197,7 +210,11 @@ describe("History subagents and earlier sessions", () => {
       },
     } as never);
     await act(async () => {
-      root.render(<HistoryTab card={card} />);
+      root.render(
+        <DashboardState>
+          <HistoryTab card={card} />
+        </DashboardState>,
+      );
       await new Promise((r) => setTimeout(r, 0));
     });
     const ids = [...host.querySelectorAll("tr[data-hsid]")].map((r) => r.getAttribute("data-hsid"));

@@ -1,9 +1,11 @@
+import { useAtomValue } from "@effect/atom-react";
+import { atoms } from "../../state/atoms";
 import { RetroButton, RetroCard } from "../../components/RetroControls";
 import { useEffect, useState } from "react";
 import { isRunning, isStale, needsHuman } from "../../lib/cards";
 import { modelFamily, modelShort } from "../../lib/format";
 import type { Card } from "../../lib/types";
-import { closePanel, openCard, useStore } from "../../store";
+import { closePanel, openCard } from "../../state";
 import { WorkQueue } from "./WorkQueue";
 import { Activity } from "./Activity";
 import { FleetTiles } from "./FleetTiles";
@@ -27,7 +29,7 @@ function savedCollapsed(): boolean {
 }
 
 function SidebarRow({ card }: { card: Card }) {
-  const openKey = useStore((state) => state.openKey);
+  const openKey = useAtomValue(atoms.openKey);
   const status = orcState(card),
     plan = orcPlan(card),
     workers = orcWorkers(card),
@@ -55,7 +57,7 @@ function SidebarRow({ card }: { card: Card }) {
 }
 
 function Sidebar({ cards }: { cards: Card[] }) {
-  const openKey = useStore((state) => state.openKey);
+  const openKey = useAtomValue(atoms.openKey);
   const [collapsed, setCollapsed] = useState(savedCollapsed);
   const count = (key: string) => cards.filter((card) => orcState(card).key === key).length;
   const toggle = () => {
@@ -141,9 +143,9 @@ function useInlinePanel(inline: boolean): void {
 }
 
 export function Orchestrators({ cards }: { cards: Card[] }) {
-  const detailed = useStore((state) => state.fleet.detailedCards || state.wall);
-  const feed = useStore((state) => state.fleet.feed);
-  const openKey = useStore((state) => state.openKey);
+  const detailed = useAtomValue(atoms.snapshot, (state) => state.fleet.detailedCards || state.wall);
+  const feed = useAtomValue(atoms.snapshot, (state) => state.fleet.feed);
+  const openKey = useAtomValue(atoms.openKey);
   const inline = !!openKey && typeof matchMedia === "function" && matchMedia("(min-width: 1101px)").matches;
   useInlinePanel(inline);
   return (

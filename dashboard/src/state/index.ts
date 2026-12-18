@@ -1,127 +1,12 @@
-import { currentPage } from "./navigation";
-import { useSyncExternalStore } from "react";
-import { getJson, nodeUrl, postJson, setApiNode } from "./lib/api";
-import { favKeys, followHandoff, needsHuman } from "./lib/cards";
-import { esc } from "./lib/format";
-import type { DashState, HerdrState, NodeInfo, WaitingEntry } from "./lib/types";
+import { currentPage } from "../navigation";
+import { getJson, nodeUrl, postJson, setApiNode } from "../lib/api";
+import { favKeys, followHandoff, needsHuman } from "../lib/cards";
+import { esc } from "../lib/format";
+import type { DashState, HerdrState, NodeInfo, WaitingEntry } from "../lib/types";
 
-const ls = {
-  get(key: string, fallback: string): string {
-    try {
-      const v = localStorage.getItem(`fsa-${key}`);
-      return v === null ? fallback : v;
-    } catch {
-      return fallback;
-    }
-  },
-  set(key: string, value: string): void {
-    try {
-      localStorage.setItem(`fsa-${key}`, value);
-    } catch {
-      /* storage unavailable */
-    }
-  },
-};
-
-export type Tab2 = "info" | "git" | "history" | "terminal";
-
-export interface FleetSlice {
-  filter: string;
-  sort: string;
-  text: string;
-  feed: boolean;
-  detailedCards?: boolean;
-  tilesHidden: boolean;
-  tpm: number[];
-}
-
-export interface Toast {
-  id: number;
-  html: string;
-  tone: string;
-  target?: string;
-  session?: unknown;
-}
-
-export interface CtxState {
-  cardEl: HTMLElement;
-  x: number;
-  y: number;
-}
-
-export interface StoreState {
-  state: DashState | null;
-  herdrData: HerdrState | null;
-  favOnly: boolean;
-  wall: boolean;
-  fleet: FleetSlice;
-  openKey: string | null;
-  openRun: string | null;
-  tab2: Tab2;
-  offline: boolean;
-  toasts: Toast[];
-  ctx: CtxState | null;
-  /** The focused dashboard node: "" this host, else a linked host's id. Every view and call follows it. */
-  node: string;
-  /** The linked hosts (never their tokens). */
-  nodes: NodeInfo[];
-  /** The last state of every node, focused or not, for the Office's one building per host. */
-  nodeStates: Record<string, NodeState>;
-}
-
-export interface NodeState {
-  state: DashState | null;
-  offline: boolean;
-}
-
-type Patch = Partial<StoreState> | ((s: StoreState) => Partial<StoreState>);
-type Listener = () => void;
-
-let current: StoreState = {
-  state: null,
-  herdrData: null,
-  favOnly: ls.get("fav-only", "0") === "1",
-  wall: ls.get("wall", "0") === "1",
-  fleet: {
-    filter: ls.get("filter", "all"),
-    sort: ls.get("sort", "priority"),
-    detailedCards: ls.get("detailed-cards", "0") === "1",
-    text: "",
-    feed: ls.get("feed", "0") === "1",
-    tilesHidden: ls.get("tiles", "0") === "0",
-    tpm: [],
-  },
-  openKey: null,
-  openRun: null,
-  tab2: "info",
-  offline: false,
-  toasts: [],
-  ctx: null,
-  node: "",
-  nodes: [],
-  nodeStates: {},
-};
-
-const listeners = new Set<Listener>();
-
-export const store = {
-  get(): StoreState {
-    return current;
-  },
-  set(patch: Patch): void {
-    const next = typeof patch === "function" ? patch(current) : patch;
-    current = { ...current, ...next };
-    listeners.forEach((fn) => fn());
-  },
-  subscribe(fn: Listener): () => void {
-    listeners.add(fn);
-    return () => listeners.delete(fn);
-  },
-};
-
-export function useStore<T>(selector: (s: StoreState) => T): T {
-  return useSyncExternalStore(store.subscribe, () => selector(store.get()));
-}
+import { ls, store, type FleetSlice, type NodeState } from "./atoms";
+export { store } from "./atoms";
+export type { Toast, Tab2, FleetSlice, StoreState, NodeState, CtxState } from "./atoms";
 
 let toastId = 0;
 
@@ -280,7 +165,8 @@ async function fetchNodeState(node: string): Promise<void> {
     if (!node && reloadOnNewUi(data.ui)) return;
     if (node !== store.get().node) setNodeState(node, { state: data, offline: false });
   } catch {
-    if (node !== store.get().node) setNodeState(node, { state: store.get().nodeStates[node]?.state ?? null, offline: true });
+    if (node !== store.get().node)
+      setNodeState(node, { state: store.get().nodeStates[node]?.state ?? null, offline: true });
   } finally {
     clearTimeout(timer);
   }
@@ -332,7 +218,7 @@ export async function load(): Promise<void> {
 const savedNode = ls.get("node", "");
 if (savedNode) {
   setApiNode(savedNode);
-  current = { ...current, node: savedNode };
+  store.set({ node: savedNode });
 }
 
 let herdrLoading: Promise<void> | null = null;

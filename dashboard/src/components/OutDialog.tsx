@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { cardOfSession, sessionOf } from "../lib/cards";
 import { copyText } from "../lib/clipboard";
 import { esc } from "../lib/format";
-import { store } from "../store";
+import { store } from "../state";
 import { launcherOf, ownAgents, runFacts, shellFacts } from "../panel/RunCards";
 import {
   diffHtml,

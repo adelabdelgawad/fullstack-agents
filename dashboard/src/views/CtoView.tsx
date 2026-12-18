@@ -1,10 +1,12 @@
+import { useAtomValue } from "@effect/atom-react";
+import { atoms } from "../state/atoms";
 import { HeaderActions } from "../components/Layout";
 import { useLayoutEffect, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { filesFromPaste, LIVE_UPLOAD_MAX_BYTES, uploadFiles } from "../terminal/files";
 import { postJson } from "../lib/api";
 import { needsHuman } from "../lib/cards";
 import type { Card } from "../lib/types";
-import { openCard, store, useStore } from "../store";
+import { openCard, store } from "../state";
 import { ModelSettings, RoutePreview, selectionFor, useModelRouting, type Selection } from "./CtoModels";
 import { DecisionInbox } from "./DecisionInbox";
 import { orcPlan, orcState } from "./agents/OrcCard";
@@ -100,7 +102,7 @@ function CtoChat({
     box.style.height = "auto";
     box.style.height = box.scrollHeight + "px";
   }, [draft]);
-  const offline = useStore((s) => s.offline);
+  const offline = useAtomValue(atoms.offline);
   const prefix = useRef("");
   const choose = (item: (typeof commands)[number]) => {
     setIndex(0);
@@ -405,15 +407,15 @@ function SessionLink({ card, suggest }: { card: Card; suggest?: Prepare }) {
 }
 
 export function CtoView() {
-  const node = useStore((s) => s.node);
+  const node = useAtomValue(atoms.node);
   return <HostWorkspace key={node} />;
 }
 
 function HostWorkspace() {
   const routing = useModelRouting();
   const prepare = useRef<Prepare>(null);
-  const state = useStore((s) => s.state);
-  const node = useStore((s) => s.node);
+  const state = useAtomValue(atoms.state);
+  const node = useAtomValue(atoms.node);
   const [board, setBoard] = useState(false);
   const sessionsHeading = useRef<HTMLHeadingElement>(null);
   const work = useRef<HTMLElement>(null);

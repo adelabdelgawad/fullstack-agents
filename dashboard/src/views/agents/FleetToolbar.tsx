@@ -1,5 +1,7 @@
+import { useAtomValue } from "@effect/atom-react";
+import { atoms } from "../../state/atoms";
 import { RetroInput } from "../../components/RetroControls";
-import { setFleet, useStore } from "../../store";
+import { setFleet } from "../../state";
 import { SummaryToggle } from "./FleetTiles";
 
 const FILTERS = [
@@ -18,7 +20,7 @@ const SORTS = [
 ];
 
 export function FleetOptions() {
-  const fleet = useStore((state) => state.fleet);
+  const fleet = useAtomValue(atoms.fleet);
   return (
     <>
       <select

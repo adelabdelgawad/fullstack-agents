@@ -1,13 +1,15 @@
+import { useAtomValue } from "@effect/atom-react";
+import { atoms } from "../../state/atoms";
 import { ago, modelShort } from "../../lib/format";
 import { lastPara, toolLine } from "../../lib/markup";
 import type { Card } from "../../lib/types";
-import { openCard, openCtx, store, useStore } from "../../store";
+import { openCard, openCtx, store } from "../../state";
 import { orcPlan, orcState, orcWorkers } from "./OrcCard";
 import "../../styles/queue.css";
 
 function QueueRow({ card }: { card: Card }) {
-  const selected = useStore((s) => s.openKey === card.key);
-  const panes = useStore((s) => s.state?.session_panes);
+  const selected = useAtomValue(atoms.snapshot, (s) => s.openKey === card.key);
+  const panes = useAtomValue(atoms.snapshot, (s) => s.state?.session_panes);
   const state = orcState(card);
   const waiting = state.key === "waiting";
   const current = card.now.find((s) => s.question || s.state === "waiting") || card.now[0];

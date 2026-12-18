@@ -1,3 +1,4 @@
+import { DashboardState } from "../state/DashboardState";
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -7,7 +8,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { makeRouter } from "../router";
 import { history, currentPage, type Page } from "../navigation";
 import type { Card, DashState } from "../lib/types";
-import { store } from "../store";
+import { store } from "../state";
 
 function card(key: string, favourite = false): Card {
   return {
@@ -44,7 +45,11 @@ async function render(view: Page) {
   await act(async () => {
     history.replace(`/next/${view}`);
     const router = makeRouter();
-    root.render(<RouterProvider router={router} />);
+    root.render(
+      <DashboardState>
+        <RouterProvider router={router} />
+      </DashboardState>,
+    );
   });
   return host;
 }
@@ -93,7 +98,9 @@ describe("shared view layout", () => {
 
   it("keeps the Agents fallback on unknown paths", async () => {
     const result = await render("agents");
-    await act(async () => { history.push("/next/unknown"); });
+    await act(async () => {
+      history.push("/next/unknown");
+    });
     expect(result.querySelector("#orc-cards")).not.toBeNull();
     expect(result.querySelector("#view-agents")?.getAttribute("aria-current")).toBe("page");
   });

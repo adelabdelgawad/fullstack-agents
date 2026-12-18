@@ -1,10 +1,11 @@
+import { DashboardState } from "../../state/DashboardState";
 // @vitest-environment jsdom
 import { act } from "react-dom/test-utils";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fleetCompare, fleetMatches } from "../../lib/cards";
 import type { Card, DashState } from "../../lib/types";
-import { store } from "../../store";
+import { store } from "../../state";
 import { AgentsActions } from "../AgentsView";
 import { FleetTiles } from "./FleetTiles";
 import { OrcCard } from "./OrcCard";
@@ -40,7 +41,7 @@ let root: Root;
 let host: HTMLDivElement;
 
 function render(node: React.ReactNode): HTMLElement {
-  act(() => root.render(node));
+  act(() => root.render(<DashboardState>{node}</DashboardState>));
   return host;
 }
 

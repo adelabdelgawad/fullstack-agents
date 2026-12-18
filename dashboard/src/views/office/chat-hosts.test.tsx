@@ -1,9 +1,10 @@
+import { DashboardState } from "../../state/DashboardState";
 // @vitest-environment jsdom
 import { act } from "react-dom/test-utils";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setApiNode } from "../../lib/api";
-import { store } from "../../store";
+import { store } from "../../state";
 import { ChatConsole } from "./ChatConsole";
 
 const card = (key: string, title: string) =>
@@ -15,7 +16,10 @@ describe("CTO chat across linked hosts", () => {
   let host: HTMLDivElement;
 
   beforeEach(() => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}", { status: 200 })),
+    );
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
@@ -36,7 +40,13 @@ describe("CTO chat across linked hosts", () => {
   });
 
   it("lists every host's sessions under its own heading and focuses a remote host when its session is picked", () => {
-    act(() => root.render(<ChatConsole close={() => undefined} title="CTO" />));
+    act(() =>
+      root.render(
+        <DashboardState>
+          <ChatConsole close={() => undefined} title="CTO" />
+        </DashboardState>,
+      ),
+    );
     const headings = [...host.querySelectorAll(".chat-host")].map((node) => node.textContent);
     expect(headings).toEqual(["Local host", "GPU box"]);
     const remote = [...host.querySelectorAll<HTMLButtonElement>(".chat-sidebar button")].find((button) =>

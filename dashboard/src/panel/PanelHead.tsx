@@ -1,7 +1,7 @@
 import { RetroButton } from "../components/RetroControls";
 import { gitBadge, STAGE_LABEL, worktreesOf } from "../lib/cards";
 import type { Card, DashState } from "../lib/types";
-import { openCard } from "../store";
+import { openCard } from "../state";
 
 export function PanelHead({ card, state }: { card: Card; state: DashState }) {
   const worktrees = worktreesOf(card, state);

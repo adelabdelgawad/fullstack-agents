@@ -1,14 +1,16 @@
+import { useAtomValue } from "@effect/atom-react";
+import { atoms } from "../state/atoms";
 import { RetroButton } from "../components/RetroControls";
 import { fleetCompare, fleetMatches } from "../lib/cards";
-import { setFavOnly, setFleet, useStore } from "../store";
+import { setFavOnly, setFleet } from "../state";
 import { FleetOptions } from "./agents/FleetToolbar";
 import { Orchestrators } from "./agents/Orchestrators";
 
 export function AgentsActions() {
-  const state = useStore((value) => value.state);
-  const favouriteOnly = useStore((value) => value.favOnly);
-  const detailed = useStore((value) => value.fleet.detailedCards);
-  const feed = useStore((value) => value.fleet.feed);
+  const state = useAtomValue(atoms.state);
+  const favouriteOnly = useAtomValue(atoms.favOnly);
+  const detailed = useAtomValue(atoms.snapshot, (value) => value.fleet.detailedCards);
+  const feed = useAtomValue(atoms.snapshot, (value) => value.fleet.feed);
   const favouriteCount = state
     ? `Favourites only (${state.cards.filter((card) => card.favourite).length})`
     : "Favourites only";
@@ -48,9 +50,9 @@ export function AgentsActions() {
 }
 
 export function AgentsView() {
-  const state = useStore((value) => value.state);
-  const favouriteOnly = useStore((value) => value.favOnly);
-  const fleet = useStore((value) => value.fleet);
+  const state = useAtomValue(atoms.state);
+  const favouriteOnly = useAtomValue(atoms.favOnly);
+  const fleet = useAtomValue(atoms.fleet);
   if (!state) return null;
   const pool = favouriteOnly ? state.cards.filter((card) => card.favourite) : state.cards;
   const cards = pool

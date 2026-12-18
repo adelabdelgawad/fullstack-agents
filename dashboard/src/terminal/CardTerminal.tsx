@@ -1,6 +1,8 @@
+import { useAtomValue } from "@effect/atom-react";
+import { atoms } from "../state/atoms";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Card, HerdrPane } from "../lib/types";
-import { loadHerdr, useStore } from "../store";
+import { loadHerdr } from "../state";
 import { mountTerminal, stopTerminal } from "./liveTerminal";
 
 const cardPaneChoice = new Map<string, string>();
@@ -113,8 +115,8 @@ function TerminalMarkup({ pane, panes, pickMessage, onPick }: TerminalMarkupProp
 
 export function CardTerminal({ card }: { card: Card }) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const state = useStore((value) => value.state);
-  const herdrData = useStore((value) => value.herdrData);
+  const state = useAtomValue(atoms.state);
+  const herdrData = useAtomValue(atoms.herdrData);
   const [, setChoiceVersion] = useState(0);
   const panes = herdrData?.panes || [];
   const match = useMemo(() => matchedCardPane(card, panes, state?.session_panes || {}), [card, panes, state]);
