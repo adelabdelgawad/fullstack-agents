@@ -1,3 +1,4 @@
+import { isAdmin } from "../account";
 import { createPortal } from "react-dom";
 import { createContext, useContext, useState, useEffect, useRef, type ReactNode } from "react";
 import { DecisionInbox } from "../views/DecisionInbox";
@@ -50,7 +51,7 @@ function Menu({ label, children }: { label: ReactNode; children: ReactNode }) {
 function ViewLinks({ view, state }: { view: View; state: DashState | null }) {
   return (
     <nav aria-label="Dashboard view">
-      {VIEWS.map(([key, label]) => (
+      {VIEWS.filter(([key]) => key !== "herdr" || isAdmin()).map(([key, label]) => (
         <a
           key={key}
           id={`view-${key}`}
@@ -84,7 +85,7 @@ export function HeaderActions({ children }: { children: ReactNode }) {
 }
 
 export function Layout({ actions, children }: { actions?: ReactNode; children: ReactNode }) {
-  const newSession = (
+  const newSession = isAdmin() && (
     <RetroButton
       className="newsess"
       id="newsess"
@@ -119,9 +120,33 @@ export function Layout({ actions, children }: { actions?: ReactNode; children: R
       {state?.locks.deploy && <span className="lock">Deploy locked</span>}
     </div>
   );
+  const [sharing, setSharing] = useState(false);
   const options = (
     <>
-      <HostsButton />
+      {document.documentElement.dataset.account && (
+        <form action="/api/logout" method="post" style={{ display: "grid", gap: 8, padding: 8 }}>
+          <strong>{document.documentElement.dataset.account}</strong>
+          {document.documentElement.dataset.account !== "Admin token" && <a href="/change-password">Change password</a>}
+          {isAdmin() && (
+            <>
+              <a href="/users">Users</a>
+              <button type="button" onClick={() => setSharing(!sharing)}>
+                Share link
+              </button>
+              {sharing && (
+                <input
+                  aria-label="Share link"
+                  readOnly
+                  value={location.origin + "/"}
+                  onFocus={(e) => e.target.select()}
+                />
+              )}
+            </>
+          )}
+          <button type="submit">Logout</button>
+        </form>
+      )}
+      {isAdmin() && <HostsButton />}
       {actions}
       <button
         className="favsw"
@@ -150,8 +175,8 @@ export function Layout({ actions, children }: { actions?: ReactNode; children: R
           >
             {links}
             {status}
-            <NodeSelect />
-            <DecisionInbox />
+            {isAdmin() && <NodeSelect />}
+            {isAdmin() && <DecisionInbox />}
             {newSession}
             {options}
           </Menu>
@@ -161,7 +186,7 @@ export function Layout({ actions, children }: { actions?: ReactNode; children: R
             {status}
             {view === "cto" && <div ref={setTarget} className="cto-actions" />}
             <div className="hright">
-              <NodeSelect />
+              {isAdmin() && <NodeSelect />}
               {view !== "cto" && newSession}
               <Menu label="Options">
                 {view === "cto" && newSession}

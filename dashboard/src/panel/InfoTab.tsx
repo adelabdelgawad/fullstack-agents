@@ -1,3 +1,4 @@
+import { isAdmin } from "../account";
 import { getJson, nodeUrl } from "../lib/api";
 import { retroCardHtml } from "../components/retroMarkup";
 import { RetroCard } from "../components/RetroControls";
@@ -64,7 +65,7 @@ function openRunsSection(cardKey: string): void {
 }
 
 async function pollLog(id: string): Promise<void> {
-  if (document.hidden) return;
+  if (!isAdmin() || document.hidden) return;
   try {
     const text = await (await fetch(nodeUrl(`/api/log?id=${encodeURIComponent(id)}`), { cache: "no-store" })).text();
     if (store.get().openRun !== id || !showLog || text === logSeen) return;
@@ -87,9 +88,11 @@ function detailHtml(r: any): string {
     `${!live && r.summary ? `<pre>${esc(r.summary)}</pre>` : ""}` +
     `${!live && !r.summary ? '<div class="s">No result text was recorded.</div>' : ""}` +
     `${(r.open_risks || []).length ? `<div class="s"><b>Open risks:</b> ${esc(r.open_risks.join(" · "))}</div>` : ""}` +
-    `<div class="row" style="margin:6px 0 0"><button class="action-button" data-log="1" style="margin-left:0">` +
-    `${showLog ? "Hide log" : "Show log"}</button></div>` +
-    `${showLog ? `<pre class="log" id="log">${esc(logSeen || "loading…")}</pre>` : ""}` +
+    (isAdmin()
+      ? `<div class="row" style="margin:6px 0 0"><button class="action-button" data-log="1" style="margin-left:0">` +
+        `${showLog ? "Hide log" : "Show log"}</button></div>` +
+        `${showLog ? `<pre class="log" id="log">${esc(logSeen || "loading…")}</pre>` : ""}`
+      : "") +
     `<div class="endbar ${tone}"><button class="action-button" data-collapse="1" ` +
     `title="Collapse this task">Hide ▴</button></div></div>`
   );
@@ -421,7 +424,7 @@ function sessionDetails(c: Card, state: DashState, now: any[], sessions: any[], 
       .map((run) => `<div class="mono">${esc(run.run_id)} · ${esc(run.root || "")} · ${esc(run.artifact || "")}</div>`)
       .join("") +
     `<div class="mono">${esc(c.worktree || c.repo || "")}</div>` +
-    now
+    (state.session_panes ? now : [])
       .map((session) => `<div class="s">Pane: ${esc(state.session_panes[session.id] || "not recorded")}</div>`)
       .join("");
   return infoDisclosure(c, "session", "Session details", body);

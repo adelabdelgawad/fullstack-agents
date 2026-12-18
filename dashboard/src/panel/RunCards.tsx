@@ -1,3 +1,4 @@
+import { isAdmin } from "../account";
 import { retroCardHtml } from "../components/retroMarkup";
 import { cardAgents, STATE_TEXT } from "../lib/cards";
 import { ago, esc } from "../lib/format";
@@ -120,7 +121,9 @@ const runCard =
       `${infoShown(c, `run-more-${r.id}`, false) ? " open" : ""}><summary>Details</summary>` +
       `${runFacts(r, c, false)}</details>`;
     const actions =
-      `<button class="action-button" data-asid="${sid}" data-agent="${esc(r.id)}" aria-haspopup="dialog">Console</button>` +
+      (isAdmin()
+        ? `<button class="action-button" data-asid="${sid}" data-agent="${esc(r.id)}" aria-haspopup="dialog">Console</button>`
+        : "") +
       `${r.root ? `<button class="action-button" data-asid="${sid}" data-run-changes="${esc(r.id)}" ` : ""}` +
       `${r.root ? 'aria-haspopup="dialog">Git changes</button>' : ""}` +
       `<button class="action-button" data-open-run="${esc(r.id)}">Panel</button>`;
@@ -159,7 +162,9 @@ const agentCard = (a: any): string => {
       .join(" · "),
     badges: "",
     details: "",
-    actions: `<button class="action-button" data-asid="${esc(a.sid)}" data-agent="${esc(a.id)}" aria-haspopup="dialog">Console</button>`,
+    actions: isAdmin()
+      ? `<button class="action-button" data-asid="${esc(a.sid)}" data-agent="${esc(a.id)}" aria-haspopup="dialog">Console</button>`
+      : "",
     dismissItem: a,
   });
 };
@@ -188,7 +193,9 @@ const shellCard =
       sub,
       badges: "",
       details,
-      actions: `<button class="action-button" data-asid="${esc(a.sid)}" data-agent="${esc(a.id)}" aria-haspopup="dialog">Console</button>`,
+      actions: isAdmin()
+        ? `<button class="action-button" data-asid="${esc(a.sid)}" data-agent="${esc(a.id)}" aria-haspopup="dialog">Console</button>`
+        : "",
       dismissItem: a,
     });
   };

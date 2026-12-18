@@ -1,3 +1,4 @@
+import { isAdmin } from "../account";
 import { useLayoutEffect, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import type { Card, DashState } from "../lib/types";
 import { InfoTab, RunsList, prepareRunLog } from "../panel/InfoTab";
@@ -72,7 +73,7 @@ function CtoMenu({
       <button type="button" role="menuitem" onClick={run(() => setView("cto"))}>
         CTO workspace
       </button>
-      <button
+      {isAdmin() && <button
         type="button"
         role="menuitem"
         onClick={(event) => {
@@ -82,13 +83,13 @@ function CtoMenu({
         }}
       >
         New conversation
-      </button>
+      </button>}
       <button type="button" role="menuitem" onClick={run(chat)}>
         Open chat
       </button>
-      <button type="button" role="menuitem" onClick={run(() => setView("herdr"))}>
+      {isAdmin() && <button type="button" role="menuitem" onClick={run(() => setView("herdr"))}>
         Open console
-      </button>
+      </button>}
       <button type="button" role="menuitem" onClick={run(tasks)}>
         All session tasks
       </button>
@@ -98,9 +99,9 @@ function CtoMenu({
       <button type="button" role="menuitem" onClick={run(history)}>
         History
       </button>
-      <button type="button" role="menuitem" onClick={run(settings)} title="Applies to new sessions only">
+      {isAdmin() && <button type="button" role="menuitem" onClick={run(settings)} title="Applies to new sessions only">
         Default agent settings
-      </button>
+      </button>}
     </div>
   );
 }
@@ -161,13 +162,13 @@ function OfficeMenu({
       <button type="button" role="menuitem" onClick={run(() => openCard(card.key))}>
         Open dashboard
       </button>
-      <button type="button" role="menuitem" onClick={run(() => openConsole(card.key))}>
+      {isAdmin() && <button type="button" role="menuitem" onClick={run(() => openConsole(card.key))}>
         Open console
-      </button>
-      <button type="button" role="menuitem" disabled={!sid} onClick={run(() => sid && settings(sid))}>
+      </button>}
+      {isAdmin() && <button type="button" role="menuitem" disabled={!sid} onClick={run(() => sid && settings(sid))}>
         Agent settings
-      </button>
-      <button
+      </button>}
+      {isAdmin() && <button
         type="button"
         role="menuitem"
         onClick={run(() => {
@@ -177,8 +178,8 @@ function OfficeMenu({
         })}
       >
         {card.favourite ? "Remove from favourites" : "Add to favourites"}
-      </button>
-      <button
+      </button>}
+      {isAdmin() && <button
         type="button"
         role="menuitem"
         disabled={!sessionPane}
@@ -189,8 +190,8 @@ function OfficeMenu({
         }}
       >
         Rename
-      </button>
-      <button
+      </button>}
+      {isAdmin() && <button
         type="button"
         role="menuitem"
         className="danger"
@@ -202,7 +203,7 @@ function OfficeMenu({
         }}
       >
         End session
-      </button>
+      </button>}
     </div>
   );
 }
@@ -334,8 +335,8 @@ function OfficeBuilding({ hosts }: { hosts: OfficeHost[] }) {
             render,
             tabsFor: (id) =>
               model.office.teams.flatMap((team) => team.employees).find((agent) => agent.id === id)?.role === "lead"
-                ? ["Information", "Console", "Chat", "Status", "Issues", "Runs"]
-                : ["Information", "Console", "Chat", "Status", "Runs"],
+                ? ["Information", ...(isAdmin() ? ["Console" as const] : []), "Chat", "Status", "Issues", "Runs"]
+                : ["Information", ...(isAdmin() ? ["Console" as const] : []), "Chat", "Status", "Runs"],
           }}
         >
           <OfficeSlotsContext.Provider value={{ docked: true, roster, pane }}>

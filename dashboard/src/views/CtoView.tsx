@@ -1,3 +1,4 @@
+import { isAdmin } from "../account";
 import { HeaderActions } from "../components/Layout";
 import { useLayoutEffect, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { filesFromPaste, LIVE_UPLOAD_MAX_BYTES, uploadFiles } from "../terminal/files";
@@ -469,8 +470,8 @@ function HostWorkspace() {
             >
               Work{active.length ? " " + active.length : ""}
             </button>
-            <DecisionInbox trigger={decisions} />
-            <ModelSettings routing={routing} trigger={models} />
+            {isAdmin() && <DecisionInbox trigger={decisions} />}
+            {isAdmin() && <ModelSettings routing={routing} trigger={models} />}
             {cto && <button onClick={terminal}>Terminal</button>}
           </div>
         </HeaderActions>

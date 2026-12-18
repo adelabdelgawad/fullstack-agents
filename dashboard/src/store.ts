@@ -1,3 +1,4 @@
+import { isAdmin } from "./account";
 import { useSyncExternalStore } from "react";
 import { getJson, nodeUrl, postJson, setApiNode } from "./lib/api";
 import { favKeys, followHandoff, needsHuman } from "./lib/cards";
@@ -80,7 +81,7 @@ type Listener = () => void;
 
 export function viewFromPath(path: string): View {
   const name = path.replace(/\/$/, "").split("/").pop();
-  return name === "cto" || name === "herdr" || name === "history" || name === "office" ? name : "agents";
+  return name === "cto" || (isAdmin() && name === "herdr") || name === "history" || name === "office" ? name : "agents";
 }
 
 const initialView = viewFromPath(window.location.pathname);
@@ -168,6 +169,7 @@ export function closePanel(): void {
 }
 
 export function setView(next: string, navigate = true): void {
+  if (next === "herdr" && !isAdmin()) next = "agents";
   const view: View = next === "cto" || next === "herdr" || next === "history" || next === "office" ? next : "agents";
   if (navigate && window.location.pathname !== `/next/${view}`) {
     window.history.pushState(null, "", `/next/${view}`);
@@ -299,7 +301,8 @@ async function fetchNodeState(node: string): Promise<void> {
     if (!node && reloadOnNewUi(data.ui)) return;
     if (node !== store.get().node) setNodeState(node, { state: data, offline: false });
   } catch {
-    if (node !== store.get().node) setNodeState(node, { state: store.get().nodeStates[node]?.state ?? null, offline: true });
+    if (node !== store.get().node)
+      setNodeState(node, { state: store.get().nodeStates[node]?.state ?? null, offline: true });
   } finally {
     clearTimeout(timer);
   }
@@ -328,7 +331,7 @@ export function reloadNodes(): Promise<void> {
 }
 
 export async function load(): Promise<void> {
-  void loadOtherNodes();
+  if (isAdmin()) void loadOtherNodes();
   const node = store.get().node;
   try {
     const data = await getJson<DashState>("/api/state");
@@ -341,7 +344,8 @@ export async function load(): Promise<void> {
     stateLoadedCallbacks.forEach((fn) => fn());
     const s = store.get();
     if (s.view === "herdr" || (s.openKey && s.tab2 === "terminal")) loadHerdr();
-  } catch {
+  } catch (error) {
+    if (!node && error instanceof Error && ["401", "403"].includes(error.message)) location.replace("/");
     if (node !== store.get().node) return;
     store.set({ offline: true });
     setNodeState(node, { state: store.get().state, offline: true });
@@ -349,7 +353,7 @@ export async function load(): Promise<void> {
 }
 
 const savedNode = ls.get("node", "");
-if (savedNode) {
+if (savedNode && isAdmin()) {
   setApiNode(savedNode);
   current = { ...current, node: savedNode };
 }
@@ -357,6 +361,7 @@ if (savedNode) {
 let herdrLoading: Promise<void> | null = null;
 
 export async function loadHerdr(force = false): Promise<void> {
+  if (!isAdmin()) return;
   if (herdrLoading) {
     if (!force) return herdrLoading;
     await herdrLoading;

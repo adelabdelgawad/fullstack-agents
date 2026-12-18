@@ -1,3 +1,4 @@
+import { isAdmin } from "../account";
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from "react";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { copyText } from "../lib/clipboard";
@@ -150,15 +151,19 @@ export function CardContextMenu() {
       <button role="menuitem" data-act="open" disabled={v?.open}>
         Open
       </button>
-      <button role="menuitem" data-act="fav" disabled={v?.fav}>
-        {v?.favOn ? "Unmark favourite" : "Mark favourite"}
-      </button>
+      {isAdmin() && (
+        <button role="menuitem" data-act="fav" disabled={v?.fav}>
+          {v?.favOn ? "Unmark favourite" : "Mark favourite"}
+        </button>
+      )}
       <button role="menuitem" data-act="copy" disabled={v?.copy}>
         Copy session id
       </button>
-      <button role="menuitem" data-act="end" className="danger" disabled={v?.end} title={v?.endTitle}>
-        End session
-      </button>
+      {isAdmin() && (
+        <button role="menuitem" data-act="end" className="danger" disabled={v?.end} title={v?.endTitle}>
+          End session
+        </button>
+      )}
     </div>
   );
 }

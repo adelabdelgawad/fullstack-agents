@@ -1,3 +1,4 @@
+import { isAdmin } from "../account";
 import { RetroButton } from "../components/RetroControls";
 import { useEffect, useRef } from "react";
 import { gitBadge } from "../lib/cards";
@@ -54,15 +55,17 @@ function PanelTabs({ tab, card }: { tab: string; card: Card }) {
       >
         History
       </RetroButton>
-      <RetroButton
-        className="tab2"
-        role="tab"
-        data-t="terminal"
-        aria-selected={tab === "terminal"}
-        onClick={() => store.set({ tab2: "terminal" })}
-      >
-        Terminal
-      </RetroButton>
+      {isAdmin() && (
+        <RetroButton
+          className="tab2"
+          role="tab"
+          data-t="terminal"
+          aria-selected={tab === "terminal"}
+          onClick={() => store.set({ tab2: "terminal" })}
+        >
+          Terminal
+        </RetroButton>
+      )}
     </div>
   );
 }
@@ -89,7 +92,7 @@ function PanelContent({
       <PanelHead card={card} state={state} />
       <div className="pbody" id="pbody">
         <WithSidebar card={card} state={state}>
-          {tab === "terminal" ? (
+          {isAdmin() && tab === "terminal" ? (
             <CardTerminal card={card} />
           ) : tab === "git" && card.tree ? (
             <GitTab card={card} />

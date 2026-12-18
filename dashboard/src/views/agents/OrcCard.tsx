@@ -1,3 +1,4 @@
+import { isAdmin } from "../../account";
 import { RetroCard } from "../../components/RetroControls";
 import {
   activeStep,
@@ -38,9 +39,9 @@ export function orcState(card: Card): OrcState {
 }
 
 export function orcPlan(card: Card): OrcPlanData | null {
-  const tracking = card.sessions
-    .map(sessionTodos)
-    .find((item) => item && !item.error && item.total) as Record<string, any> | undefined;
+  const tracking = card.sessions.map(sessionTodos).find((item) => item && !item.error && item.total) as
+    | Record<string, any>
+    | undefined;
   if (tracking) {
     const active = tracking.items.find(
       (item: Record<string, unknown>) => item.is_active === true && Date.parse(String(item.active_until)) > Date.now(),
@@ -206,19 +207,21 @@ function OrcHead({ card, state, lead }: { card: Card; state: OrcState; lead: Ses
       <h3 title={card.title}>{card.title}</h3>
       <span className="stage">{STAGE_LABEL(card)}</span>
       <ModelChip model={String(card.usage?.model || lead.model || "") || undefined} />
-      <button
-        className="star"
-        data-fav={card.key}
-        aria-pressed={!!card.favourite}
-        aria-label={card.favourite ? "Remove from favourites" : "Add to favourites"}
-        onClick={(event) => {
-          event.stopPropagation();
-          void toggleFavourite(card.key);
-        }}
-        onKeyDown={(event) => event.stopPropagation()}
-      >
-        {card.favourite ? "★" : "☆"}
-      </button>
+      {isAdmin() && (
+        <button
+          className="star"
+          data-fav={card.key}
+          aria-pressed={!!card.favourite}
+          aria-label={card.favourite ? "Remove from favourites" : "Add to favourites"}
+          onClick={(event) => {
+            event.stopPropagation();
+            void toggleFavourite(card.key);
+          }}
+          onKeyDown={(event) => event.stopPropagation()}
+        >
+          {card.favourite ? "★" : "☆"}
+        </button>
+      )}
     </header>
   );
 }
