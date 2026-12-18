@@ -101,12 +101,12 @@ function SpendCard({ plan }: { plan?: SpendData }) {
 }
 
 /** The CTO's usage view: activity at a glance, each plan's limits as full-width bars, and token throughput. */
-export function UsagePanel() {
+export function UsagePanel({ top = false }: { top?: boolean }) {
   const state = useAtomValue(atoms.state);
   const totals = (state?.totals || {}) as Record<string, number>;
   const plan = (state?.plan || {}) as Record<string, PlanData | SpendData>;
   return (
-    <div className="usage-panel">
+    <div className={top ? "usage-panel usage-top" : "usage-panel"}>
       <section className="usage-stats" aria-label="Activity">
         <Stat
           label="Active sessions"

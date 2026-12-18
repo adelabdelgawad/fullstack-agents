@@ -5,17 +5,21 @@ import { HeaderActions } from "../components/Layout";
 import { useLayoutEffect, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { filesFromPaste, LIVE_UPLOAD_MAX_BYTES, uploadFiles } from "../terminal/files";
 import { postJson } from "../lib/api";
-import { needsHuman } from "../lib/cards";
+import { fleetCards, needsHuman } from "../lib/cards";
+import { goTo } from "../navigation";
 import type { Card } from "../lib/types";
 import { openCard, store } from "../state";
 import { ModelSettings, RoutePreview, selectionFor, useModelRouting, type Selection } from "./CtoModels";
 import { DecisionInbox } from "./DecisionInbox";
+import { AgentsSidebar, useSessionLayout } from "./agents-t3/AgentsSidebar";
+import { UsagePanel } from "./office/UsagePanel";
 import { orcPlan, orcState } from "./agents/OrcCard";
 import { StartCto } from "./office/AssistChat";
 import { Thread, useConversation, workingLine } from "./office/ChatConsole";
 import { ctoTodoTasks } from "./office/CtoTasks";
 import { cardLabel } from "./office/model";
 import { commands, parseDraft } from "./ctoCommands";
+import "../styles/office.css";
 import "../styles/cto.css";
 
 type Attachment = { file: File; path: string };
@@ -414,17 +418,59 @@ export function CtoView() {
   return <HostWorkspace key={node} />;
 }
 
-function HostWorkspace() {
-  const routing = useModelRouting();
-  const prepare = useRef<Prepare>(null);
-  const state = useAtomValue(atoms.state);
-  const node = useAtomValue(atoms.node);
+function CtoSidebar({ sessions, close }: { sessions: Card[]; close: () => void }) {
+  const fleet = useAtomValue(atoms.fleet);
+  const fav = useAtomValue(atoms.favOnly);
+  const cards = fleetCards(sessions, fleet, fav);
+  const agents = () => goTo("agents");
+  const select = (card: Card) => {
+    openCard(card.key);
+    agents();
+  };
+  return (
+    <div className="cto-sidebar">
+      <AgentsSidebar
+        cards={cards}
+        select={select}
+        toggle={close}
+        showCards={agents}
+        git={() => {
+          if (cards.length) openCard(cards[0].key);
+          store.set({ tab2: "git" });
+          agents();
+        }}
+        usage={() => document.querySelector(".cto-space .usage-panel")?.scrollTo({ top: 0 })}
+      />
+    </div>
+  );
+}
+
+function usePanes() {
+  const { wide, toggled, toggle } = useSessionLayout();
+  const sidebar = wide !== toggled;
   const [board, setBoard] = useState(false);
+  useEffect(() => {
+    if (wide) setBoard(false);
+  }, [wide]);
   const sessionsHeading = useRef<HTMLHeadingElement>(null);
   const work = useRef<HTMLElement>(null);
   const models = useRef<HTMLButtonElement>(null);
   const decisions = useRef<HTMLButtonElement>(null);
-  if (!state) return <p>Loading CTO…</p>;
+  const prepare = useRef<Prepare>(null);
+  const suggest: Prepare = (prompt) => {
+    setBoard(false);
+    prepare.current?.(prompt);
+  };
+  return { wide, sidebar, toggle, board, setBoard, sessionsHeading, work, models, decisions, prepare, suggest };
+}
+
+function useWorkspace() {
+  const routing = useModelRouting();
+  const state = useAtomValue(atoms.state);
+  const node = useAtomValue(atoms.node);
+  const panes = usePanes();
+  const { wide, toggle, setBoard, sessionsHeading, work, models, decisions } = panes;
+  if (!state) return null;
   const candidates = state.cards.filter((c) => typeof c.cto_pane === "string" && c.sessions.length);
   const cto = candidates.length === 1 ? candidates[0] : undefined;
   const sessions = state.cards.filter((c) => !c.cto_pane).sort((a, b) => Number(needsHuman(b)) - Number(needsHuman(a)));
@@ -440,7 +486,10 @@ function HostWorkspace() {
     if (name === "terminal") return terminal();
     if (name === "models") return models.current?.click();
     if (name === "decisions") return decisions.current?.click();
-    setBoard(true);
+    if (!wide) {
+      toggle(false);
+      setBoard(true);
+    }
     requestAnimationFrame(() => {
       if (name === "sessions") sessionsHeading.current?.focus();
       else if (work.current) {
@@ -449,111 +498,173 @@ function HostWorkspace() {
       }
     });
   };
-  const suggest: Prepare = (prompt) => {
-    setBoard(false);
-    prepare.current?.(prompt);
+  return {
+    ...panes,
+    routing,
+    candidates,
+    cto,
+    sessions,
+    active,
+    done,
+    terminal,
+    navigate,
   };
+}
+
+type Workspace = NonNullable<ReturnType<typeof useWorkspace>>;
+
+function HostWorkspace() {
+  const workspace = useWorkspace();
+  if (!workspace) return <p>Loading CTO…</p>;
+  const { sidebar, wide, toggle, sessions, board, setBoard } = workspace;
   return (
     <div
       className="cto-space"
-      key={node}
       onKeyDown={(e) => {
-        if (e.key === "Escape" && board && !document.querySelector("dialog[open]")) {
+        if (e.key === "Escape" && !wide && (board || sidebar) && !document.querySelector("dialog[open]")) {
+          toggle(false);
           setBoard(false);
           e.stopPropagation();
         }
       }}
     >
-      <section className="cto-chat" aria-label="CTO conversation">
-        <HeaderActions>
-          <div className="cto-heading">
-            <button
-              onClick={() => (board ? setBoard(false) : navigate("work"))}
-              aria-expanded={board}
-              aria-controls="cto-board"
-            >
-              Work{active.length ? " " + active.length : ""}
-            </button>
-            {isAdmin() && <DecisionInbox trigger={decisions} />}
-            {isAdmin() && <ModelSettings routing={routing} trigger={models} />}
-            {isAdmin() && cto && <button onClick={terminal}>Terminal</button>}
-          </div>
-        </HeaderActions>
-        {cto ? (
-          <CtoChat
-            navigate={navigate}
-            routing={routing}
-            prepare={prepare}
-            key={cto.key}
-            cto={cto}
-            pane={String(cto.cto_pane)}
-          />
-        ) : candidates.length ? (
-          <p>Multiple CTO sessions found. Choose a session in Agents.</p>
-        ) : (
-          <StartCto />
+      <UsagePanel top />
+      {sidebar && <CtoSidebar sessions={sessions} close={() => toggle(wide)} />}
+      <Conversation workspace={workspace} />
+      <WorkBoard workspace={workspace} />
+    </div>
+  );
+}
+
+function WorkspaceActions({ workspace }: { workspace: Workspace }) {
+  const { sidebar, toggle, wide, board, setBoard, navigate, active, decisions, routing, models, terminal, cto } =
+    workspace;
+  return (
+    <HeaderActions>
+      <div className="cto-heading">
+        {!sidebar && (
+          <button
+            onClick={() => {
+              setBoard(false);
+              toggle(!wide);
+            }}
+          >
+            Sessions
+          </button>
         )}
-      </section>
-      <section
-        hidden={!board}
-        ref={work}
-        id="cto-board"
-        tabIndex={-1}
-        className="cto-board"
-        aria-label="Work on this host"
-      >
+        {!wide && (
+          <button
+            onClick={() => (board ? setBoard(false) : navigate("work"))}
+            aria-expanded={board}
+            aria-controls="cto-board"
+          >
+            Work{active.length ? " " + active.length : ""}
+          </button>
+        )}
+        {isAdmin() && <DecisionInbox trigger={decisions} />}
+        {isAdmin() && <ModelSettings routing={routing} trigger={models} />}
+        {isAdmin() && cto && <button onClick={terminal}>Terminal</button>}
+      </div>
+    </HeaderActions>
+  );
+}
+
+function Conversation({ workspace }: { workspace: Workspace }) {
+  const { navigate, routing, prepare, cto, candidates } = workspace;
+  return (
+    <section className="cto-chat" aria-label="CTO conversation">
+      <WorkspaceActions workspace={workspace} />
+      {cto ? (
+        <CtoChat
+          navigate={navigate}
+          routing={routing}
+          prepare={prepare}
+          key={cto.key}
+          cto={cto}
+          pane={String(cto.cto_pane)}
+        />
+      ) : candidates.length ? (
+        <p>Multiple CTO sessions found. Choose a session in Agents.</p>
+      ) : (
+        <StartCto />
+      )}
+    </section>
+  );
+}
+
+function WorkBoard({ workspace }: { workspace: Workspace }) {
+  const { wide, board, work, setBoard, active, sessionsHeading, sessions, cto, suggest } = workspace;
+  return (
+    <section
+      hidden={!wide && !board}
+      ref={work}
+      id="cto-board"
+      tabIndex={-1}
+      className="cto-board"
+      aria-label="Work on this host"
+    >
+      {!wide && (
         <button className="cto-close" aria-label="Close work" onClick={() => setBoard(false)}>
           ×
         </button>
-        <h2>
-          Open requests <span>{active.length}</span>
-        </h2>
-        {!active.length && (
-          <p>{cto ? "No open requests. Send a goal to the CTO." : "Connect the CTO to see requests."}</p>
-        )}
-        {active.map((t) => (
-          <div key={t.key} className="cto-request">
-            <span>
-              <b>{t.id}</b> ·{" "}
-              {t.status === "in_progress" ? "In progress" : t.status === "waiting" ? "Needs you" : "Queued"}
-            </span>
-            <p>{t.title}</p>
-            {t.need && <p className="waiting">{t.need}</p>}
-            {t.target ? (
-              <button onClick={() => openCard(t.card.key)}>Open {t.session} →</button>
-            ) : (
-              <small>No live owner</small>
-            )}
-            <button
-              className="cto-suggest"
-              onClick={() =>
-                suggest(
-                  `Follow up on request ${t.id}. Check the owner, progress and blockers before taking further action.\n`,
-                )
-              }
-            >
-              Follow up
-            </button>
-          </div>
-        ))}
-        {done.length > 0 && (
-          <details>
-            <summary>Recently completed · {done.length}</summary>
-            {done.map((t) => (
-              <p key={t.key}>
-                {t.id} · {t.title}
-              </p>
-            ))}
-          </details>
-        )}
-        <h2 ref={sessionsHeading} tabIndex={-1}>
-          Sessions <span>{sessions.length}</span>
-        </h2>
-        {sessions.map((card) => (
-          <SessionLink key={card.key} card={card} suggest={cto ? suggest : undefined} />
-        ))}
-        {!sessions.length && <p>No other sessions on this host.</p>}
-      </section>
+      )}
+      <h2>
+        Open requests <span>{active.length}</span>
+      </h2>
+      {!active.length && (
+        <p>{cto ? "No open requests. Send a goal to the CTO." : "Connect the CTO to see requests."}</p>
+      )}
+      <ActiveRequests workspace={workspace} />
+      <CompletedRequests workspace={workspace} />
+      <h2 ref={sessionsHeading} tabIndex={-1}>
+        Sessions <span>{sessions.length}</span>
+      </h2>
+      {sessions.map((card) => (
+        <SessionLink key={card.key} card={card} suggest={cto ? suggest : undefined} />
+      ))}
+      {!sessions.length && <p>No other sessions on this host.</p>}
+    </section>
+  );
+}
+
+function ActiveRequests({ workspace: { active, suggest } }: { workspace: Workspace }) {
+  return active.map((t) => (
+    <div key={t.key} className="cto-request">
+      <span>
+        <b>{t.id}</b> · {t.status === "in_progress" ? "In progress" : t.status === "waiting" ? "Needs you" : "Queued"}
+      </span>
+      <p>{t.title}</p>
+      {t.need && <p className="waiting">{t.need}</p>}
+      {t.target ? (
+        <button onClick={() => openCard(t.card.key)}>Open {t.session} →</button>
+      ) : (
+        <small>No live owner</small>
+      )}
+      <button
+        className="cto-suggest"
+        onClick={() =>
+          suggest(
+            `Follow up on request ${t.id}. Check the owner, progress and blockers before taking further action.\n`,
+          )
+        }
+      >
+        Follow up
+      </button>
     </div>
+  ));
+}
+
+function CompletedRequests({ workspace: { done } }: { workspace: Workspace }) {
+  return (
+    done.length > 0 && (
+      <details>
+        <summary>Recently completed · {done.length}</summary>
+        {done.map((t) => (
+          <p key={t.key}>
+            {t.id} · {t.title}
+          </p>
+        ))}
+      </details>
+    )
   );
 }

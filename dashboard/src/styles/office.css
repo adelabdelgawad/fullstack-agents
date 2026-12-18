@@ -32,6 +32,26 @@ html.office-page #main {
   flex: 1;
   min-height: 0;
 }
+.office-stack {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.office-stack > .office-view {
+  flex: 1;
+  height: auto;
+}
+/* Usage bars pinned above the CTO and Office panes; plan limits first. */
+.usage-panel.usage-top {
+  max-height: 28dvh;
+  overflow: auto;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  & :is(.usage-plans, .usage-section:first-of-type) {
+    order: -1;
+  }
+}
 .office-view {
   display: flex;
   gap: 8px;

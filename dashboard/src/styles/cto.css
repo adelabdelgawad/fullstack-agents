@@ -12,7 +12,7 @@ html.cto-page #main {
   height: 100%;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   position: relative;
   --console-font: "JetBrains Mono", ui-monospace, monospace;
   font:
@@ -21,6 +21,31 @@ html.cto-page #main {
 }
 .cto-space:has(.cto-board:not([hidden])) {
   grid-template-columns: minmax(0, 1fr) clamp(320px, 32%, 470px);
+}
+.cto-space > .usage-top {
+  grid-column: 1 / -1;
+}
+.cto-sidebar {
+  min-height: 0;
+}
+.cto-sidebar > nav {
+  height: 100%;
+  box-sizing: border-box;
+}
+@media (min-width: 1101px) {
+  .cto-space:has(> .cto-sidebar):has(> .cto-board) {
+    grid-template-columns: 16rem minmax(0, 1fr) clamp(320px, 28%, 470px);
+  }
+}
+@media (width < 1101px) {
+  .cto-sidebar {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 5;
+  }
+  .cto-sidebar > nav {
+    max-width: 88vw;
+  }
 }
 .cto-chat {
   display: flex;
@@ -60,7 +85,7 @@ html.cto-page .node-select {
 .cto-heading > button:disabled {
   opacity: 0.6;
 }
-.cto-space button {
+:is(.cto-chat, .cto-board) button {
   font: inherit;
   font-size: 13px;
   cursor: pointer;
@@ -70,10 +95,10 @@ html.cto-page .node-select {
   background: var(--panel);
   color: var(--ink);
 }
-.cto-space button:hover:not(:disabled) {
+:is(.cto-chat, .cto-board) button:hover:not(:disabled) {
   border-color: var(--blue);
 }
-.cto-space button:disabled {
+:is(.cto-chat, .cto-board) button:disabled {
   cursor: default;
   opacity: 0.6;
 }

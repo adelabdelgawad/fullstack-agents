@@ -76,23 +76,27 @@ function CtoMenu({
       <button type="button" role="menuitem" onClick={run(() => goTo("cto"))}>
         CTO workspace
       </button>
-      {isAdmin() && <button
-        type="button"
-        role="menuitem"
-        onClick={(event) => {
-          const anchor = event.currentTarget;
-          close();
-          void openNewSession(anchor);
-        }}
-      >
-        New conversation
-      </button>}
+      {isAdmin() && (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={(event) => {
+            const anchor = event.currentTarget;
+            close();
+            void openNewSession(anchor);
+          }}
+        >
+          New conversation
+        </button>
+      )}
       <button type="button" role="menuitem" onClick={run(chat)}>
         Open chat
       </button>
-      {isAdmin() && <button type="button" role="menuitem" onClick={run(() => goTo("herdr"))}>
-        Open console
-      </button>}
+      {isAdmin() && (
+        <button type="button" role="menuitem" onClick={run(() => goTo("herdr"))}>
+          Open console
+        </button>
+      )}
       <button type="button" role="menuitem" onClick={run(tasks)}>
         All session tasks
       </button>
@@ -102,9 +106,11 @@ function CtoMenu({
       <button type="button" role="menuitem" onClick={run(history)}>
         History
       </button>
-      {isAdmin() && <button type="button" role="menuitem" onClick={run(settings)} title="Applies to new sessions only">
-        Default agent settings
-      </button>}
+      {isAdmin() && (
+        <button type="button" role="menuitem" onClick={run(settings)} title="Applies to new sessions only">
+          Default agent settings
+        </button>
+      )}
     </div>
   );
 }
@@ -165,48 +171,58 @@ function OfficeMenu({
       <button type="button" role="menuitem" onClick={run(() => openCard(card.key))}>
         Open dashboard
       </button>
-      {isAdmin() && <button type="button" role="menuitem" onClick={run(() => openConsole(card.key))}>
-        Open console
-      </button>}
-      {isAdmin() && <button type="button" role="menuitem" disabled={!sid} onClick={run(() => sid && settings(sid))}>
-        Agent settings
-      </button>}
-      {isAdmin() && <button
-        type="button"
-        role="menuitem"
-        onClick={run(() => {
-          // The favourite is stored on the session's own host, which toggleFavourite posts to.
-          focusNode(host);
-          void toggleFavourite(card.key);
-        })}
-      >
-        {card.favourite ? "Remove from favourites" : "Add to favourites"}
-      </button>}
-      {isAdmin() && <button
-        type="button"
-        role="menuitem"
-        disabled={!sessionPane}
-        onClick={(event) => {
-          const anchor = event.currentTarget;
-          close();
-          renameSession(card, sessionPane, anchor);
-        }}
-      >
-        Rename
-      </button>}
-      {isAdmin() && <button
-        type="button"
-        role="menuitem"
-        className="danger"
-        disabled={!sessionPane}
-        onClick={(event) => {
-          const anchor = event.currentTarget;
-          close();
-          endSession(card, sessionPane, anchor);
-        }}
-      >
-        End session
-      </button>}
+      {isAdmin() && (
+        <button type="button" role="menuitem" onClick={run(() => openConsole(card.key))}>
+          Open console
+        </button>
+      )}
+      {isAdmin() && (
+        <button type="button" role="menuitem" disabled={!sid} onClick={run(() => sid && settings(sid))}>
+          Agent settings
+        </button>
+      )}
+      {isAdmin() && (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={run(() => {
+            // The favourite is stored on the session's own host, which toggleFavourite posts to.
+            focusNode(host);
+            void toggleFavourite(card.key);
+          })}
+        >
+          {card.favourite ? "Remove from favourites" : "Add to favourites"}
+        </button>
+      )}
+      {isAdmin() && (
+        <button
+          type="button"
+          role="menuitem"
+          disabled={!sessionPane}
+          onClick={(event) => {
+            const anchor = event.currentTarget;
+            close();
+            renameSession(card, sessionPane, anchor);
+          }}
+        >
+          Rename
+        </button>
+      )}
+      {isAdmin() && (
+        <button
+          type="button"
+          role="menuitem"
+          className="danger"
+          disabled={!sessionPane}
+          onClick={(event) => {
+            const anchor = event.currentTarget;
+            close();
+            endSession(card, sessionPane, anchor);
+          }}
+        >
+          End session
+        </button>
+      )}
     </div>
   );
 }
@@ -325,31 +341,34 @@ function OfficeBuilding({ hosts }: { hosts: OfficeHost[] }) {
   const [roster, setRoster] = useState<HTMLElement | null>(null);
   const [pane, setPane] = useState<HTMLElement | null>(null);
   return (
-    <section
-      className="office-view"
-      aria-label="Live session office"
-      onContextMenu={noCanvasMenu}
-      onClickCapture={officeFullscreen}
-    >
-      <RunningSessions slot={setRoster} />
-      <div className="office-pane" ref={setPane}>
-        <AgentTabsProvider
-          value={{
-            render,
-            tabsFor: (id) =>
-              model.office.teams.flatMap((team) => team.employees).find((agent) => agent.id === id)?.role === "lead"
-                ? ["Information", ...(isAdmin() ? ["Console" as const] : []), "Chat", "Status", "Issues", "Runs"]
-                : ["Information", ...(isAdmin() ? ["Console" as const] : []), "Chat", "Status", "Runs"],
-          }}
-        >
-          <OfficeSlotsContext.Provider value={{ docked: true, roster, pane }}>
-            <PaperclipOffice hosts={hosts} go={go} />
-          </OfficeSlotsContext.Provider>
-        </AgentTabsProvider>
-      </div>
-      <OfficeMenus model={model} />
-      <OfficeDialogs model={model} />
-    </section>
+    <div className="office-stack">
+      <UsagePanel top />
+      <section
+        className="office-view"
+        aria-label="Live session office"
+        onContextMenu={noCanvasMenu}
+        onClickCapture={officeFullscreen}
+      >
+        <RunningSessions slot={setRoster} />
+        <div className="office-pane" ref={setPane}>
+          <AgentTabsProvider
+            value={{
+              render,
+              tabsFor: (id) =>
+                model.office.teams.flatMap((team) => team.employees).find((agent) => agent.id === id)?.role === "lead"
+                  ? ["Information", ...(isAdmin() ? ["Console" as const] : []), "Chat", "Status", "Issues", "Runs"]
+                  : ["Information", ...(isAdmin() ? ["Console" as const] : []), "Chat", "Status", "Runs"],
+            }}
+          >
+            <OfficeSlotsContext.Provider value={{ docked: true, roster, pane }}>
+              <PaperclipOffice hosts={hosts} go={go} />
+            </OfficeSlotsContext.Provider>
+          </AgentTabsProvider>
+        </div>
+        <OfficeMenus model={model} />
+        <OfficeDialogs model={model} />
+      </section>
+    </div>
   );
 }
 

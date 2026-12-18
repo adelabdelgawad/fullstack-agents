@@ -37,6 +37,8 @@ body:has(.session-layout) .agents-menu summary {
   width: 100%;
   min-height: 0;
   /* T3 tokens and resets stay on the sidebar and the bar; the shared Details panel keeps the dashboard's own. */
+}
+:is(.session-layout, .cto-sidebar) {
   & > nav,
   & .session-bar {
     color-scheme: light dark;
@@ -93,9 +95,6 @@ body:has(.session-layout) .agents-menu summary {
     flex: none;
     border-inline-end: 1px solid var(--line);
     background: var(--surface);
-  }
-  & nav > div:first-child {
-    padding-inline-start: 2.75rem;
   }
   & nav ul {
     list-style: none;
@@ -154,6 +153,12 @@ body:has(.session-layout) .agents-menu summary {
     border: 1px dashed var(--muted);
     background: none;
     height: 0.8rem;
+  }
+}
+.session-layout {
+  /* Clears the fixed Agents menu button; the CTO sidebar has none. */
+  & > nav > div:first-child {
+    padding-inline-start: 2.75rem;
   }
   & > section {
     flex: 1;
@@ -214,7 +219,7 @@ body:has(.session-layout) .agents-menu summary {
   html.agents-page:has(.session-layout) {
     font-size: clamp(13px, 1.111vw, 16px);
   }
-  .session-layout :is(nav, .session-bar) {
+  :is(.session-layout, .cto-sidebar) :is(nav, .session-bar) {
     font-size: 0.875rem;
   }
   body:has(.session-layout) > header.agents-menu {

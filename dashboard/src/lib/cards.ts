@@ -135,6 +135,13 @@ export function fleetMatches(c: Card, fleet: FleetState): boolean {
   return hay.includes(fleet.text.toLowerCase());
 }
 
+/** Cards the fleet toolbar shows: favourites first filtered, then the fleet filter and sort. */
+export function fleetCards(cards: Card[], fleet: FleetState, favouriteOnly: boolean): Card[] {
+  return cards
+    .filter((card) => (!favouriteOnly || card.favourite) && fleetMatches(card, fleet))
+    .sort((left, right) => fleetCompare(left, right, fleet));
+}
+
 export function fleetCompare(a: Card, b: Card, fleet: FleetState): number {
   const ux = a.usage || {};
   const uy = b.usage || {};

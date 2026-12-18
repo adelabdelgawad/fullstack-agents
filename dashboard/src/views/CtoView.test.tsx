@@ -11,6 +11,38 @@ import { CtoView } from "./CtoView";
 import * as uploads from "../terminal/files";
 import * as api from "../lib/api";
 
+it("shows usage, sessions, chat and work together on wide screens", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(min-width: 1101px)",
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+  vi.spyOn(api, "getJson").mockResolvedValue({ messages: [] });
+  const element = document.createElement("div");
+  const root = createRoot(element);
+  const previous = store.get().state;
+  try {
+    store.set({ state: { cards: [] } as unknown as DashState });
+    await act(async () =>
+      root.render(
+        <DashboardState>
+          <CtoView />
+        </DashboardState>,
+      ),
+    );
+    expect(element.querySelector(".cto-space > .usage-panel")).toBeTruthy();
+    expect(element.querySelector('.cto-sidebar > nav[aria-label="Sessions"]')).toBeTruthy();
+    expect(element.querySelector("section.cto-chat")).toBeTruthy();
+    expect(element.querySelector<HTMLElement>("#cto-board")?.hidden).toBe(false);
+    expect(element.querySelector("#cto-board .cto-close")).toBeNull();
+  } finally {
+    act(() => root.unmount());
+    store.set({ state: previous });
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  }
+});
+
 it("addresses only the verified CTO, keeps session links direct and prepares editable requests", async () => {
   const post = vi.spyOn(api, "postJson").mockResolvedValue({ ok: true });
   vi.spyOn(api, "getJson").mockResolvedValue({ messages: [] });

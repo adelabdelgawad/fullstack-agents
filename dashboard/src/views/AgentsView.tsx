@@ -4,7 +4,7 @@ import { useState } from "react";
 import { PanelLeft } from "lucide-react";
 import { Sessions } from "./agents-t3/Sessions";
 import { RetroButton } from "../components/RetroControls";
-import { fleetCompare, fleetMatches } from "../lib/cards";
+import { fleetCards } from "../lib/cards";
 import { closePanel, setFavOnly, setFleet } from "../state";
 import { FleetOptions } from "./agents/FleetToolbar";
 import { Orchestrators } from "./agents/Orchestrators";
@@ -60,10 +60,7 @@ export function AgentsView() {
   const favouriteOnly = useAtomValue(atoms.favOnly);
   const fleet = useAtomValue(atoms.fleet);
   if (!state) return null;
-  const pool = favouriteOnly ? state.cards.filter((card) => card.favourite) : state.cards;
-  const cards = pool
-    .filter((card) => fleetMatches(card, fleet))
-    .sort((left, right) => fleetCompare(left, right, fleet));
+  const cards = fleetCards(state.cards, fleet, favouriteOnly);
   if (wall) return <Orchestrators cards={cards} />;
   if (grid)
     return (
