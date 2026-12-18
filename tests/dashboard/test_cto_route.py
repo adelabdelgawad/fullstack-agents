@@ -107,18 +107,33 @@ class CtoRouteTests(unittest.TestCase):
         card = scope_cards.read(SID_NEW)
         self.assertEqual(("cto", "ucm-export", [self.rid]), (card["started_by"], card["name"], card["requests"]))
 
-    def test_spawn_codex_restricts_lead_and_relays_model_without_coordinator(self):
+    def test_spawn_codex_launches_native_cli(self):
         base = {"workspaces": [], "tabs": [], "panes": [pane("w1:p1", str(self.ucm), "other-sid")]}
         started = {**base, "panes": [*base["panes"], pane("w1:p2", str(self.ucm), SID_NEW)]}
         run, calls = fake_herdr([base, started], created={"root_pane": {"pane_id": "w1:p2"}})
         cto_route.spawn("ucm-export", str(self.ucm), self.rid, "export", engine="codex", run=run, timeout=1)
+        import shlex
+        command = next(c[3] for c in calls if c[:2] == ("pane", "send-text"))
+        self.assertEqual(["codex", "-C", str(self.ucm), "-m", "gpt-6.3-astra",
+                          "--dangerously-bypass-approvals-and-sandbox"], shlex.split(command))
+        self.assertNotIn("FSA_LEAD_EDITS=none", str(calls))
+        self.assertNotIn("codex-task.sh", str(calls))
+        card = scope_cards.read(SID_NEW)
+        self.assertEqual(("cto", "codex", "codex/gpt-6.3-astra"),
+                         (card["started_by"], card["engine"], card["engine_model"]))
+
+    def test_spawn_hybrid_restricts_lead_and_relays_model_without_coordinator(self):
+        base = {"workspaces": [], "tabs": [], "panes": [pane("w1:p1", str(self.ucm), "other-sid")]}
+        started = {**base, "panes": [*base["panes"], pane("w1:p2", str(self.ucm), SID_NEW)]}
+        run, calls = fake_herdr([base, started], created={"root_pane": {"pane_id": "w1:p2"}})
+        cto_route.spawn("ucm-export", str(self.ucm), self.rid, "export", engine="claude-codex", run=run, timeout=1)
         self.assertIn(("tab", "create", "--workspace", "w1", "--cwd", str(self.ucm), "--label", "ucm-export",
                        "--env", "FSA_LEAD_EDITS=none", "--no-focus"), calls)
         prompt = next(c[3] for c in calls if c[:2] == ("agent", "prompt"))
         self.assertIn("[CTO engine · codex/gpt-6.3-astra]", prompt)
         self.assertIn("codex-task.sh --herdr implement <brief> --cto-model codex/gpt-6.3-astra", prompt)
         card = scope_cards.read(SID_NEW)
-        self.assertEqual(("codex", "codex/gpt-6.3-astra"), (card["engine"], card["engine_model"]))
+        self.assertEqual(("claude-codex", "codex/gpt-6.3-astra"), (card["engine"], card["engine_model"]))
 
     def test_spawn_codex_rejects_claude_and_unknown_models(self):
         for model in ("claude/claude-sonnet-5-5", "codex/unknown-model"):
