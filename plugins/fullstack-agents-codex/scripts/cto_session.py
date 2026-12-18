@@ -38,7 +38,10 @@ def snapshot(run=run_herdr):
     if result is None or result.returncode:
         return None
     try:
-        return json.loads(result.stdout)["result"]["snapshot"]
+        import cto_codex
+        snap = json.loads(result.stdout)["result"]["snapshot"]
+        cto_codex.restore(snap, run)
+        return snap
     except (KeyError, TypeError, ValueError):
         return None
 
@@ -137,7 +140,7 @@ def main(argv):
         if path:
             os.environ["FSA_CTO_NO_DELEGATE"] = "1"
             os.execv(sys.executable, [sys.executable, path, *argv[1:]])
-    if argv[1:2] in (["report"], ["result"], ["ask"]):
+    if argv[1:2] in (["report"], ["result"], ["ask"], ["receive"]):
         import cto_results
         return cto_results.main(argv[1:])
     if argv[1:] == ["metrics"]:

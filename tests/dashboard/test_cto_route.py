@@ -109,7 +109,7 @@ class CtoRouteTests(unittest.TestCase):
 
     def test_spawn_codex_launches_native_cli(self):
         base = {"workspaces": [], "tabs": [], "panes": [pane("w1:p1", str(self.ucm), "other-sid")]}
-        started = {**base, "panes": [*base["panes"], pane("w1:p2", str(self.ucm), SID_NEW)]}
+        started = {**base, "panes": [*base["panes"], dict(pane("w1:p2", str(self.ucm), SID_NEW), agent="codex")]}
         run, calls = fake_herdr([base, started], created={"root_pane": {"pane_id": "w1:p2"}})
         cto_route.spawn("ucm-export", str(self.ucm), self.rid, "export", engine="codex", run=run, timeout=1)
         import shlex
@@ -121,6 +121,54 @@ class CtoRouteTests(unittest.TestCase):
         card = scope_cards.read(SID_NEW)
         self.assertEqual(("cto", "codex", "codex/gpt-6.3-astra"),
                          (card["started_by"], card["engine"], card["engine_model"]))
+
+    def test_codex_missing_thread_is_bound_only_to_original_process(self):
+        import cto_codex
+        live = dict(pane("w1:p2", str(self.ucm)), agent="codex")
+        snap = {"panes": [live]}
+        fake, calls = fake_herdr([snap])
+
+        def run(*args):
+            if args[:2] == ("agent", "prompt"):
+                Path(args[3].split("> ")[1].split("`")[0]).write_text(SID_NEW)
+            return fake(*args)
+
+        with patch.object(cto_codex, "foreground", return_value=[33, 55]) as foreground:
+            self.assertEqual((SID_NEW, [33, 55]), cto_codex.wait("w1:p2", run, lambda _: None, 1))
+            self.card(SID_NEW, "test", "test", started_by="cto", engine="codex",
+                      codex_pane="w1:p2", codex_process=[33, 55])
+            self.assertIn(SID_NEW, cto_route.started_live(cto_session.snapshot(run)))
+            foreground.return_value = [33, 56]
+            self.assertNotIn(SID_NEW, cto_route.started_live(cto_session.snapshot(run)))
+
+    def test_codex_receipt_report_and_blocker_require_assigned_thread_and_process(self):
+        snap = self.live()
+        worker = snap["panes"][0]
+        worker["agent"] = "codex"
+        self.card(SID_A, "test", "export", started_by="cto", engine="codex", codex_pane="wA:p2")
+        result = types.SimpleNamespace(returncode=0, stdout=json.dumps({"result": {"process_info": {
+            "foreground_processes": [{"name": "codex", "pid": 1024}]}}}))
+        with patch.object(cto_session, "snapshot", return_value=snap), patch.dict(os.environ, CODEX_THREAD_ID=SID_A), \
+                patch.object(cto_session, "run_herdr", return_value=result), patch.object(os, "getppid", return_value=1024):
+            with patch.object(cto_route, "_coordinator", return_value=snap["panes"][1]):
+                message = cto_route.cmd_dispatch(types.SimpleNamespace(to=SID_A, request=self.rid,
+                                                                       reason="scope", note=None))["message"]
+            token = cto_delivery.DELIVERY.match(message)[1]
+            self.assertIn("fsa-cto receive", message)
+            self.assertTrue(cto_results.receive(self.rid, token)["ok"])
+            with patch.dict(os.environ, CODEX_THREAD_ID=SID_B), self.assertRaises(ValueError):
+                cto_results.submit(self.rid, token, "wrong thread")
+            with patch.object(os, "getppid", return_value=1), self.assertRaises(ValueError):
+                cto_results.submit(self.rid, token, "wrong process")
+            self.assertTrue(cto_results.submit(self.rid, token, "done")["notified"])
+            prompt = cto_delivery.prepare(self.rid, SID_A, "answer", pane="wA:p2", via="pane", blocker="B53")
+            token = cto_delivery.DELIVERY.match(prompt)[1]
+            local = cto_results.receive(self.rid, token)["request"]
+            entry = request_inbox._fold(coordination_log.read(str(self.ucm))["events"])[local]
+            self.assertTrue(entry["relay_user_word"])
+            self.assertEqual("B53", entry["relay_blocker"])
+            with self.assertRaises(ValueError):
+                cto_results.receive(self.rid, token)
 
     def test_spawn_hybrid_restricts_lead_and_relays_model_without_coordinator(self):
         base = {"workspaces": [], "tabs": [], "panes": [pane("w1:p1", str(self.ucm), "other-sid")]}

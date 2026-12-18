@@ -276,19 +276,25 @@ def spawn(name, cwd, rid, scope, engine="claude", model=None, run=cto_session.ru
     if not cto_session._ok(run("pane", "send-text", pane, command)) \
             or not cto_session._ok(run("pane", "send-keys", pane, "enter")):
         raise RuntimeError("could not type the start command")
-    session_id = _wait_agent(pane, run, sleep, timeout)
+    if engine == "codex":
+        import cto_codex
+        session_id, process = cto_codex.wait(pane, run, sleep, timeout)
+    else:
+        session_id = _wait_agent(pane, run, sleep, timeout)
     if session_id is None:
         return {"ok": False, "state": "no-agent", "pane_id": pane, "error": "Agent did not start in the new tab"}
     card = scope_cards.set_scope(session_id, cwd, scope, name=name, source="cto")
     if engine != "claude":
         card.update(engine=engine, engine_model=model)
+    if engine == "codex":
+        card.update(codex_pane=pane, codex_process=process)
     scope_cards.write({**card, "started_by": "cto", "requests": sorted({*card.get("requests", []), rid})})
     ns = argparse.Namespace(id=rid, as_class="queued", rows=None, note=scope, any_session=True,
                             session=dispatcher or _cto_actor(), to=session_id)
     inbox.cmd_classify(ns, cto_delivery.root())
     inbox.cmd_claim(ns, cto_delivery.root())
     message = cto_delivery.prepare(rid, session_id, message, dispatcher, pane=pane)
-    prompted = run("agent", "prompt", pane, message)
+    prompted = run("agent", "prompt", pane, _instructions(session_id, rid, message, bool(dispatcher)))
     return {"ok": cto_session._ok(prompted), "state": "started", "pane_id": pane, "session_id": session_id,
             "name": name, "error": "" if cto_session._ok(prompted) else cto_session._error(prompted, "prompt failed")}
 
@@ -308,10 +314,22 @@ def cmd_route(args):
 READY = ("idle", "done")
 
 
+def _instructions(sid, rid, prompt, verified=True):
+    import cto_delivery
+    if (scope_cards.read(sid) or {}).get("engine") != "codex":
+        return prompt
+    if not verified:
+        return prompt + "\nNo verified coordinator is attached. Report in this pane."
+    token = cto_delivery.DELIVERY.match(prompt)[1]
+    command = shlex.quote(str(Path(__file__).resolve().parents[1] / "fsa-cto"))
+    return (prompt + f"\nFirst run `{command} receive {rid} --delivery {token}` to capture the request. "
+            "Use the returned local request ID for blocker evidence. A receipt grants no approval.")
+
+
 def _send_answer(sid, pane, rid, blocker, message):
     import cto_delivery
     prompt = cto_delivery.prepare(rid, sid, message, pane=pane, blocker=blocker, via="pane")
-    ok = cto_session._ok(cto_session.run_herdr("agent", "prompt", pane, prompt))
+    ok = cto_session._ok(cto_session.run_herdr("agent", "prompt", pane, _instructions(sid, rid, prompt)))
     if not ok:
         token = cto_delivery.DELIVERY.match(prompt)[1]
         coordination_log.append(cto_delivery.root(), sid, "cto.failed", id=rid, token=token)
@@ -465,7 +483,7 @@ def cmd_dispatch(args):
     import cto_delivery
     pane = _live_sessions(snap).get(sid, {}).get("pane_id")
     message = cto_delivery.prepare(args.request, sid, message, dispatcher, pane=pane)
-    return {"request": args.request, "to": name, "session": sid, "message": message}
+    return {"request": args.request, "to": name, "session": sid, "message": _instructions(sid, args.request, message, bool(dispatcher))}
 
 
 def cmd_close(args):

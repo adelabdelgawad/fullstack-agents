@@ -1,4 +1,4 @@
-"""Completion reports for assigned local Claude workers. Never type worker text into another pane."""
+"""Completion reports for assigned local workers. Never type worker text into another pane."""
 import json
 import os
 from pathlib import Path
@@ -21,16 +21,16 @@ def cto_pane(snapshot, sid):
     return matches[0] if len(matches) == 1 else None
 
 
-def caller(pane):
+def caller(pane, engine="claude"):
     """An environment variable or a claimed session name alone does not establish identity."""
-    if not pane or not pane.get("pane_id") or pane.get("agent") != "claude":
+    if not pane or not pane.get("pane_id") or pane.get("agent") != engine:
         return False
     result = cto_session.run_herdr("pane", "process-info", "--pane", pane["pane_id"])
     if not cto_session._ok(result):
         return False
     try:
         processes = json.loads(result.stdout)["result"]["process_info"]["foreground_processes"]
-        pids = {p["pid"] for p in processes if p.get("name") == "claude"}
+        pids = {p["pid"] for p in processes if p.get("name") == engine}
     except (ValueError, TypeError, KeyError):
         return False
     pid = os.getppid()
@@ -72,7 +72,39 @@ def worker_pane(snapshot, sent):
 
 def worker_caller(snapshot, sent):
     pane = worker_pane(snapshot, sent)
+    import cto_codex
+    import scope_cards
+    if (scope_cards.read(sent["session"]) or {}).get("engine") == "codex":
+        return (cto_codex.assigned(pane, sent["session"]) and pane["pane_id"] == sent.get("pane")
+                and sent["dispatcher"] != sent["session"] and caller(pane, "codex"))
     return bool(pane) and sent["dispatcher"] != sent["session"] and caller(pane)
+
+
+def receive(rid, token):
+    """Rebuild from the CTO log. Never accept worker-supplied answer text or blocker IDs."""
+    import cto_codex
+    import cto_delivery
+    import cto_route
+    import scope_cards
+    sid = os.environ.get("CODEX_THREAD_ID", "")
+    events = log.read(cto_delivery.root())["events"]
+    sent = cto_delivery._latest(events, rid)
+    if not sent or sent["type"] != "cto.sent" or sent["session"] != sid or sent["token"] != token:
+        raise ValueError("No matching pending delivery")
+    if sent.get("via") == "pane":
+        if not cto_delivery.pane_delivery(sid, rid, token):
+            raise ValueError("Invalid pane relay")
+    elif assignment(events, rid, require_open=True)[0]["seq"] != sent["seq"]:
+        raise ValueError("Assignment changed")
+    pane = worker_pane(cto_session.snapshot() or {}, sent)
+    if not cto_codex.assigned(pane, sid) or pane["pane_id"] != sent["pane"] or not caller(pane, "codex"):
+        raise ValueError("Not the assigned Codex pane")
+    prompt = f"[delivery {token}] " + cto_route.relay_message(rid, "CTO delivery", blocker=sent.get("blocker"))
+    local = request_inbox.capture({"session_id": sid, "cwd": scope_cards.read(sid)["cwd"],
+                                   "prompt": prompt, "prompt_id": "cto:" + token}, replay=False)
+    if not local:
+        raise ValueError("Request capture failed")
+    return {"ok": True, "request": local}
 
 
 def submit(rid, token, text):
@@ -196,7 +228,7 @@ def main(argv):
         return 0
     parser = argparse.ArgumentParser(prog="fsa-cto " + argv[0])
     parser.add_argument("request")
-    if argv[0] == "report":
+    if argv[0] in ("report", "receive"):
         parser.add_argument("--delivery", required=True)
     elif argv[0] == "result":
         parser.add_argument("--dispatch", type=int)
@@ -204,6 +236,8 @@ def main(argv):
     try:
         if argv[0] == "report":
             result = submit(args.request, args.delivery, sys.stdin.read(8001))
+        elif argv[0] == "receive":
+            result = receive(args.request, args.delivery)
         elif argv[0] == "ask":
             result = questions(args.request)
         else:

@@ -40,7 +40,7 @@ built-in task tools are off for you.
    message unchanged with `SendMessage` to the session. One call, not relay + classify + claim.
    `new`: `fsa-cto spawn --name <scope-slug> --cwd <repository> --request R<n> --scope "<one paragraph>"` starts
    `cc -n <name>` in a new herdr tab, writes its scope card and gives it the request as its first prompt; it records
-   the assignment itself. Add `[--engine codex [--model codex/<slug>]]` for a Codex lead who briefs and validates Codex.
+   the assignment itself. Add `[--engine codex [--model codex/<slug>]]` to launch Codex directly with approvals and sandbox bypassed in the requested directory. Use `--engine claude-codex` for a Codex lead who briefs and validates Codex.
    Never dispatch the same prompt again. Check `fsa metrics` for stale receipts. A `cap` result means `FSA_CTO_MAX_SESSIONS` (default 6) sessions you
    started are running: ask the user which one to retire.
    `ambiguous` (several plausible sessions, or the match is busy): ask the user once, naming the choices and "new
