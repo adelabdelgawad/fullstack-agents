@@ -32,36 +32,40 @@ body:has(.session-layout) .agents-menu summary {
   font: 13px system-ui;
 }
 .session-layout {
-  color-scheme: light dark;
-  --surface: light-dark(white, #000);
-  --soft: light-dark(#fafafa, #0e0e0e);
-  --muted: light-dark(#666, #a3a3a3);
-  --line: light-dark(#0002, #ffffff14);
-  --selected: light-dark(#0000000d, #f1f3f71c);
-  background: var(--surface);
-  color: light-dark(#191919, #f5f5f5);
-  font:
-    14px/1.5 -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    system-ui,
-    sans-serif;
   display: flex;
   height: 100dvh;
   width: 100%;
   min-height: 0;
-  --ink: light-dark(#191919, #f5f5f5);
-  --bg: var(--surface);
-  --green: light-dark(#087857, #34d399);
-  --active: #629df7;
-  --card-hover: light-dark(#0001, #ffffff0f);
-  --sidebar-icon-color: var(--muted);
-  --sidebar-row-content-inset: 0.625rem;
-  --workspace-topbar-height: 3.25rem;
-  & * {
+  /* T3 tokens and resets stay on the sidebar and the bar; the shared Details panel keeps the dashboard's own. */
+  & > nav,
+  & .session-bar {
+    color-scheme: light dark;
+    --surface: light-dark(white, #000);
+    --soft: light-dark(#fafafa, #0e0e0e);
+    --muted: light-dark(#666, #a3a3a3);
+    --line: light-dark(#0002, #ffffff14);
+    --selected: light-dark(#0000000d, #f1f3f71c);
+    background: var(--surface);
+    color: light-dark(#191919, #f5f5f5);
+    font:
+      14px/1.5 -apple-system,
+      BlinkMacSystemFont,
+      "Segoe UI",
+      system-ui,
+      sans-serif;
+    --ink: light-dark(#191919, #f5f5f5);
+    --bg: var(--surface);
+    --green: light-dark(#087857, #34d399);
+    --active: #629df7;
+    --card-hover: light-dark(#0001, #ffffff0f);
+    --sidebar-icon-color: var(--muted);
+    --sidebar-row-content-inset: 0.625rem;
+    --workspace-topbar-height: 3.25rem;
+  }
+  & :is(nav, .session-bar) * {
     box-sizing: border-box;
   }
-  & :where(button, input, ul, h3) {
+  & :is(nav, .session-bar) :where(button, input, ul, h3) {
     background: none;
     box-shadow: none;
     border: 0;
@@ -72,14 +76,14 @@ body:has(.session-layout) .agents-menu summary {
     text-transform: none;
     letter-spacing: normal;
   }
-  & button {
+  & :is(nav, .session-bar) button {
     cursor: pointer;
   }
-  & button:focus-visible {
+  & :is(nav, .session-bar) button:focus-visible {
     outline: 2px solid var(--active);
     outline-offset: -2px;
   }
-  & button[aria-pressed="true"] {
+  & :is(nav, .session-bar) button[aria-pressed="true"] {
     color: var(--active);
   }
   & nav {
@@ -184,120 +188,23 @@ body:has(.session-layout) .agents-menu summary {
     border-radius: 6px;
     display: flex;
   }
-  & .session-bar button:hover,
-  & .agent-link:hover {
+  & .session-bar button:hover {
     background: var(--card-hover);
   }
-  & .session-bar span,
-  & .agent-meta,
-  & .agent-info h3,
-  & .agent-info .s,
-  & .agent-plan,
-  & aside p {
+  & .session-bar span {
     color: var(--muted);
   }
-  & .agent-info {
-    overflow: auto;
-    padding: 1.5rem 6% 4rem;
-    overflow-wrap: anywhere;
-  }
-  & .agent-info h2 {
-    font: 500 1.15rem/1.4 system-ui;
-    margin: 0 0 6px;
-    color: inherit;
-    text-transform: none;
-    letter-spacing: normal;
-  }
-  & .agent-info h3 {
-    font: 500 0.85rem/2 system-ui;
-    border-top: 1px solid var(--line);
-    margin: 1.6rem 0 0.5rem;
-    padding-top: 0.8rem;
-  }
-  & .agent-link {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    color: var(--ink);
-    border-radius: 6px;
-  }
-  & .agent-info pre,
-  & .agent-table {
-    overflow: auto;
-  }
-  & .agent-info select {
-    max-width: 100%;
-  }
-  & .agent-table table {
-    width: 100%;
-    white-space: nowrap;
-  }
-  & .agent-table :is(th, td, .mchip),
-  & .agent-info .detail-feed li {
-    font: 400 0.8rem/1.5 system-ui;
-    letter-spacing: normal;
-    padding: 6px;
-    color: inherit;
-    background: none;
-    border: 0;
-    text-transform: none;
-    text-align: start;
-  }
-  & .agent-table th,
-  & .agent-info time {
-    color: var(--muted);
-  }
-  & .agent-info .detail-feed {
-    padding: 0;
-    list-style: none;
-  }
-  & aside {
-    position: static;
-    transform: none;
-    border: 0;
-    transition: none;
-    display: block;
-    background: none;
-    flex: none;
-    width: var(--thread-details-panel-width);
-    margin: 4rem 0.75rem 0.75rem 0;
+  & .session-detail {
+    flex: 1;
     min-height: 0;
+    border-left: 0;
   }
-  & [data-thread-details-card] {
-    background: var(--soft);
-    border: 1px solid var(--line);
+  & .session-detail:empty {
+    display: none;
   }
-  & aside h3 {
-    font: 500 0.85rem system-ui;
-    color: var(--ink);
-  }
-  & .agent-plan,
-  & aside p {
-    padding: 0 0.625rem;
-    font-size: 0.8rem;
-    overflow-wrap: anywhere;
-  }
-  & .agent-plan progress {
-    width: 100%;
-    height: 6px;
-    accent-color: var(--green);
-    margin: 0.6rem 0;
-  }
-  & .agent-task {
-    color: var(--ink);
-    border-top: 1px solid var(--line);
-    padding: 0.75rem 0;
-  }
-  & .agent-task small {
-    display: block;
+  & .session-empty {
+    margin: auto;
     color: var(--muted);
-    font-size: 0.73rem;
-  }
-  & .agent-task[data-status="done"] small {
-    color: var(--green);
-  }
-  & .agent-task[data-status="in_progress"] small {
-    color: var(--active);
   }
   & .drawer-shade {
     display: none;
@@ -307,7 +214,7 @@ body:has(.session-layout) .agents-menu summary {
   html.agents-page:has(.session-layout) {
     font-size: clamp(13px, 1.111vw, 16px);
   }
-  .session-layout {
+  .session-layout :is(nav, .session-bar) {
     font-size: 0.875rem;
   }
   body:has(.session-layout) > header.agents-menu {
@@ -315,8 +222,7 @@ body:has(.session-layout) .agents-menu summary {
   }
 }
 @media (max-width: 900px) {
-  .session-layout nav,
-  .session-layout aside {
+  .session-layout nav {
     position: fixed;
     inset-block: 0;
     z-index: 45;
@@ -326,10 +232,6 @@ body:has(.session-layout) .agents-menu summary {
   }
   .session-layout nav {
     inset-inline-start: 0;
-  }
-  .session-layout aside {
-    inset-inline-end: 0;
-    padding: 0.5rem;
   }
   .session-layout .drawer-shade {
     display: block;

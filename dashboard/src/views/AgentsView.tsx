@@ -53,7 +53,6 @@ export function AgentsActions() {
 }
 
 export function AgentsView() {
-  const openKey = useAtomValue(atoms.openKey);
   const [grid, setGrid] = useState(false);
   const node = useAtomValue(atoms.node);
   const wall = useAtomValue(atoms.wall);
@@ -66,7 +65,7 @@ export function AgentsView() {
     .filter((card) => fleetMatches(card, fleet))
     .sort((left, right) => fleetCompare(left, right, fleet));
   if (wall) return <Orchestrators cards={cards} />;
-  if (grid || openKey)
+  if (grid)
     return (
       <>
         <button

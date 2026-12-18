@@ -130,16 +130,17 @@ function Legend() {
   );
 }
 
-function useInlinePanel(inline: boolean): void {
+/** Moves the shared Details panel (#panel) into the slot with id `slotId` while `inline` holds. */
+export function useInlinePanel(inline: boolean, slotId = "orc-detail"): void {
   useEffect(() => {
     const panel = document.getElementById("panel");
-    const slot = document.getElementById("orc-detail");
+    const slot = document.getElementById(slotId);
     if (panel && inline && slot && panel.parentNode !== slot) slot.appendChild(panel);
     if (panel && !inline && panel.parentNode !== document.body) document.body.appendChild(panel);
     return () => {
       if (panel && panel.parentNode !== document.body) document.body.appendChild(panel);
     };
-  }, [inline]);
+  }, [inline, slotId]);
 }
 
 export function Orchestrators({ cards }: { cards: Card[] }) {

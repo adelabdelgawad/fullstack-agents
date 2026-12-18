@@ -70,7 +70,7 @@ SOFTWARE.
   --color-destructive-foreground: var(--red);
 }
 
-:is(.sessions, .session-layout) {
+:is(.sessions, .session-layout > nav) {
   @tailwind utilities source(none);
   --app-scrollbar-thumb: var(--line);
   --app-scrollbar-thumb-hover: var(--muted);

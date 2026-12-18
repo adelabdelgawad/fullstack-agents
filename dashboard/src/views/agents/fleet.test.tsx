@@ -74,7 +74,7 @@ describe("fleet UI Python parity", () => {
   });
 
   // Session navigation
-  it("selects a session and shows its action, open work and blockers", () => {
+  it("selects a session and opens it in the shared details panel", () => {
     const lead = {
       id: "b",
       name: "Beta",
@@ -99,23 +99,12 @@ describe("fleet UI Python parity", () => {
           .find((row) => row.textContent?.includes(name))!
           .click(),
       );
-    click("Search");
     click("Beta");
-    const info = host.querySelector(".agent-info")!;
-    expect(info.textContent).toContain("Working · 10s");
-    for (const label of ["Compile", "Which build?", "Changes", "Lineage and usage", "Activity"])
-      expect(info.textContent).toContain(label);
-    expect(info.textContent).not.toContain("Old task");
-    const tasks = host.querySelector("aside")!;
-    for (const label of ["Build app", "Pending", "Old task", "Done", "1/2 done"])
-      expect(tasks.textContent).toContain(label);
-    const toggle = host.querySelector<HTMLButtonElement>('[aria-label="Tasks"]')!;
-    act(() => toggle.click());
-    expect(host.querySelector("aside")).toBeNull();
-    act(() => toggle.click());
+    expect(store.get().openKey).toBe("b");
+    expect(host.querySelector('[data-sidebar-row="b"]')?.getAttribute("aria-current")).toBe("true");
     click("Search");
-    expect(host.textContent).not.toContain("Compile");
-    expect(host.textContent).not.toContain("Old task");
+    expect(store.get().openKey).not.toBe("b");
+    expect(host.querySelector("#session-detail")).toBeTruthy();
   });
 
   it("renders T3 ages, badges and the working and settled shelves", () => {
@@ -144,7 +133,7 @@ describe("fleet UI Python parity", () => {
     expect(nav.querySelectorAll("[data-sidebar-section=working]")).toHaveLength(1);
   });
 
-  it.each(["limited", "admin"])("gates console and workspace actions for %s", (role) => {
+  it.each(["limited", "admin"])("gates workspace actions for %s", (role) => {
     document.documentElement.dataset.role = role;
     try {
       store.set({
@@ -153,14 +142,8 @@ describe("fleet UI Python parity", () => {
         herdrData: { running: false, panes: [], tabs: [], workspaces: [], focused_pane_id: null },
       });
       render(<AgentsView />);
-      const consoleButton = host.querySelector<HTMLButtonElement>(".agent-info h3 button");
-      expect(!!consoleButton).toBe(role === "admin");
       expect(!!host.querySelector('[aria-label="New workspace"]')).toBe(role === "admin");
       expect(host.querySelector("#card-terminal")).toBeNull();
-      if (consoleButton) {
-        act(() => consoleButton.click());
-        expect(host.querySelector("#card-terminal")).toBeTruthy();
-      }
     } finally {
       delete document.documentElement.dataset.role;
       store.set({ herdrData: null });

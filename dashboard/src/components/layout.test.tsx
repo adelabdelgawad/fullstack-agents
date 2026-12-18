@@ -219,8 +219,7 @@ describe("shared view layout", () => {
     const header = result.querySelector("header");
     const main = result.querySelector("main");
 
-    act(() => result.querySelector<HTMLButtonElement>('[data-orc="one"]')!.click());
-    expect(result.querySelector("#orc-detail > #panel")).not.toBeNull();
+    expect(result.querySelector("#session-detail > #panel")).not.toBeNull();
     await act(async () => result.querySelector<HTMLButtonElement>("#view-herdr")!.click());
     expect(result.querySelector("header")).toBe(header);
     expect(result.querySelector("main")).toBe(main);
