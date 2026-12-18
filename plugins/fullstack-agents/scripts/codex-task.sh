@@ -421,10 +421,11 @@ exit \$rc
 EOF
 fi
 
-herdr_pane=""
+herdr_pane=""; herdr_terminal=""
 run_in_herdr_pane() {
   local status="$runs/$id.exit"
   herdr_pane=$(herdr_worker_pane "$root") || return 2
+  herdr_terminal=$(herdr_worker_terminal "$herdr_pane") || herdr_terminal=""
   herdr pane rename "$herdr_pane" "$engine $(basename "$brief" .md)" > /dev/null
   herdr pane run "$herdr_pane" "bash '$runner'; echo \$? > '$status'" > /dev/null || return 2
   until [ -f "$status" ]; do sleep 5; fsa_task_row_renew "$engine" "$task_stem"; done
@@ -493,7 +494,7 @@ fsa_event "$runs" "$id" collected
 printf 'run=%s\nengine=%s\nmodel=%s\ncodex_exit=%s\nbase=%s\nlast_message=%s\nlog=%s\ntouched_by_this_run:\n%s\n' \
   "$id" "$engine" "$model${variant:+ (variant $variant)}" "$codex_exit" "$base" "$last" "$log" "${touched:-(none)}"
 [ "$mode" = "implement" ] && printf 'allowed_paths=%s\n' "$runs/$id.allow"
-[ -n "$herdr_pane" ] && printf 'herdr_pane=%s (close it after the audit: herdr pane close %s)\n' "$herdr_pane" "$herdr_pane"
+[ -n "$herdr_pane" ] && printf 'herdr_pane=%s (after audit mark the task done or run codex-task.sh release %s)\n' "$herdr_pane" "$id"
 stash_used=0
 if grep -Fq 'Saved working directory and index state' "$log"; then
   stash_used=1
@@ -553,11 +554,12 @@ held=$(jq -r 'if .state == "running" or ((.processes // []) | length > 0) then "
 [ "$held" = held ] && echo "STATUS=OWNERSHIP_HELD (run processes are still alive; paths stay owned until \`codex-task.sh release $id\`)"
 jq -n --arg state "$state" --argjson engine_exit "$engine_exit" --arg details "${details[*]}" --arg touched "$touched" \
   --arg outside "${outside:-}" --argjson changed "$instructions_changed" --argjson after "$after" --arg held "$held" \
+  --arg pane "$herdr_pane" --arg terminal "$herdr_terminal" \
   --arg started "$(jq -r .started "$runs/$id.meta.json")" --arg ended "$(date -u +%FT%TZ)" \
   '{state: $state, engine_exit: $engine_exit, details: ($details | split(" ") | map(select(. != ""))),
     touched: ($touched | split("\n") | map(select(. != ""))), outside: ($outside | split("\n") | map(select(. != ""))),
     review: (if $changed then ["instructions_changed"] else [] end), liveness_after: $after, ownership: $held,
-    started: $started, ended: $ended}' > "$runs/$id.result.json"
+    started: $started, ended: $ended} + (if $terminal != "" then {herdr_pane:$pane, herdr_terminal:$terminal} else {} end)' > "$runs/$id.result.json"
 fsa_task_row_finish "$state" "$id" || true
 fsa_event "$runs" "$id" "$state"
 

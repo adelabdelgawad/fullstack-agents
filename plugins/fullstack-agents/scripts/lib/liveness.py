@@ -163,6 +163,8 @@ def release(runs, run_id, confirm):
     if any("hide their environment" in r for r in state.get("reasons", [])):
         return 2, "refused: processes under the root hide their environment"
     Path(runs, f"{run_id}.released").write_text(json.dumps({"reasons": state.get("reasons", [])}) + "\n")
+    import run_panes
+    run_panes.close(runs, run_id)
     return 0, f"released ({state['state']})"
 
 

@@ -7,3 +7,9 @@ herdr_worker_pane() {
   if [ -n "$target" ]; then dir=right; else target=$HERDR_PANE_ID; dir=down; fi
   herdr pane split "$target" --direction "$dir" --cwd "$cwd" --no-focus | jq -re '.result.pane.pane_id'
 }
+
+# A pane id can be reused. Retain the terminal identity from before the run.
+herdr_worker_terminal() {
+  [ "${FSA_HERDR_AUTO_CLOSE:-1}" != 0 ] || return 0
+  herdr pane get "$1" | jq -r '.result.pane.terminal_id // empty'
+}
