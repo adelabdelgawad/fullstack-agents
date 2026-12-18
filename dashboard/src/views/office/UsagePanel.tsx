@@ -101,12 +101,32 @@ function SpendCard({ plan }: { plan?: SpendData }) {
 }
 
 /** The CTO's usage view: activity at a glance, each plan's limits as full-width bars, and token throughput. */
-export function UsagePanel({ top = false }: { top?: boolean }) {
+function Plans({ plan }: { plan: Record<string, PlanData | SpendData> }) {
+  return (
+    <section className="usage-plans">
+      <PlanCard name="Claude" plan={plan.claude as PlanData} />
+      <PlanCard name="Codex" plan={plan.codex as PlanData} />
+      <SpendCard plan={plan.grok as SpendData} />
+    </section>
+  );
+}
+
+/** Plan-limit bars only, as a compact strip above the CTO and Office panes. */
+export function UsageStrip() {
+  const plan = (useAtomValue(atoms.state, (s) => s?.plan) || {}) as Record<string, PlanData | SpendData>;
+  return (
+    <div className="usage-panel usage-top" aria-label="Plan limits">
+      <Plans plan={plan} />
+    </div>
+  );
+}
+
+export function UsagePanel() {
   const state = useAtomValue(atoms.state);
   const totals = (state?.totals || {}) as Record<string, number>;
   const plan = (state?.plan || {}) as Record<string, PlanData | SpendData>;
   return (
-    <div className={top ? "usage-panel usage-top" : "usage-panel"}>
+    <div className="usage-panel">
       <section className="usage-stats" aria-label="Activity">
         <Stat
           label="Active sessions"
@@ -133,11 +153,7 @@ export function UsagePanel({ top = false }: { top?: boolean }) {
         />
       </section>
       <h3 className="usage-section">Plan limits</h3>
-      <section className="usage-plans">
-        <PlanCard name="Claude" plan={plan.claude as PlanData} />
-        <PlanCard name="Codex" plan={plan.codex as PlanData} />
-        <SpendCard plan={plan.grok as SpendData} />
-      </section>
+      <Plans plan={plan} />
       <h3 className="usage-section">Tokens</h3>
       <section className="usage-tokens">
         <div className="usage-token-figures">

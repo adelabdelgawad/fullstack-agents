@@ -16,7 +16,7 @@ import "../styles/office.css";
 import { ChatConsole, endSession, renameSession, RUN_ID } from "./office/ChatConsole";
 import { HistoryView } from "./HistoryView";
 import { AgentSettings } from "./office/AgentSettings";
-import { UsagePanel } from "./office/UsagePanel";
+import { UsagePanel, UsageStrip } from "./office/UsagePanel";
 import { CTO_ID, CTO_TEAM, officeOfHosts, unhost, type OfficeHost } from "./office/model";
 import { PaperclipOffice } from "./paperclip/PaperclipOffice";
 import { OfficeSlotsContext } from "./paperclip/officeSlots";
@@ -342,7 +342,7 @@ function OfficeBuilding({ hosts }: { hosts: OfficeHost[] }) {
   const [pane, setPane] = useState<HTMLElement | null>(null);
   return (
     <div className="office-stack">
-      <UsagePanel top />
+      <UsageStrip />
       <section
         className="office-view"
         aria-label="Live session office"

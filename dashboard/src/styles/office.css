@@ -42,14 +42,39 @@ html.office-page #main {
   flex: 1;
   height: auto;
 }
-/* Usage bars pinned above the CTO and Office panes; plan limits first. */
+/* Compact plan-limit strip pinned above the CTO and Office panes. */
 .usage-panel.usage-top {
-  max-height: 28dvh;
-  overflow: auto;
-  padding: 8px 14px;
+  padding: 6px 12px;
   border-bottom: 1px solid var(--line);
-  & :is(.usage-plans, .usage-section:first-of-type) {
-    order: -1;
+  & .usage-plans {
+    gap: 8px;
+  }
+  & .usage-plan {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    padding: 6px 10px;
+  }
+  & .usage-plan h3 {
+    font-size: 14px;
+  }
+  & .usage-window {
+    flex: 1 1 110px;
+    gap: 2px;
+  }
+  & .usage-window-head {
+    font-size: 12px;
+  }
+  & .usage-pct {
+    font-size: 13px;
+  }
+  & :is(.usage-window-foot, .usage-none, .usage-credits) {
+    font-size: 11px;
+  }
+  & .usage-spend {
+    gap: 8px;
+    font-size: 12px;
   }
 }
 .office-view {

@@ -12,7 +12,7 @@ import { openCard, store } from "../state";
 import { ModelSettings, RoutePreview, selectionFor, useModelRouting, type Selection } from "./CtoModels";
 import { DecisionInbox } from "./DecisionInbox";
 import { AgentsSidebar, useSessionLayout } from "./agents-t3/AgentsSidebar";
-import { UsagePanel } from "./office/UsagePanel";
+import { UsageStrip } from "./office/UsagePanel";
 import { orcPlan, orcState } from "./agents/OrcCard";
 import { StartCto } from "./office/AssistChat";
 import { Thread, useConversation, workingLine } from "./office/ChatConsole";
@@ -528,7 +528,7 @@ function HostWorkspace() {
         }
       }}
     >
-      <UsagePanel top />
+      <UsageStrip />
       {sidebar && <CtoSidebar sessions={sessions} close={() => toggle(wide)} />}
       <Conversation workspace={workspace} />
       <WorkBoard workspace={workspace} />
