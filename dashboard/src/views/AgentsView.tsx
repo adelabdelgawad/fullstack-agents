@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { atoms } from "../state/atoms";
 import { useState } from "react";
+import { PanelLeft } from "lucide-react";
 import { Sessions } from "./agents-t3/Sessions";
 import { RetroButton } from "../components/RetroControls";
 import { fleetCompare, fleetMatches } from "../lib/cards";
@@ -69,12 +70,13 @@ export function AgentsView() {
     return (
       <>
         <button
-          className="back-sessions"
+          className="tbtn back-sessions"
           onClick={() => {
             closePanel();
             setGrid(false);
           }}
         >
+          <PanelLeft size={15} aria-hidden="true" />
           Sessions
         </button>
         <Orchestrators cards={cards} />

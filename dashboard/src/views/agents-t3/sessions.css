@@ -19,10 +19,17 @@ body:has(.session-layout) .agents-menu summary {
   color-scheme: light dark;
   font-family: system-ui;
 }
+/* Cards view: the Sessions button shares the first row with the fixed menu (top 9px, 34px tall). */
 .back-sessions {
-  margin-inline-start: 48px;
   align-self: flex-start;
-  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  margin-block: 9px 8px;
+  margin-inline-start: 48px;
+  padding: 0 12px;
+  font: 13px system-ui;
 }
 .session-layout {
   color-scheme: light dark;

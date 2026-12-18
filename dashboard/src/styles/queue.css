@@ -136,6 +136,7 @@
     sans-serif;
 }
 .queue-row .queue-actions .queue-terminal {
+  min-width: 84px;
   color: #9fc6ff;
   border-color: #3d587d;
 }
