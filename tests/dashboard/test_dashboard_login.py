@@ -19,7 +19,7 @@ GOOD = "rivers-wind-over-rock"
 LOGIN = dict(username="adel", password="adel")
 CHANGE = dict(password="adel", new=GOOD, confirm=GOOD)
 GET = ["/api/herdr" + suffix for suffix in ("", "/live", "/client", "/screen")] + [
-    "/next/herdr", "/api/node/test/api/herdr", "/api/node/test/api/state", "/api/nodes", "/api/log", "/api/output",
+    "/api/doc", "/api/files", "/api/diff", "/next/herdr", "/api/node/test/api/herdr", "/api/node/test/api/state", "/api/nodes", "/api/log", "/api/output",
     "/api/slash", "/api/agent-config", "/api/cto/inbox", "/api/cto/models", "/api/fs/dirs",
     "/static/xterm/xterm.js", "/users", "/api/unclassified"]
 POST = ["/api/herdr/" + suffix for suffix in ("send", "action", "live/input", "live/file", "file")] + [
@@ -48,34 +48,84 @@ class Accounts(unittest.TestCase):
         self.assertEqual(len(bytes.fromhex(record["salt"])), 16)
         self.assertEqual(len(bytes.fromhex(record["hash"])), 32)
         with patch.object(auth, "PARAMS", dict(auth.PARAMS, n=65536)):
-            self.auth.authenticate("adel", "adel", "host")
+            self.auth.authenticate("adel", "adel", "127.0.0.1")
             self.assertEqual(self.store.read()["adel"]["credential"]["params"], auth.PARAMS)
 
     def test_independent_backoff(self):
         with patch.object(auth.time, "monotonic", return_value=100) as clock:
             for i in range(5):
                 with self.assertRaises(ValueError):
-                    self.auth.authenticate("adel", "bad", "host")
-            for name, ip in (("adel", "other"), ("unknown", "host")):
-                with patch.object(auth, "verify") as verify, self.assertRaises(ValueError):
+                    self.auth.authenticate("adel", "bad", "127.0.0.1")
+            for name, ip in (("adel", "127.0.0.2"), ("unknown", "127.0.0.1")):
+                with patch.object(auth, "verify", return_value=False) as verify, self.assertRaises(ValueError):
                     self.auth.authenticate(name, "adel", ip)
-                verify.assert_not_called()
+                verify.assert_called_once()
             clock.return_value += 1
             with self.assertRaises(ValueError):
-                self.auth.authenticate("adel", "bad", "host")
+                self.auth.authenticate("adel", "bad", "127.0.0.1")
             clock.return_value += 1
             with self.assertRaises(ValueError):
-                self.auth.authenticate("adel", "adel", "host")
+                self.auth.authenticate("adel", "adel", "127.0.0.1")
             clock.return_value += 1
-            self.auth.authenticate("adel", "adel", "host")
+            self.auth.authenticate("adel", "adel", "127.0.0.1")
+
+    def test_verification_allows_session_reads_and_rechecks_revision(self):
+        sid, _ = self.auth.authenticate("adel", "adel", "127.0.0.1")
+        entered, resume = threading.Event(), threading.Event()
+        def verify(*_):
+            entered.set()
+            return resume.wait(5)
+        from concurrent.futures import ThreadPoolExecutor
+        with patch.object(auth, "verify", verify), ThreadPoolExecutor(1) as pool:
+            worker = pool.submit(self.auth.authenticate, "adel", "adel", "127.0.0.1")
+            try:
+                self.assertTrue(entered.wait(2))
+                self.assertTrue(self.auth.resolve(sid))
+                with self.store.edit() as users:
+                    users["adel"]["revision"] = "replaced"
+                self.assertFalse(resume.is_set())
+                self.assertFalse(worker.done())
+            finally:
+                resume.set()
+            with self.assertRaises(ValueError):
+                worker.result()
+        self.assertEqual(len(self.auth.sessions), 1)
+
+    def test_busy_checks_do_not_report_invalid_passwords(self):
+        ip = "127.0.0.1"
+        self.auth.pending.update({(b"a", ip), (b"b", ip)})
+        with self.assertRaisesRegex(ValueError, "busy"):
+            self.auth.authenticate("adel", "adel", ip)
+        self.auth.pending.clear()
+        with patch.object(self.auth.slots, "acquire", return_value=False) as acquire:
+            with self.assertRaisesRegex(ValueError, "busy"):
+                self.auth.authenticate("adel", "adel", ip)
+            acquire.assert_called_once_with(timeout=1)
+        self.assertFalse(self.auth.pending)
+        self.assertFalse(self.auth.failures)
+        self.assertTrue(self.auth.authenticate("adel", "adel", ip))
+
+    def test_last_admin_and_disabled_password(self):
+        with patch.object(auth, "Store", return_value=self.store), patch.object(auth.getpass, "getpass", return_value=GOOD):
+            auth.cli(["add", "second", "--role", "admin"])
+            auth.manage(self.store, "adel", dict(action="disable", name="second"))
+            auth.cli(["passwd", "second"])
+            self.assertTrue(self.store.read()["second"]["disabled"])
+            for action in ("remove", "disable"):
+                with self.assertRaisesRegex(ValueError, "last enabled"):
+                    auth.manage(self.store, "actor", dict(action=action, name="adel"))
+            for argv in (["remove", "adel"], ["role", "adel", "limited"]):
+                with self.assertRaises(SystemExit):
+                    auth.cli(argv)
+            self.assertEqual(self.store.read()["adel"]["role"], "admin")
 
     def test_session_expiry_and_cli_revocation(self):
         with patch.object(auth.time, "monotonic", return_value=0) as clock:
-            sid, _ = self.auth.authenticate("adel", "adel", "host")
+            sid, _ = self.auth.authenticate("adel", "adel", "127.0.0.1")
             self.assertNotIn(sid, str(self.auth.sessions))
             clock.return_value = auth.IDLE
             self.assertIsNone(self.auth.resolve(sid))
-            sid, _ = self.auth.authenticate("adel", "adel", "host")
+            sid, _ = self.auth.authenticate("adel", "adel", "127.0.0.1")
             for _ in range(auth.ABSOLUTE // 3600 - 1):
                 clock.return_value += 3600
                 self.assertTrue(self.auth.resolve(sid))
@@ -84,7 +134,7 @@ class Accounts(unittest.TestCase):
         with patch.object(auth, "Store", return_value=self.store), patch.object(auth.getpass, "getpass", return_value=GOOD):
             auth.cli(["add", "sadek"])
             self.assertEqual(self.store.read()["sadek"]["role"], "limited")
-            sid, _ = self.auth.authenticate("sadek", GOOD, "host")
+            sid, _ = self.auth.authenticate("sadek", GOOD, "127.0.0.1")
             auth.cli(["role", "sadek", "admin"])
             self.assertIsNone(self.auth.resolve(sid))
             auth.cli(["passwd", "sadek"])
@@ -147,7 +197,8 @@ class LoginHTTP(unittest.TestCase):
         self.assertEqual(self.call("/api/state", rotated)[0], 401)
         self.assertEqual(self.call("/api/login", form=LOGIN)[0], 403)
         proxy = {"X-Forwarded-Proto": "https", "Origin": self.origin.replace("http:", "https:")}
-        status, _, cookie = self.call("/api/login", form=dict(LOGIN, password=GOOD), **proxy)
+        with patch.dict(os.environ, FSA_DASHBOARD_TRUSTED_PROXIES="127.0.0.1"):
+            status, _, cookie = self.call("/api/login", form=dict(LOGIN, password=GOOD), **proxy)
         self.assertEqual(status, 303)
         for flag in ("HttpOnly", "SameSite=Strict", "Path=/", "Secure"):
             self.assertIn(flag, cookie)
@@ -160,16 +211,101 @@ class LoginHTTP(unittest.TestCase):
             self.assertEqual(self.call("/api/herdr?t=bad")[0], 401)
             self.assertEqual(self.call("/api/herdr?t=machine")[0], 200)
             self.assertEqual(self.call("/api/herdr", "fsa_t=machine")[0], 200)
-            status, _, cookie = self.call("/api/login", form=LOGIN, **{"X-Forwarded-Proto": "https"})
-            self.assertEqual(status, 303)
-            self.assertNotIn("Secure", cookie)
-            self.assertIn(b"Set a new password", self.call("/", cookie)[1])
-            self.assertEqual(self.call("/api/state", cookie)[0], 403)
-            self.assertEqual(self.call("/api/herdr?t=machine", cookie)[0], 200)
-            status, _, cookie = self.call("/api/change-password", cookie, CHANGE)
-            self.assertEqual(status, 303)
-            self.assertEqual(self.call("/api/herdr", cookie)[0], 200)
+            status, page, cookie = self.call("/api/login", form=LOGIN, **{"X-Forwarded-For": "127.0.0.1"})
+            self.assertEqual(status, 403)
+            self.assertIn(b"fsa-dashboard user passwd adel", page)
+            self.assertFalse(cookie)
+            with patch.object(auth, "Store", return_value=self.server.auth.store), patch.object(auth.getpass, "getpass", return_value=GOOD):
+                auth.cli(["passwd", "adel"])
             self.assertEqual(self.call("/api/login", form=dict(LOGIN, password=GOOD))[0], 303)
+
+    def test_proxy_cannot_bootstrap(self):
+        for trusted in ("", "127.0.0.1"):
+            with patch.dict(os.environ, FSA_DASHBOARD_TRUSTED_PROXIES=trusted):
+                for ip in ("127.0.0.1", "192.0.2.8", "broken"):
+                    self.assertEqual(self.call("/api/login", form=LOGIN, **{"X-Forwarded-For": ip})[0], 403)
+
+    def test_token_backoff_and_rotation(self):
+        repo = self.server.repo
+        token = dash.token_for(repo)
+        self.server.token_path = repo.state / "dashboard.token"
+        cookie = self.call("/?t=" + token)[2].split(";")[0]
+        self.assertEqual(self.call("/users", cookie)[0], 200)
+        new = dash.token_for(repo, rotate=True)
+        self.assertNotEqual(new, token)
+        self.assertEqual(self.call("/api/log", cookie)[0], 401)
+        self.assertEqual(self.call("/api/log?t=" + token)[0], 401)
+        self.assertEqual(self.call("/users?t=" + new)[0], 200)
+        for i in range(5):
+            self.assertEqual(self.call("/api/log", "fsa_t=wrong")[0], 401)
+        self.assertEqual(self.call("/api/log?t=" + new)[0], 401)
+        self.assertTrue(self.server.auth.check_token("192.0.2.1", new, new))
+
+    def test_machine_stream_survives_password_change_until_rotation(self):
+        repo = self.server.repo
+        token = dash.token_for(repo)
+        self.server.token_path = repo.state / "dashboard.token"
+        def stream(handler):
+            handler.send_response(200)
+            handler.send_header("Content-Length", "1")
+            handler.end_headers()
+            handler.connection.recv(1)
+        with patch.object(dash.Handler, "dashboard_get", stream):
+            conn = http.client.HTTPConnection(*self.server.server_address, timeout=4)
+            self.addCleanup(conn.close)
+            conn.request("GET", "/api/herdr/live", headers={"Cookie": "fsa_t=" + token})
+            response = conn.getresponse()
+            self.addCleanup(response.close)
+            self.assertEqual(response.status, 200)
+            with patch.object(auth, "Store", return_value=self.server.auth.store), patch.object(auth.getpass, "getpass", return_value=GOOD):
+                auth.cli(["passwd", "adel"])
+            conn.sock.settimeout(1.5)
+            with self.assertRaises(TimeoutError):
+                conn.sock.recv(1)
+            dash.token_for(repo, rotate=True)
+            conn.sock.settimeout(3)
+            self.assertEqual(conn.sock.recv(1), b"")
+
+    def test_token_cookie_expiry_and_password_revocation(self):
+        status, _, cookie = self.call("/?t=machine")
+        self.assertEqual(status, 303)
+        self.assertIn("Max-Age=604800", cookie)
+        self.assertNotIn("machine", cookie)
+        cookie = cookie.split(";")[0]
+        self.assertEqual(self.call("/users", cookie)[0], 200)
+        with patch.object(auth, "Store", return_value=self.server.auth.store), patch.object(auth.getpass, "getpass", return_value=GOOD):
+            auth.cli(["passwd", "adel"])
+        self.assertEqual(self.call("/api/log", cookie)[0], 401)
+        cookie = self.call("/?t=machine")[2].split(";")[0]
+        with self.server.auth.lock:
+            for session in self.server.auth.sessions.values():
+                session[2] -= auth.ABSOLUTE
+        self.assertEqual(self.call("/api/log", cookie)[0], 401)
+
+    def test_limited_run_registry(self):
+        with self.server.auth.store.edit() as users:
+            users["reader"] = auth.account(GOOD, "limited")
+        cookie = self.call("/api/login", form=dict(username="reader", password=GOOD))[2].split(";")[0]
+        rid = "implement-20261218-123456-1"
+        url = "/api/conversation?run=" + rid
+        board = self.server.standard
+        local, other = self.home / "local-runs", self.home / "other-runs"
+        local.mkdir()
+        other.mkdir()
+        board.repo.run_dirs = [local]
+        for registry, label in ((other, "private"), (local, "visible")):
+            (registry / f"{rid}.log").touch()
+            (registry / f"{rid}.prompt.md").write_text(label)
+        hidden = "implement-20261218-123457-2"
+        (other / f"{hidden}.log").touch()
+        with patch.object(dash, "CODEX_HOME", self.home), patch.object(dash, "plan_usage", return_value={}):
+            self.assertEqual(self.call(url.replace(rid, hidden), cookie)[0], 404)
+            self.assertNotIn(b"_registry", board.state())
+            status, body, _ = self.call(url, cookie)
+            self.assertEqual(status, 200)
+            self.assertIn(b"visible", body)
+            self.assertNotIn(b"private", body)
+            self.assertEqual(self.call(url + "&reply=x&file=y", cookie)[0], 403)
 
     def test_tls_and_proxy(self):
         cert, key = self.home / "cert.pem", self.home / "key.pem"
@@ -191,18 +327,23 @@ class LoginHTTP(unittest.TestCase):
         response.read()
         conn.close()
         headers = {"X-Forwarded-For": "192.0.2.5", "X-Forwarded-Proto": "https"}
-        self.assertEqual(tls.client("127.0.0.1", headers, False), ("192.0.2.5", True))
+        with patch.dict(os.environ, FSA_DASHBOARD_TRUSTED_PROXIES=""):
+            self.assertEqual(tls.client("127.0.0.1", headers, False), ("127.0.0.1", False))
+        with patch.dict(os.environ, FSA_DASHBOARD_TRUSTED_PROXIES="127.0.0.1"):
+            self.assertEqual(tls.client("127.0.0.1", headers, False), ("192.0.2.5", True))
         self.assertEqual(tls.client("192.0.2.6", headers, False), ("192.0.2.6", False))
 
     def test_users_page(self):
-        token = "fsa_t=machine"
+        def link():
+            return self.call("/?t=machine")[2].split(";")[0]
+        token = link()
         self.assertIn(self.origin.encode(), self.call("/users", token)[1])
         def manage(action):
-            return self.call("/api/users", token, dict(action=action, name="sadek"))
+            return self.call("/api/users", link(), dict(action=action, name="sadek"))
         status, page, _ = manage("add")
         self.assertEqual(status, 200)
         password = re.search(b"<code>([^<]+)", page)[1].decode()
-        self.assertNotIn(password.encode(), self.call("/users", token)[1])
+        self.assertNotIn(password.encode(), self.call("/users", link())[1])
         self.assertNotIn(password, self.server.auth.store.path.read_text())
         login = dict(username="sadek", password=password)
         sid = self.call("/api/login", form=login)[2]

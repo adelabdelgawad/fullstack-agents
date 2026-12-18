@@ -62,9 +62,12 @@ def enable(server, pair):
         signal.signal(signal.SIGHUP, reload_cert)
 
 
+def trusted_proxies():
+    return {ip.strip() for ip in os.getenv("FSA_DASHBOARD_TRUSTED_PROXIES", "").split(",") if ip.strip()}
+
+
 def client(peer, headers, encrypted):
-    trusted = os.getenv("FSA_DASHBOARD_TRUSTED_PROXIES", "127.0.0.1,::1").split(",")
-    trusted = {ip.strip() for ip in trusted}
+    trusted = trusted_proxies()
     if peer in trusted:
         encrypted |= headers.get("X-Forwarded-Proto", "").lower() == "https"
         for address in reversed(headers.get("X-Forwarded-For", "").split(",")):

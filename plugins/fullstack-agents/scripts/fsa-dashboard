@@ -1043,7 +1043,7 @@ def read_run(runs, rid, log_mtime, now, projects, others=()):
         if not touched:
             flags.append("no_changes")
     return {
-        "id": rid, "mode": mode, "engine": meta.get("engine", ""), "model": meta.get("model", ""), "unit": unit,
+        "_registry": str(runs), "id": rid, "mode": mode, "engine": meta.get("engine", ""), "model": meta.get("model", ""), "unit": unit,
         "session": meta.get("session", ""),
         "root": run_root(runs, rid, meta), "goal": goal_line(runs / f"{rid}.prompt.md"),
         "desc": goal_line(runs / f"{rid}.prompt.md", 900),
@@ -2903,7 +2903,9 @@ def build_state(repo, gc, only=None, extra=(), pane_bindings=None, terminals=Tru
     main_root = str(repo.root)
 
     groups, old = {}, []
+    run_sources = {}
     for r in runs:
+        registry = r.pop("_registry", None)
         live = r["state"] in ("running", "stalled")
         gone = r["root"] and r["root"] != main_root and r["root"] not in trees
         loose = r["root"] in (None, main_root)
@@ -2914,6 +2916,8 @@ def build_state(repo, gc, only=None, extra=(), pane_bindings=None, terminals=Tru
                 old.append(r)
             continue
         key = r["root"] if r["root"] and r["root"] != main_root else f"run:{r['id']}"
+        if registry:
+            run_sources["run:" + r["id"]] = registry
         groups.setdefault(key, {"runs": [], "sessions": []})["runs"].append(r)
     declared = {}
     for sid, v in (board.get("phases") or {}).items():
@@ -2937,9 +2941,12 @@ def build_state(repo, gc, only=None, extra=(), pane_bindings=None, terminals=Tru
             key = own
         groups.setdefault(key, {"runs": [], "sessions": []})["sessions"].append(s)
     for r in foreign_runs(repo, {s["id"] for s in sessions}, now):
+        registry = r.pop("_registry", None)
         home = next((g for g in groups.values() if any(x["id"] == r["session"] for x in g["sessions"])), None)
         if home is not None and not any(x["id"] == r["id"] for x in home["runs"]):
             home["runs"].append(r)
+            if registry:
+                run_sources.setdefault("run:" + r["id"], registry)
 
     if only is not None:
         # A live Herdr lead owns one card, including every checkout/run it used.
@@ -3028,7 +3035,7 @@ def build_state(repo, gc, only=None, extra=(), pane_bindings=None, terminals=Tru
         "cards": sorted(cards, key=lambda c: -c["updated"]),
         "waiting": attention("waiting"), "still_open": attention("still_open"),
         # Every session of the last 48 h, not only the live ones: a finished session's History row still opens its prompts.
-        "_sources": {**output_sources(every), **output_sources(sessions)},
+        "_sources": {**run_sources, **output_sources(every), **output_sources(sessions)},
         "_docs": {s["id"]: {d["path"] for d in s["docs"]} |
                   ({s["task_tracking"]["file"]} if s.get("task_tracking", {}).get("file")
                    and not s["task_tracking"].get("error") else set()) for s in sessions},
@@ -3145,10 +3152,20 @@ class Server(Board, http.server.ThreadingHTTPServer):
         http.server.ThreadingHTTPServer.__init__(self, addr, Handler)
         Board.__init__(self, repo)
         self.standard = Board(repo)
-        self.token = token
+        self._token = token
+        self.token_path = None
         self.herdr_lock, self.herdr_cached, self.herdr_cached_at = threading.Lock(), None, 0.0
         self.herdr_live_lock, self.herdr_live = threading.Lock(), {}
         self.herdr_client_slots = threading.BoundedSemaphore(HERDR_CLIENT_MAX)
+
+    @property
+    def token(self):
+        if self.token_path:
+            try:
+                return self.token_path.read_text().strip()
+            except OSError:
+                return ""
+        return self._token
 
     def finish_request(self, request, client_address):
         # Do the TLS handshake on this connection's worker, never on the accept loop.
@@ -3252,11 +3269,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
         cookies = dict(p.strip().split("=", 1) for p in self.headers.get("Cookie", "").split(";") if "=" in p)
         sid = cookies.get("fsa_session", "")
         query = urllib.parse.parse_qs(url.query)
-        self.token_login = any(value and secrets.compare_digest(value.encode(), self.server.token.encode())
-                               for value in ((query.get("t") or [""])[0], cookies.get("fsa_t", "")))
         auth = getattr(self.server, "auth", None)
-        identity = auth.resolve(sid) if auth and not self.token_login else None
+        token = self.server.token
+        browser = any(k in self.headers for k in ("Origin", "Sec-Fetch-Mode", "Referer"))
+        # Legacy peer scripts send a bearer cookie. Browsers exchange the link for an opaque session.
+        value = (query.get("t") or [""])[0]
+        if not value and (not auth or not browser):
+            value = cookies.get("fsa_t", "")
+        self.token_login = bool(value) and (auth.check_token(peer, value, token) if auth else
+                                            secrets.compare_digest(value.encode(), token.encode()))
+        identity = auth.resolve(sid, token=token) if auth and not self.token_login else None
         name, user = identity or ("", {})
+        token_session = name == dashboard_auth.TOKEN_USER
+        direct = self.client_address[0] not in dashboard_tls.trusted_proxies() and not any(
+            key in self.headers for key in ("Forwarded", "X-Forwarded-For", "X-Forwarded-Proto"))
+        self.link_token = token if auth and self.token_login else None
+        self.link_sid = sid
         forced = user.get("must_change_password", False)
         self.username = "Admin token" if self.token_login else name
         self.role = "admin" if self.token_login else user.get("role")
@@ -3264,7 +3292,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(401, b"sign in required", "text/plain")
         if post:
             # The existing script protocol sends a bearer cookie without browser headers.
-            script = self.token_login and not any(k in self.headers for k in ("Origin", "Sec-Fetch-Mode", "Referer"))
+            script = self.token_login and not browser
             if not script and self.headers.get("Origin") != origin:
                 return self.send(403, b"forbidden", "text/plain")
 
@@ -3281,13 +3309,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if auth:
                 auth.logout(sid)
             return redirect("")
-        if post and ((path == "/api/login" and not self.role) or (path == "/api/change-password" and identity)):
+        if post and ((path == "/api/login" and not self.role) or (path == "/api/change-password" and identity and not token_session)):
             try:
                 fields = self.read_form()
                 if name and fields["new"] != fields["confirm"]:
                     raise ValueError("Passwords differ.")
                 raw, required = auth.authenticate(name or fields["username"], fields["password"], peer,
-                                                  fields["new"] if name else None, sid)
+                                                  fields["new"] if name else None, sid, direct)
             except KeyError:
                 return self.send(400, b"bad form", "text/plain")
             except ValueError as error:
@@ -3298,12 +3326,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if api or post:
                 return self.send(403 if self.role else 401, b"forbidden", "text/plain")
             return self.send(200, dashboard_pages.page(name, forced, bootstrap=auth.store.bootstrap(),
-                                                       token=self.token_login), "text/html; charset=utf-8")
+                                                       token=self.token_login or token_session), "text/html; charset=utf-8")
         # Everything outside the explicit read list (including future endpoints) requires admin.
         read = not post and (path.rstrip("/") in ("", "/next", "/next/agents", "/next/cto", "/next/history",
                                                   "/next/office", "/next/goals")
                              or path in ("/next/app.js", "/next/app.css", "/api/state", "/api/session-history",
-                                         "/api/conversation", "/api/doc", "/api/changes", "/api/files", "/api/diff")
+                                         "/api/conversation", "/api/changes")
                              or path.startswith("/static/fonts/") and path in XTERM_FILES)
         if not self.require_role("limited" if read else "admin"):
             return
@@ -3318,7 +3346,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     error = str(exc)
             html = dashboard_pages.users_page(auth.store.read(), origin + "/", temporary, error)
             return self.send(400 if error else 200, html, "text/html; charset=utf-8")
-        if identity and (path.startswith(nodes.PROXY_PREFIX) or path in ("/api/herdr/live", "/api/herdr/client")):
+        if (identity or self.link_token) and (path.startswith(nodes.PROXY_PREFIX) or path in ("/api/herdr/live", "/api/herdr/client")):
             return self.watch_session(auth, sid, post)
         return self.dashboard_post() if post else self.dashboard_get()
 
@@ -3328,7 +3356,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
         def monitor():
             while not stop.wait(1):
-                if not auth.resolve(sid, touch=False):
+                token = self.server.token
+                valid = (secrets.compare_digest(self.link_token, token) if self.link_token
+                         else auth.resolve(sid, touch=False, token=token))
+                if not valid:
                     try:
                         self.connection.shutdown(socket.SHUT_RDWR)
                     except OSError:
@@ -3347,7 +3378,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Cache-Control", "no-store")
-        self.send_header("Referrer-Policy", "same-origin")
+        self.send_header("Referrer-Policy", "no-referrer" if code == 303 else "same-origin")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Content-Length", str(len(body)))
         if self.command == "POST" and not self.body_read:
@@ -3713,8 +3744,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
             attrs = f'data-account="{self.username}" data-role="{self.role}"'
             html = (REACT / "index.html").read_bytes().replace(b"<html ", f"<html {attrs} ".encode(), 1)
             headers = {}
-            if self.token_login:
-                headers["Set-Cookie"] = f"fsa_t={self.server.token}" + self.cookie_flags + "; Max-Age=31536000"
+            if self.link_token:
+                auth = self.server.auth
+                raw = auth.issue(dashboard_auth.TOKEN_USER, auth.token_revision(self.link_token), self.link_sid)
+                headers["Set-Cookie"] = f"fsa_session={raw}" + self.cookie_flags + f"; Max-Age={dashboard_auth.ABSOLUTE}"
+                if "t" in q:
+                    q.pop("t")
+                    headers["Location"] = url.path + ("?" + urllib.parse.urlencode(q, doseq=True) if q else "")
+                    return self.send(303, b"", "text/plain", headers)
+            elif self.token_login:
+                headers["Set-Cookie"] = f"fsa_t={self.server.token}" + self.cookie_flags + "; Max-Age=604800"
             if self.role == "limited":
                 html = b"\n".join(line for line in html.splitlines() if b"/static/xterm/" not in line)
             return self.send(200, html, "text/html; charset=utf-8", headers)
@@ -3783,11 +3822,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if url.path == "/api/conversation":
             # id names one of the session's subagents: its transcript is a conversation too (the team leader's prompt,
             # then its replies and tool steps). A shell has only output, never a conversation.
+            if self.role == "limited" and (q.get("reply") or q.get("file")):
+                return self.send(403, b"forbidden", "text/plain")
             rid = (q.get("run") or [""])[0]
             if rid:
                 if not RUN_ID_RE.match(rid):
                     return self.send(400, b"bad run id", "text/plain")
-                runs = self.run_dir_of(rid)
+                if self.role == "limited":
+                    self.board.state()
+                    source = self.board.sources.get("run:" + rid)
+                    runs = Path(source) if source else None
+                else:
+                    runs = self.run_dir_of(rid)
                 if not runs:
                     return self.send(404, b"unknown run", "text/plain")
                 cwd = None
@@ -4033,12 +4079,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return self.send(200, b"{}")
 
 
-def token_for(repo):
+def token_for(repo, rotate=False):
     path = repo.state / "dashboard.token"
-    if not path.exists():
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, "w") as f:
+    if rotate or not path.exists():
+        with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as f:
             f.write(secrets.token_urlsafe(24))
+        try:
+            if rotate:
+                os.replace(f.name, path)
+            else:
+                try:
+                    os.link(f.name, path)
+                except FileExistsError:
+                    pass
+        finally:
+            Path(f.name).unlink(missing_ok=True)
     path.chmod(0o600)
     return path.read_text().strip()
 
@@ -4106,7 +4161,7 @@ def main():
     if sys.argv[1:2] == ["user"]:
         return dashboard_auth.cli(sys.argv[2:])
     ap = argparse.ArgumentParser(prog="fsa-dashboard")
-    ap.add_argument("cmd", choices=["start", "stop", "status", "serve", "state"])
+    ap.add_argument("cmd", choices=["start", "stop", "status", "serve", "state", "rotate-token"])
     ap.add_argument("--repo", default=os.getcwd())
     ap.add_argument("--runs")
     ap.add_argument("--projects", action="append")
@@ -4114,6 +4169,10 @@ def main():
     ap.add_argument("--port", type=int, default=int(os.environ.get("FSA_DASHBOARD_PORT", "8766")))
     args = ap.parse_args()
     repo = Repo(args.repo, args.runs, args.projects)
+    if args.cmd == "rotate-token":
+        token_for(repo, rotate=True)
+        print("Token rotated. Use fsa-dashboard status to retrieve the new link.")
+        return
     token = token_for(repo)
     tls = dashboard_tls.paths()
     base = "https://smhucm.andalusiagroup.net" if tls else f"http://{host_ip()}"
@@ -4126,6 +4185,7 @@ def main():
         print(json.dumps(st, indent=1))
     elif args.cmd == "serve":
         srv = Server((args.host, args.port), repo, token)
+        srv.token_path = repo.state / "dashboard.token"
         srv.auth = dashboard_auth.Auth(dashboard_auth.Store())
         if srv.auth.store.bootstrap():
             print("WARNING: default dashboard administrator password still active", file=sys.stderr, flush=True)

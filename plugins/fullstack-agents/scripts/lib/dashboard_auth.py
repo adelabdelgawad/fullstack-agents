@@ -3,6 +3,7 @@ import argparse
 import getpass
 import hashlib
 import hmac
+import ipaddress
 import json
 import os
 import re
@@ -21,6 +22,8 @@ PARAMS = dict(n=2**15, r=8, p=1, dklen=32)
 IDLE, ABSOLUTE = 8 * 3600, 7 * 86400
 COMMON = {"adel", "password1234", "password12345", "123456789012", "qwerty123456",
           "qwertyuiop12", "letmein12345", "administrator", "password123!", "abcdefghijkl"}
+TOKEN_USER = "Admin token"  # spaces are forbidden in account names
+BUSY = "Sign-in is busy. Please try again shortly."
 INVALID = "Invalid username or password."
 
 
@@ -58,9 +61,11 @@ class Store:
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         directory.chmod(0o700)
         self.path = directory / "users.json"
-        with self.edit() as users:
-            if not self.path.exists():
-                users["adel"] = dict(account("adel", "admin", True), bootstrap=True)
+        if not self.path.exists():
+            initial = dict(account("adel", "admin", True), bootstrap=True)
+            with self.edit() as users:
+                if not self.path.exists():
+                    users["adel"] = initial
 
     def read(self):
         return json.loads(self.path.read_bytes())
@@ -97,16 +102,25 @@ class Auth:
         self.sessions = {}
         self.failures = {}
         self.lock = threading.RLock()
+        self.slots = threading.BoundedSemaphore(4)
+        self.pending = set()
         self.dummy = credential(secrets.token_hex(32))
 
-    def resolve(self, sid, touch=True):
+    def token_revision(self, token):
+        revisions = sorted((name, user["revision"]) for name, user in self.store.read().items())
+        return digest(json.dumps([token, revisions]))
+
+    def resolve(self, sid, touch=True, token=""):
         with self.lock:
             key = digest(sid)
             session = self.sessions.get(key)
             if session:
                 now = time.monotonic()
                 name, revision, start, last = session
-                user = self.store.read().get(name)
+                if name == TOKEN_USER:
+                    user = dict(role="admin", revision=self.token_revision(token))
+                else:
+                    user = self.store.read().get(name)
                 if user and not user.get("disabled") and user["revision"] == revision and now-start < ABSOLUTE and now-last < IDLE:
                     if touch:
                         session[3] = now
@@ -118,41 +132,93 @@ class Auth:
         with self.lock:
             self.sessions.pop(digest(sid), None)
 
-    def authenticate(self, name, password, ip, change=None, sid=""):
-        # Serialize the backoff check and expensive KDF to bound concurrent memory.
+    def issue(self, name, revision, sid):
         with self.lock:
             now = time.monotonic()
-            keys = (("ip", ip), ("name", digest(name)))
-            self.failures = {k: v for k, v in self.failures.items() if now < v[1] + 1800}
-            if any(self.failures.get(k, (0, 0))[1] > now for k in keys):
-                audit("login fail", "-")
-                raise ValueError(INVALID)
-            with self.store.edit() as users:
-                user = users.get(name)
-                record = user["credential"] if user else self.dummy
-                if not verify(password, record) or not user or user.get("disabled") or (change is not None and not self.resolve(sid)):
-                    for key in keys:
-                        count = self.failures.get(key, (0, 0))[0] + 1
-                        delay = 0 if count < 5 else 2 ** min(10, count - 5)
-                        self.failures[key] = count, time.monotonic() + delay
-                    audit("login fail", "-")
-                    raise ValueError(INVALID)
-                if change is not None:
-                    policy(name, change)
-                    if password == change:
-                        raise ValueError("Choose a different password.")
-                    user = users[name] = account(change, user["role"])
-                    self.sessions = {k: v for k, v in self.sessions.items() if v[0] != name}
-                elif record["params"] != PARAMS:
-                    user["credential"] = credential(password)
-            for key in keys:
-                self.failures.pop(key, None)
             self.logout(sid)
             raw = secrets.token_urlsafe(32)
             self.sessions = {k: v for k, v in self.sessions.items() if now-v[3] < IDLE and now-v[2] < ABSOLUTE}
-            self.sessions[digest(raw)] = [name, user["revision"], now, now]
+            self.sessions[digest(raw)] = [name, revision, now, now]
+            return raw
+
+    def blocked(self, key):
+        now = time.monotonic()
+        self.failures = {k: v for k, v in self.failures.items() if now < v[1] + 1800}
+        return self.failures.get(key, (0, 0))[1] > now
+
+    def failed(self, key):
+        count = self.failures.get(key, (0, 0))[0] + 1
+        delay = 0 if count < 5 else 2 ** min(10, count - 5)
+        self.failures[key] = count, time.monotonic() + delay
+        audit("login fail", "-")
+
+    def check_token(self, ip, value, token):
+        key = ("token", ip)
+        with self.lock:
+            if self.blocked(key):
+                return False
+            if token and secrets.compare_digest(value.encode(), token.encode()):
+                self.failures.pop(key, None)
+                return True
+            self.failed(key)
+            return False
+
+    def authenticate(self, name, password, ip, change=None, sid="", direct=True):
+        key = (digest(name), ip)
+        with self.lock:
+            if self.blocked(key):
+                raise ValueError(INVALID)
+            if key in self.pending or sum(peer == ip for _, peer in self.pending) >= 2:
+                raise ValueError(BUSY)
+            self.pending.add(key)
+        acquired = False
+        try:
+            acquired = self.slots.acquire(timeout=1)
+            if not acquired:
+                raise ValueError(BUSY)
+            snapshot = self.store.read()
+            if snapshot.get("adel", {}).get("bootstrap") and not (direct and ipaddress.ip_address(ip).is_loopback):
+                raise ValueError("Remote sign-in disabled. Run fsa-dashboard user passwd adel on the host first.")
+            user = snapshot.get(name)
+            record = user["credential"] if user else self.dummy
+            if not verify(password, record) or not user or user.get("disabled"):
+                with self.lock:
+                    self.failed(key)
+                raise ValueError(INVALID)
+            replacement = None
+            if change is not None:
+                policy(name, change)
+                if password == change:
+                    raise ValueError("Choose a different password.")
+                replacement = account(change, user["role"])
+            elif record["params"] != PARAMS:
+                replacement = dict(user, credential=credential(password))
+
+            # Compare again under the file lock in case a CLI edit raced the KDF.
+            with self.lock, self.store.edit() as users:
+                if users.get(name) != user:
+                    raise ValueError(INVALID)
+                if change is not None:
+                    identity = self.resolve(sid)
+                    if not identity or identity[0] != name:
+                        raise ValueError(INVALID)
+                if replacement:
+                    user = users[name] = replacement
+                self.failures.pop(key, None)
+                raw = self.issue(name, user["revision"], sid)
             audit("password change" if change is not None else "login ok", name)
             return raw, user["must_change_password"]
+        finally:
+            with self.lock:
+                self.pending.remove(key)
+                if acquired:
+                    self.slots.release()
+
+
+def protect_admin(users, name):
+    enabled = {key for key, user in users.items() if user["role"] == "admin" and not user.get("disabled")}
+    if enabled == {name}:
+        raise ValueError("Cannot remove, disable or demote the last enabled administrator.")
 
 
 def cli(argv):
@@ -183,15 +249,23 @@ def cli(argv):
             policy(name, password)
         except ValueError as exc:
             parser.error(str(exc))
+        prepared = credential(password)
     with store.edit() as users:
         if (name in users) == (args.action == "add"):
             parser.error("Account already exists" if name in users else "Unknown account")
+        if args.action == "remove" or (args.action == "role" and args.role != "admin"):
+            try:
+                protect_admin(users, name)
+            except ValueError as exc:
+                parser.error(str(exc))
         if args.action == "remove":
             del users[name]
         elif args.action == "role":
             users[name].update(role=args.role, revision=secrets.token_hex(16))
         else:
-            users[name] = account(password, args.role if args.action == "add" else users[name]["role"])
+            user = users.setdefault(name, {"role": getattr(args, "role", "limited")})
+            user.update(credential=prepared, revision=secrets.token_hex(16), must_change_password=False)
+            user.pop("bootstrap", None)
     audit(args.action, name)
 
 
@@ -202,16 +276,22 @@ def manage(store, actor, fields):
     if action not in ("add", "reset", "disable", "remove"):
         raise ValueError("Unknown action.")
     temporary = None
+    if action in ("add", "reset"):
+        temporary = secrets.token_urlsafe(18)
+        policy(name, temporary)
+        prepared = account(temporary, role, True)
     with store.edit() as users:
         if (name in users) == (action == "add"):
             raise ValueError("Account already exists." if name in users else "Unknown account.")
+        if action in ("remove", "disable"):
+            protect_admin(users, name)
         if action == "remove":
             del users[name]
         elif action == "disable":
             users[name].update(disabled=True, revision=secrets.token_hex(16))
         else:
-            temporary = secrets.token_urlsafe(18)
-            policy(name, temporary)
-            users[name] = account(temporary, role if action == "add" else users[name]["role"], True)
+            if action == "reset":
+                prepared["role"] = users[name]["role"]
+            users[name] = prepared
     audit(f"{action} by {actor}", name)
     return temporary
