@@ -95,18 +95,76 @@ describe("fleet UI Python parity", () => {
     render(<AgentsView />);
     const click = (name: string) =>
       act(() =>
-        Array.from(host.querySelectorAll<HTMLButtonElement>(".session-row button[aria-current]"))
+        Array.from(host.querySelectorAll<HTMLButtonElement>("[data-testid=sidebar-row-card]"))
           .find((row) => row.textContent?.includes(name))!
           .click(),
       );
     click("Search");
     click("Beta");
-    const footer = host.querySelector("footer")!;
-    expect(footer.textContent).toContain("Working · 10s");
-    for (const label of ["Compile", "Build app", "Which build?"]) expect(footer.textContent).toContain(label);
-    expect(footer.textContent).not.toContain("Old task");
+    const info = host.querySelector(".agent-info")!;
+    expect(info.textContent).toContain("Working · 10s");
+    for (const label of ["Compile", "Which build?", "Changes", "Lineage and usage", "Activity"])
+      expect(info.textContent).toContain(label);
+    expect(info.textContent).not.toContain("Old task");
+    const tasks = host.querySelector("aside")!;
+    for (const label of ["Build app", "Pending", "Old task", "Done", "1/2 done"])
+      expect(tasks.textContent).toContain(label);
+    const toggle = host.querySelector<HTMLButtonElement>('[aria-label="Tasks"]')!;
+    act(() => toggle.click());
+    expect(host.querySelector("aside")).toBeNull();
+    act(() => toggle.click());
     click("Search");
-    expect(host.querySelector("footer")!.textContent).not.toContain("Compile");
+    expect(host.textContent).not.toContain("Compile");
+    expect(host.textContent).not.toContain("Old task");
+  });
+
+  it("renders T3 ages, badges and the working and settled shelves", () => {
+    store.set({
+      favOnly: false,
+      state: dash([
+        card({ updated: 1999999580, repo: "" }),
+        card({ key: "busy", title: "Busy", sessions: [{ id: "run", name: "run", state: "working" }] }),
+        card({ key: "wait", title: "Wait", updated: 1999999982, needs_you: ["Review"] }),
+        card({ key: "end", title: "End", phase: "complete" }),
+      ]),
+    });
+    render(<AgentsView />);
+    const nav = host.querySelector("nav")!;
+    expect(nav.textContent).toContain("7m");
+    expect(nav.textContent).toContain("No project");
+    expect(nav.textContent).toContain("Waiting18s");
+    expect(nav.querySelector('[data-sidebar-row="busy"] [data-running-agent]')).toBeTruthy();
+    expect(nav.querySelector("[data-testid=sidebar-working-header]")?.textContent).toBe("Working2");
+    const settled = nav.querySelector<HTMLButtonElement>("[data-testid=sidebar-settled-shelf-toggle]")!;
+    expect(settled.textContent).toBe("Settled1");
+    expect(nav.querySelector('[data-sidebar-row="end"]')).toBeNull();
+    act(() => settled.click());
+    expect(nav.querySelector('[data-sidebar-row="end"]')?.textContent).toContain("Done");
+    act(() => nav.querySelector<HTMLButtonElement>("[data-testid=sidebar-working-shelf-toggle]")!.click());
+    expect(nav.querySelectorAll("[data-sidebar-section=working]")).toHaveLength(1);
+  });
+
+  it.each(["limited", "admin"])("gates console and workspace actions for %s", (role) => {
+    document.documentElement.dataset.role = role;
+    try {
+      store.set({
+        favOnly: false,
+        state: dash([card()]),
+        herdrData: { running: false, panes: [], tabs: [], workspaces: [], focused_pane_id: null },
+      });
+      render(<AgentsView />);
+      const consoleButton = host.querySelector<HTMLButtonElement>(".agent-info h3 button");
+      expect(!!consoleButton).toBe(role === "admin");
+      expect(!!host.querySelector('[aria-label="New workspace"]')).toBe(role === "admin");
+      expect(host.querySelector("#card-terminal")).toBeNull();
+      if (consoleButton) {
+        act(() => consoleButton.click());
+        expect(host.querySelector("#card-terminal")).toBeTruthy();
+      }
+    } finally {
+      delete document.documentElement.dataset.role;
+      store.set({ herdrData: null });
+    }
   });
 
   it("combines favourite and search filters and collapses after mobile selection", () => {
@@ -115,7 +173,7 @@ describe("fleet UI Python parity", () => {
       store.set({ favOnly: false, state: dash([card({ favourite: true }), card({ title: "Other", key: "b" })]) });
       render(<AgentsView />);
       act(() => host.querySelector<HTMLButtonElement>('[title="Favourites only"]')!.click());
-      expect(host.querySelectorAll(".session-row")).toHaveLength(1);
+      expect(host.querySelectorAll("[data-testid=sidebar-row-card]")).toHaveLength(1);
       const input = host.querySelector("input")!;
       const search = (value: string) =>
         act(() => {
@@ -125,7 +183,7 @@ describe("fleet UI Python parity", () => {
       search("Other");
       expect(host.textContent).toContain("No matching");
       search("Search");
-      act(() => host.querySelector<HTMLButtonElement>(".session-row button")!.click());
+      act(() => host.querySelector<HTMLButtonElement>("[data-testid=sidebar-row-card]")!.click());
       expect(host.querySelector("nav")).toBeNull();
       act(() => host.querySelector<HTMLButtonElement>('[aria-label="Sessions"]')!.click());
       expect(host.querySelector("nav")).toBeTruthy();

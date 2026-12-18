@@ -25,6 +25,9 @@ SOFTWARE.
 @import "tailwindcss/theme.css" layer(theme);
 /* Scan the leaves used by Sessions. Avoid global preflight and unrelated utilities. */
 @source "../components/t3/WorkLog.tsx";
+@source "../components/t3/agents";
+@source "../components/t3/collapsible-section-header.tsx";
+@source "../components/t3/scroll-area.tsx";
 @source "../components/t3/ThreadDetailsSection.tsx";
 @custom-variant dark (&:is(.sessions *));
 
@@ -50,6 +53,9 @@ SOFTWARE.
   --color-popover: var(--panel);
   --color-border: var(--line);
   --color-sidebar-border: var(--line);
+  --color-sidebar-row-hover: var(--card-hover);
+  --color-sidebar-row-active: var(--selected);
+  --color-icon-muted: var(--muted);
   --color-accent: var(--card-hover);
   --color-ring: var(--active);
   --color-info: var(--active);
@@ -64,7 +70,7 @@ SOFTWARE.
   --color-destructive-foreground: var(--red);
 }
 
-.sessions {
+:is(.sessions, .session-layout) {
   @tailwind utilities source(none);
   --app-scrollbar-thumb: var(--line);
   --app-scrollbar-thumb-hover: var(--muted);

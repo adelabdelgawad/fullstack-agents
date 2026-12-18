@@ -1,195 +1,235 @@
-import { isAdmin } from "../../account";
 import { useAtomValue } from "@effect/atom-react";
-import { atoms } from "../../state/atoms";
 import { useEffect, useState } from "react";
-import { Folder, LayoutGrid, PanelLeft, PanelRight, Search, Star, ListTodo } from "lucide-react";
-import { activeStep, followHandoff, needsHuman } from "../../lib/cards";
+import { PanelLeft, PanelRight, Star, LayoutGrid, GitBranch, Terminal } from "lucide-react";
+import { isAdmin } from "../../account";
+import { Sidebar } from "../../components/t3/agents/Sidebar";
+import { branchOf, nameOf, projectOf } from "../../components/t3/agents/CommandPalette.logic";
+import { SharedTooltipProvider } from "../../components/t3/agents/shared-tooltip";
+import { ThreadDetailsCard } from "../../components/t3/agents/ThreadDetailsCard";
+import { ThreadDetailsSection } from "../../components/t3/ThreadDetailsSection";
+import { activeStep, followHandoff, gitBadge, isRunning, needsHuman } from "../../lib/cards";
 import { ago } from "../../lib/format";
 import { effectiveStatus, sessionTodos } from "../../lib/taskStatus";
 import type { Card } from "../../lib/types";
 import { taskStatusLabel } from "../../panel/TaskList";
 import { openCard, setFavOnly, setFleet, toggleFavourite } from "../../state";
+import { atoms } from "../../state/atoms";
+import { CardTerminal } from "../../terminal/CardTerminal";
+import { CardActivity } from "../agents/Activity";
 import { orcState } from "../agents/OrcCard";
-import { Thread, useConversation } from "../office/ChatConsole";
+import { Workers, WorkerSquares } from "../agents/Workers";
+import { Changes } from "../sessions/Details";
+import "../../styles/t3.css";
 import "./sessions.css";
 
-const nameOf = (c: Card) => c.title || c.label || c.sessions[0]?.name || c.key;
-const project = (path: string) => path.split("/").filter(Boolean).pop() || path;
-type Row = { title: string; status: string; waiting_on?: string };
-type Blocker = { text?: string; why?: string; row?: string; owner?: string; engine?: string };
+type Task = { title: string; status: string; waiting_on?: string; parent?: string; note?: string };
+function Tasks({ card }: { card: Card }) {
+  const plans = card.sessions.flatMap((session) => {
+    const plan = sessionTodos(session);
+    return plan && Object.keys(plan).length ? [{ session, plan }] : [];
+  });
+  return (
+    <ThreadDetailsCard>
+      <ThreadDetailsSection title="Tasks" headingId="agent-tasks">
+        {!plans.length && <p>No tracked tasks for this session.</p>}
+        {plans.map(({ session, plan }) => {
+          if (plan.error)
+            return (
+              <p key={session.id} role="alert">
+                {String(plan.error)}
+              </p>
+            );
+          const items: Task[] = plan.items ?? [];
+          const counted = items.filter((t) => !t.parent && !["canceled", "skipped"].includes(t.status));
+          const total = plan.total ?? counted.length;
+          const done = plan.completed ?? counted.filter((t) => t.status === "done").length;
+          return (
+            <div key={session.id} className="agent-plan">
+              <strong>{plan.title || session.name}</strong>
+              <div>
+                {done}/{total} done
+              </div>
+              <progress aria-label="Completed tasks" max={total || 1} value={done} />
+              {items.map((task, i) => (
+                <div key={i} className="agent-task" data-status={effectiveStatus(task)} title={task.note}>
+                  <small>{taskStatusLabel(effectiveStatus(task))}</small>
+                  {task.title}
+                  {task.waiting_on && <div>{task.waiting_on}</div>}
+                </div>
+              ))}
+            </div>
+          );
+        })}
+      </ThreadDetailsSection>
+    </ThreadDetailsCard>
+  );
+}
 
-function Work({ card }: { card: Card }) {
-  const state = orcState(card);
-  const current = card.now.find((s) => s.state === "working") ?? card.sessions.find((s) => s.state === "working");
-  const action = (current?.action_running && current.action) || activeStep(card)?.text;
-  const since = current?.action_running ? current.action_at : undefined;
-  const tasks: Row[] = [];
-  const questions = new Set<string>(card.needs_you);
+function Information({ card, git, toggleGit }: { card: Card; git: boolean; toggleGit: () => void }) {
+  const [consoleOpen, setConsoleOpen] = useState(false);
+  const lead =
+    card.now.find((s) => s.state === "working") ?? card.sessions.find((s) => s.state === "working") ?? card.sessions[0];
+  const questions = new Set(card.needs_you);
   for (const s of [...card.sessions, ...card.now]) {
     if (s.question) questions.add(s.question);
     if (s.state === "waiting" && s.need) questions.add(s.need);
+    const blockers = sessionTodos(s)?.session_state;
+    for (const b of [...(blockers?.questions ?? []), ...(blockers?.external ?? []), ...(blockers?.workers ?? [])])
+      questions.add(b.text || b.why || (b.engine ? `Waiting for ${b.engine} capacity` : `${b.row} · ${b.owner}`));
   }
-  for (const session of card.sessions) {
-    const ledger = sessionTodos(session);
-    if (!ledger || ledger.error) continue;
-    for (const task of ledger.items ?? []) if (!["done", "canceled", "skipped"].includes(task.status)) tasks.push(task);
-    const blockers = ledger.session_state;
-    for (const item of [
-      ...(blockers?.questions ?? []),
-      ...(blockers?.workers ?? []),
-      ...(blockers?.external ?? []),
-    ] as Blocker[]) {
-      questions.add(
-        item.text || item.why || (item.engine ? `Waiting for ${item.engine} capacity` : `${item.row} · ${item.owner}`),
-      );
-    }
-  }
+  const status = orcState(card);
   return (
-    <footer aria-label="Session work">
-      <div role="status">
-        <i data-status={state.key} />
-        {state.key === "running" ? "Working" : state.label}
-        {since ? ` · ${ago(since)}` : current ? ` · updated ${ago(current.updated || card.updated)} ago` : ""}
-        {action && <span> · {action}</span>}
+    <div className="agent-info" aria-label="Session information" role="region">
+      <h2>{nameOf(card)}</h2>
+      <div className="agent-meta">
+        {lead?.engine && lead.engine + " · "}
+        {status.key === "running" ? "Working" : status.label} ·{" "}
+        {ago((lead?.action_running && lead.action_at) || card.updated)}
       </div>
-      <div className="work-items">
-        {[...questions].map((q) => (
-          <div className="question" key={q}>
-            {q}
-          </div>
-        ))}
-        {tasks.map((task, i) => (
-          <div key={i}>
-            <small>{taskStatusLabel(effectiveStatus(task))}</small> {task.title} {task.waiting_on}
-          </div>
-        ))}
-        {!tasks.length && !questions.size && <small>No open tasks or questions</small>}
+      <p>{(lead?.action_running && lead.action) || activeStep(card)?.text}</p>
+      {[...questions].map((q) => (
+        <p key={q} className="question">
+          {q}
+        </p>
+      ))}
+      <h3>Git</h3>
+      <button className="agent-link" onClick={toggleGit} aria-expanded={git}>
+        <GitBranch size={15} />
+        {branchOf(card) || "No branch"} · Changes {card.tree ? gitBadge(card) : ""}
+      </button>
+      {card.worktree && <p>{card.worktree}</p>}
+      {git && <Changes cardKey={card.key} revision={String(card.tree?.head ?? "")} />}
+      {isAdmin() && (
+        <>
+          <h3>
+            <button className="agent-link" aria-expanded={consoleOpen} onClick={() => setConsoleOpen(!consoleOpen)}>
+              <Terminal size={15} />
+              Console
+            </button>
+          </h3>
+          {consoleOpen && <CardTerminal card={card} />}
+        </>
+      )}
+      <h3 id="agent-usage">Lineage and usage</h3>
+      <WorkerSquares card={card} />
+      <div className="agent-table">
+        <Workers card={card} />
       </div>
-      <small>
-        <ListTodo size={14} />
-        {tasks.length} open · {questions.size} waiting
-      </small>
-    </footer>
+      <h3>Activity</h3>
+      <CardActivity card={card} />
+    </div>
   );
 }
 
-function Conversation({ card }: { card: Card }) {
-  const lead = card.sessions[0];
-  const messages = useConversation(lead?.id);
-  const recent = lead?.said_full || lead?.said;
-  const fallback: typeof messages = [];
-  if (lead?.ask) fallback.push({ role: "user", text: lead.ask, at: 0 });
-  if (recent) fallback.push({ role: "assistant", text: recent, at: 1 });
-  return <Thread messages={messages.length ? messages : fallback} working="" />;
-}
-
-export function Sessions({ cards, repo, showCards }: { cards: Card[]; repo: string; showCards: () => void }) {
+export function Sessions({ cards, showCards }: { cards: Card[]; showCards: () => void }) {
   const [key, select] = useState("");
   const [hidden, collapse] = useState(false);
-  const text = useAtomValue(atoms.fleet, (fleet) => fleet.text);
+  const [tasks, setTasks] = useState(() => !window.matchMedia?.("(max-width: 900px)").matches);
+  const [git, setGit] = useState(false);
+  const text = useAtomValue(atoms.fleet, (f) => f.text);
   const fav = useAtomValue(atoms.favOnly);
   const live = followHandoff(cards, key, {});
-  const selected = cards.find((c) => c.key === live) ?? cards[0];
-  const selectedKey = selected?.key;
+  const selected = cards.find((c) => c.key === live) ?? cards.find((c) => isRunning(c) || needsHuman(c)) ?? cards[0];
   useEffect(() => {
-    if (selectedKey) select(selectedKey);
-  }, [selectedKey]);
-  const groups = new Map<string, Card[]>();
-  for (const card of cards) {
-    const path = card.repo || repo;
-    if (!groups.has(path)) groups.set(path, []);
-    groups.get(path)!.push(card);
-  }
-  const toggle = (
-    <button aria-label="Sessions" aria-expanded={!hidden} onClick={() => collapse(!hidden)}>
-      <PanelLeft size={16} />
-    </button>
-  );
+    if (selected) select(selected.key);
+  }, [selected?.key]);
+  useEffect(() => {
+    const media = window.matchMedia?.("(max-width: 900px)");
+    const resize = () => {
+      setTasks(!media.matches);
+      collapse(false);
+    };
+    media?.addEventListener?.("change", resize);
+    return () => media?.removeEventListener?.("change", resize);
+  }, []);
+  const narrow = () => window.matchMedia?.("(max-width: 900px)").matches;
+  const closeNav = () => {
+    if (narrow()) collapse(true);
+  };
+  const toggleGit = () => {
+    setGit(!git);
+    closeNav();
+  };
   return (
-    <div className="session-layout">
+    <div
+      className="session-layout"
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && narrow() && !(e.target instanceof HTMLInputElement)) {
+          collapse(true);
+          setTasks(false);
+        }
+      }}
+    >
+      {(!hidden || tasks) && (
+        <button
+          className="drawer-shade"
+          aria-label="Dismiss drawer"
+          onClick={() => {
+            collapse(true);
+            setTasks(false);
+          }}
+        />
+      )}
       {!hidden && (
-        <nav aria-label="Sessions">
-          <div className="session-bar">
-            Sessions
-            <button onClick={showCards}>
-              <LayoutGrid size={14} />
-              Cards
-            </button>
-            {toggle}
-          </div>
-          <div className="session-search">
-            <Search size={14} />
-            <input
-              type="search"
-              aria-label="Search sessions"
-              placeholder="Search sessions"
-              value={text}
-              onChange={(e) => setFleet({ text: e.target.value })}
-            />
-            <button title="Favourites only" aria-pressed={fav} onClick={() => setFavOnly(!fav)}>
-              <Star size={15} fill={fav ? "currentColor" : "none"} />
-            </button>
-          </div>
-          <div className="session-list">
-            {[...groups].map(([path, rows]) => (
-              <details key={path} open>
-                <summary title={path}>
-                  <Folder size={15} />
-                  {project(path)}
-                </summary>
-                {rows.map((card) => {
-                  const status = orcState(card);
-                  return (
-                    <div className="session-row" key={card.key}>
-                      <button
-                        aria-current={card === selected}
-                        onClick={() => {
-                          select(card.key);
-                          if (window.matchMedia?.("(max-width: 700px)").matches) collapse(true);
-                        }}
-                      >
-                        <strong>{nameOf(card)}</strong>
-                        <small>
-                          {card.sessions[0]?.engine || "Session"} ·{" "}
-                          {card.tree?.branch || card.sessions[0]?.branch || card.phase}
-                        </small>
-                        <small>
-                          <i data-status={status.key} />
-                          {needsHuman(card) ? <b>Needs you</b> : status.label}
-                          {card.fresh && <b>New</b>}
-                          <time>{ago(card.updated)}</time>
-                        </small>
-                      </button>
-                      {isAdmin() && (
-                        <button
-                          aria-label={`Favourite ${nameOf(card)}`}
-                          aria-pressed={!!card.favourite}
-                          onClick={() => void toggleFavourite(card.key)}
-                        >
-                          <Star size={14} fill={card.favourite ? "currentColor" : "none"} />
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </details>
-            ))}
-            {!cards.length && <p>No matching sessions</p>}
-          </div>
-        </nav>
+        <SharedTooltipProvider>
+          <Sidebar
+            cards={cards}
+            selected={selected?.key}
+            select={(card) => {
+              select(card.key);
+              setGit(false);
+              closeNav();
+            }}
+            toggle={() => collapse(true)}
+            search={text}
+            changeSearch={(text) => setFleet({ text })}
+            favouriteOnly={fav}
+            toggleFavourite={() => setFavOnly(!fav)}
+            showCards={showCards}
+            git={toggleGit}
+            usage={() => {
+              closeNav();
+              document.getElementById("agent-usage")?.scrollIntoView({ block: "center" });
+            }}
+          />
+        </SharedTooltipProvider>
       )}
       <section aria-label="Selected session">
         <div className="session-bar">
-          {hidden && toggle}
+          {hidden && (
+            <button
+              aria-label="Sessions"
+              onClick={() => {
+                collapse(false);
+                if (narrow()) setTasks(false);
+              }}
+            >
+              <PanelLeft size={16} />
+            </button>
+          )}
           {selected && (
             <>
-              <span>{project(selected.repo || repo)} /</span>
+              <span>{projectOf(selected) || "No project"} /</span>
               <strong>{nameOf(selected)}</strong>
+              {isAdmin() && (
+                <button
+                  aria-label="Favourite session"
+                  aria-pressed={!!selected.favourite}
+                  onClick={() => void toggleFavourite(selected.key)}
+                >
+                  <Star size={15} fill={selected.favourite ? "currentColor" : "none"} />
+                </button>
+              )}
+              <button data-orc={selected.key} title="Card details" onClick={() => openCard(selected.key)}>
+                <LayoutGrid size={15} />
+              </button>
               <button
-                style={{ marginInlineStart: "auto" }}
-                data-orc={selected.key}
-                title="Card details"
-                onClick={() => openCard(selected.key)}
+                aria-label="Tasks"
+                aria-expanded={tasks}
+                onClick={() => {
+                  closeNav();
+                  setTasks(!tasks);
+                }}
               >
                 <PanelRight size={16} />
               </button>
@@ -197,14 +237,12 @@ export function Sessions({ cards, repo, showCards }: { cards: Card[]; repo: stri
           )}
         </div>
         {selected ? (
-          <>
-            <Conversation key={selected.sessions[0]?.id || selected.key} card={selected} />
-            <Work key={selected.key} card={selected} />
-          </>
+          <Information key={selected.key} card={selected} git={git} toggleGit={toggleGit} />
         ) : (
           <p>No session selected</p>
         )}
       </section>
+      {tasks && selected && <Tasks key={selected.key} card={selected} />}
     </div>
   );
 }

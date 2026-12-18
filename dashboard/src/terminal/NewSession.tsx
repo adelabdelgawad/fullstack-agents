@@ -98,7 +98,15 @@ function createdSpace(result: unknown, before: Set<string>): string {
 }
 
 /** New session: the node, then a workspace on it (existing, or a new one at a folder picked there), agent and name. */
-export function NewSessionModal({ action, close }: { action: Action; close: () => void }) {
+export function NewSessionModal({
+  action,
+  close,
+  newWorkspace,
+}: {
+  newWorkspace?: boolean;
+  action: Action;
+  close: () => void;
+}) {
   const focused = useAtomValue(atoms.node);
   const nodes = useAtomValue(atoms.nodes);
   const [node, setNode] = useState(focused);
@@ -125,13 +133,15 @@ export function NewSessionModal({ action, close }: { action: Action; close: () =
           panes.find((pane) => field(pane, "pane_id") === data.focused_pane_id),
           "workspace_id",
         );
-        setSpace(data.running && spaces.length ? current || field(spaces[0], "workspace_id") : NEW_SPACE);
+        setSpace(
+          !newWorkspace && data.running && spaces.length ? current || field(spaces[0], "workspace_id") : NEW_SPACE,
+        );
       })
       .catch((err: Error) => live && setHerdrError(err.message));
     return () => {
       live = false;
     };
-  }, [node]);
+  }, [node, newWorkspace]);
   const spaces = (herdr?.workspaces || []) as Record<string, unknown>[];
   const running = Boolean(herdr?.running);
   const fail = (message: string) => {

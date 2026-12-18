@@ -103,7 +103,9 @@ describe("shared view layout", () => {
     });
     const sessions = result.querySelector('nav[aria-label="Sessions"]');
     expect(sessions).not.toBeNull();
-    const cards = Array.from(sessions!.querySelectorAll("button")).find((btn) => btn.textContent === "Cards");
+    const cards = Array.from(sessions!.querySelectorAll("button")).find(
+      (btn) => btn.getAttribute("aria-label") === "Cards",
+    );
     await act(async () => cards!.click());
     expect(result.querySelector("#orc-cards")).not.toBeNull();
     expect(result.querySelector("#view-agents")?.getAttribute("aria-current")).toBe("page");
@@ -148,8 +150,12 @@ describe("shared view layout", () => {
     const result = await render("agents");
     expect(result.querySelector("#view-herdr, #view-sessions, #newsess, [data-act=end]")).toBeNull();
     expect(result.querySelector("#view-agents")).toBeTruthy();
-    expect(result.querySelector(".session-row")).toBeTruthy();
-    expect(result.querySelector('.session-row [aria-label^="Favourite "]')).toBeNull();
+    expect(result.querySelector("[data-thread-item]")).toBeTruthy();
+    expect(
+      result.querySelector(
+        '[aria-label="Favourite session"], [aria-label="New workspace"], [aria-label="New thread"], #card-terminal',
+      ),
+    ).toBeNull();
   });
 
   it.each(VIEWS)("renders the collapsed navigation and status on %s", async (view) => {

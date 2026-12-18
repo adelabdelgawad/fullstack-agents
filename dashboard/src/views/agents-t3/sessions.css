@@ -50,261 +50,292 @@ body:has(.session-layout) .agents-menu summary {
   height: 100dvh;
   width: 100%;
   min-height: 0;
+  --ink: light-dark(#191919, #f5f5f5);
+  --bg: var(--surface);
+  --green: light-dark(#087857, #34d399);
+  --active: #629df7;
+  --card-hover: light-dark(#0001, #ffffff0f);
+  --sidebar-icon-color: var(--muted);
+  --sidebar-row-content-inset: 0.625rem;
+  --workspace-topbar-height: 3.25rem;
   & * {
     box-sizing: border-box;
-    min-width: 0;
   }
-  & button,
-  & input {
-    appearance: none;
-    border: 0;
+  & :where(button, input, ul, h3) {
     background: none;
     box-shadow: none;
-    color: inherit;
-    font: inherit;
+    border: 0;
     padding: 0;
     margin: 0;
-    letter-spacing: normal;
+    font: inherit;
+    color: inherit;
     text-transform: none;
+    letter-spacing: normal;
   }
-  & button,
-  & summary {
+  & button {
     cursor: pointer;
-    border-radius: 6px;
   }
-  & button:hover,
-  & summary:hover {
-    background: var(--line);
-  }
-  & button:focus-visible,
-  & summary:focus-visible {
-    outline: 2px solid #629df7;
+  & button:focus-visible {
+    outline: 2px solid var(--active);
     outline-offset: -2px;
   }
-  & nav,
-  & section {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    padding: 0;
-    margin: 0;
-    background: none;
-    border: 0;
+  & button[aria-pressed="true"] {
+    color: var(--active);
   }
   & nav {
-    flex: 0 0 256px;
+    display: flex;
+    flex-direction: column;
+    width: 16rem;
+    flex: none;
     border-inline-end: 1px solid var(--line);
-    padding-inline: 8px;
+    background: var(--surface);
   }
-  & section {
-    flex: 1;
+  & nav > div:first-child {
+    padding-inline-start: 2.75rem;
   }
-  & small,
-  & span,
-  & time {
-    color: var(--muted);
+  & nav ul {
+    list-style: none;
   }
-  & small {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font: 400 12px/18px system-ui;
+  & nav [data-slot="scroll-area-viewport"] > div {
+    height: 100%;
+    width: 100%;
   }
-  & strong,
-  .session-row small:nth-child(2) {
+  & nav [data-sidebar="content"] {
+    height: 100%;
+    display: flex !important;
+  }
+  & nav [data-sidebar="content"] > div {
+    min-height: 0;
+  }
+  & nav [data-sidebar="content"] ul {
+    min-height: 0;
+  }
+  & nav [data-sidebar="content"] li {
+    flex-shrink: 0;
+  }
+  & nav [data-sidebar="content"] .active-sessions {
+    flex: 0 1 auto;
+    overflow-y: auto;
+    min-height: min(5.125rem, 25%);
+    scrollbar-width: none;
+  }
+  & nav [data-thread-item] {
     display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
-  & strong {
-    font-weight: 500;
+  & nav [data-thread-item] > button {
+    display: block;
   }
-  & svg {
-    flex: none;
-  }
-  & .session-bar,
-  & summary,
-  & .session-search,
-  & button:not([aria-current]) {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  & .session-bar {
-    flex: none;
-    height: 52px;
-    padding-inline: 20px;
-    font-weight: 500;
-    white-space: nowrap;
-    overflow: hidden;
-  }
-  & nav .session-bar,
-  & section:only-child .session-bar {
-    padding-inline: 36px 0;
-  }
-  & section .session-bar span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 40%;
-    flex: none;
-  }
-  & button:not([aria-current]) {
-    color: var(--muted);
-    padding: 7px;
-    flex: none;
-    font-size: 12px;
-  }
-  & nav .session-bar button:first-child,
-  & time {
-    margin-inline-start: auto;
-  }
-  & .session-search {
-    padding-inline-start: 8px;
-    color: var(--muted);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    font-size: 13px;
-    margin-bottom: 8px;
-  }
-  & .session-search:focus-within {
-    border-color: var(--muted);
-  }
-  & input {
+  & nav input {
+    background: none;
+    color: inherit;
     width: 100%;
     outline: none;
   }
-  & .session-list,
-  .work-items {
-    overflow: auto;
-    overscroll-behavior: contain;
-    overflow-wrap: anywhere;
+  & nav [data-sidebar="menu-button"] svg {
+    width: 1rem;
+    height: 1rem;
   }
-  & summary {
-    height: 32px;
-    padding-inline: 8px;
-    font-weight: 500;
-    font-size: 13px;
-  }
-  & .session-row {
-    position: relative;
-    margin-bottom: 2px;
-  }
-  & button[aria-current] {
-    display: block;
-    width: 100%;
-    height: 78px;
-    text-align: start;
-    padding: 8px 10px;
-    font-size: 13px;
-  }
-  & button[aria-current="true"] {
-    background: var(--selected);
-  }
-  & .session-row strong {
-    padding-inline-end: 24px;
-  }
-  & .session-row small {
-    margin-top: 3px;
-  }
-  & .session-row button:last-child {
-    position: absolute;
-    inset-inline-end: 3px;
-    top: 5px;
-  }
-  & button[aria-pressed="true"],
-  & .question,
-  & b {
-    color: light-dark(#965308, #edbc70);
-  }
-  & i[data-status] {
-    display: inline-block;
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--muted);
+  & .project-chip {
+    display: grid;
+    place-items: center;
     flex: none;
+    width: 1rem;
+    height: 1rem;
+    background: #3d1927;
+    color: #f49cb0;
+    font: bold 8px system-ui;
+    border-radius: 4px;
   }
-  & i[data-status="running"] {
-    background: #50bb91;
+  & .project-chip[data-empty="true"] {
+    border: 1px dashed var(--muted);
+    background: none;
+    height: 0.8rem;
   }
-  & i[data-status="waiting"],
-  & i[data-status="stale"] {
-    background: #edbc70;
-  }
-  & b {
-    font-size: 11px;
-    border-radius: 5px;
-    background: var(--line);
-    padding-inline: 5px;
-  }
-  & .chat-thread {
-    gap: 36px;
-    padding: 20px max(16px, calc((100% - 736px) / 2));
-    overscroll-behavior: contain;
-  }
-  & .chat-message .chat-bubble {
-    font: inherit;
-    color: inherit;
-    line-height: 23px;
-  }
-  & .chat-message.user .chat-bubble {
-    background: light-dark(#efefef, #1e1e1e);
-    padding: 12px;
-  }
-  & .chat-bubble span {
-    color: inherit;
-  }
-  & footer {
+  & > section {
+    flex: 1;
+    min-width: 0;
     display: flex;
     flex-direction: column;
+  }
+  &:not(:has(nav)) .session-bar {
+    padding-inline-start: 48px;
+  }
+  & .session-bar {
+    display: flex;
+    align-items: center;
+    height: var(--workspace-topbar-height);
+    padding: 0 1.25rem;
     gap: 8px;
     flex: none;
-    align-self: center;
-    width: min(736px, 100% - 24px);
-    min-height: min(112px, 32dvh);
-    max-height: 35dvh;
-    overflow: auto;
-    margin: 12px 0 16px;
-    padding: 12px;
-    border: 1px solid var(--line);
-    border-radius: 16px;
-    background: var(--soft);
-    font-size: 13px;
-    overflow-wrap: anywhere;
   }
-  & footer > small {
-    margin-top: auto;
+  & .session-bar strong,
+  & .session-bar span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-weight: 500;
   }
-  & footer i {
-    margin-inline-end: 8px;
+  & .session-bar strong {
+    flex: 1;
   }
-  & .work-items small {
-    display: inline;
-    margin-inline-end: 6px;
+  & .session-bar button {
+    flex: none;
+    padding: 6px;
+    border-radius: 6px;
+    display: flex;
   }
-  & .work-items {
-    min-height: 24px;
+  & .session-bar button:hover,
+  & .agent-link:hover {
+    background: var(--card-hover);
   }
-  & section > p {
-    margin: auto;
+  & .session-bar span,
+  & .agent-meta,
+  & .agent-info h3,
+  & .agent-info .s,
+  & .agent-plan,
+  & aside p {
     color: var(--muted);
   }
+  & .agent-info {
+    overflow: auto;
+    padding: 1.5rem 6% 4rem;
+    overflow-wrap: anywhere;
+  }
+  & .agent-info h2 {
+    font: 500 1.15rem/1.4 system-ui;
+    margin: 0 0 6px;
+    color: inherit;
+    text-transform: none;
+    letter-spacing: normal;
+  }
+  & .agent-info h3 {
+    font: 500 0.85rem/2 system-ui;
+    border-top: 1px solid var(--line);
+    margin: 1.6rem 0 0.5rem;
+    padding-top: 0.8rem;
+  }
+  & .agent-link {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--ink);
+    border-radius: 6px;
+  }
+  & .agent-info pre,
+  & .agent-table {
+    overflow: auto;
+  }
+  & .agent-info select {
+    max-width: 100%;
+  }
+  & .agent-table table {
+    width: 100%;
+    white-space: nowrap;
+  }
+  & .agent-table :is(th, td, .mchip),
+  & .agent-info .detail-feed li {
+    font: 400 0.8rem/1.5 system-ui;
+    letter-spacing: normal;
+    padding: 6px;
+    color: inherit;
+    background: none;
+    border: 0;
+    text-transform: none;
+    text-align: start;
+  }
+  & .agent-table th,
+  & .agent-info time {
+    color: var(--muted);
+  }
+  & .agent-info .detail-feed {
+    padding: 0;
+    list-style: none;
+  }
+  & aside {
+    position: static;
+    transform: none;
+    border: 0;
+    transition: none;
+    display: block;
+    background: none;
+    flex: none;
+    width: var(--thread-details-panel-width);
+    margin: 4rem 0.75rem 0.75rem 0;
+    min-height: 0;
+  }
+  & [data-thread-details-card] {
+    background: var(--soft);
+    border: 1px solid var(--line);
+  }
+  & aside h3 {
+    font: 500 0.85rem system-ui;
+    color: var(--ink);
+  }
+  & .agent-plan,
+  & aside p {
+    padding: 0 0.625rem;
+    font-size: 0.8rem;
+    overflow-wrap: anywhere;
+  }
+  & .agent-plan progress {
+    width: 100%;
+    height: 6px;
+    accent-color: var(--green);
+    margin: 0.6rem 0;
+  }
+  & .agent-task {
+    color: var(--ink);
+    border-top: 1px solid var(--line);
+    padding: 0.75rem 0;
+  }
+  & .agent-task small {
+    display: block;
+    color: var(--muted);
+    font-size: 0.73rem;
+  }
+  & .agent-task[data-status="done"] small {
+    color: var(--green);
+  }
+  & .agent-task[data-status="in_progress"] small {
+    color: var(--active);
+  }
+  & .drawer-shade {
+    display: none;
+  }
 }
-@media (max-width: 700px) {
+@media (901px <= width <= 1439px) {
+  html.agents-page:has(.session-layout) {
+    font-size: clamp(13px, 1.111vw, 16px);
+  }
   .session-layout {
-    flex-direction: column;
+    font-size: 0.875rem;
+  }
+  body:has(.session-layout) > header.agents-menu {
+    top: 4px;
+  }
+}
+@media (max-width: 900px) {
+  .session-layout nav,
+  .session-layout aside {
+    position: fixed;
+    inset-block: 0;
+    z-index: 45;
+    max-width: 88vw;
+    margin: 0;
+    background: var(--surface);
   }
   .session-layout nav {
-    flex-basis: 38%;
-    border: 0;
-    border-bottom: 1px solid var(--line);
+    inset-inline-start: 0;
   }
-  .session-layout .session-bar {
-    padding-inline: 12px;
+  .session-layout aside {
+    inset-inline-end: 0;
+    padding: 0.5rem;
   }
-  .session-layout footer {
-    max-height: 24dvh;
-    min-height: min(82px, 24dvh);
+  .session-layout .drawer-shade {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: #0008;
+    z-index: 44;
   }
 }

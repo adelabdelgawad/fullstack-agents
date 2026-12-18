@@ -23,6 +23,7 @@ interface ActionResult {
 type ModalKind = "prompt" | "confirm" | "new" | "start" | "unavailable";
 interface ModalState {
   kind: ModalKind;
+  newWorkspace?: boolean;
   returnFocus: HTMLElement | null;
   title?: string;
   detail?: string;
@@ -177,9 +178,9 @@ export function openHerdrConfirm(
 }
 
 /** The new-session dialog: it picks the node and loads that node's workspaces itself. */
-export async function openNewSession(returnFocus: HTMLElement): Promise<void> {
+export async function openNewSession(returnFocus: HTMLElement, newWorkspace = false): Promise<void> {
   closeHerdrOverlay(false);
-  setOverlay({ kind: "new", returnFocus });
+  setOverlay({ kind: "new", returnFocus, newWorkspace });
 }
 
 function openStartAgent(pane: Record<string, unknown>, returnFocus: HTMLElement): void {
@@ -425,7 +426,10 @@ function OverlayPortal({ state }: { state: Exclude<OverlayState, null> }) {
   if (state.kind === "prompt") return createPortal(<PromptModal state={state} />, document.body);
   if (state.kind === "confirm") return createPortal(<ConfirmModal state={state} />, document.body);
   if (state.kind === "new")
-    return createPortal(<NewSessionModal action={herdrAction} close={() => closeHerdrOverlay()} />, document.body);
+    return createPortal(
+      <NewSessionModal newWorkspace={state.newWorkspace} action={herdrAction} close={() => closeHerdrOverlay()} />,
+      document.body,
+    );
   if (state.kind === "start") return createPortal(<StartAgentModal state={state} />, document.body);
   return createPortal(
     <ModalFrame>

@@ -82,5 +82,5 @@ export function AgentsView() {
         <Orchestrators cards={cards} />
       </>
     );
-  return <Sessions key={node} cards={cards} repo={state.repo} showCards={() => setGrid(true)} />;
+  return <Sessions key={node} cards={cards} showCards={() => setGrid(true)} />;
 }

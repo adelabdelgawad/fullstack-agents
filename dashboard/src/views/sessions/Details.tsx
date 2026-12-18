@@ -27,7 +27,7 @@ function Diff({ query }: { query: string }) {
   return <pre tabIndex={0}>{text}</pre>;
 }
 
-function Changes({ cardKey, revision }: { cardKey: string; revision?: string }) {
+export function Changes({ cardKey, revision }: { cardKey: string; revision?: string }) {
   const [result, setResult] = useState<{ commit: Commit; files: FileChange[] } | string>("Loading changes…");
   const [path, setPath] = useState("");
   useEffect(() => {
