@@ -34,7 +34,7 @@ def _call(node, method, path, body=None):
         data = json.dumps(body).encode()
         headers.update({"Content-Type": "application/json", "Content-Length": str(len(data))})
     try:
-        conn = http.client.HTTPConnection(node["host"], node["port"], timeout=TIMEOUT_S)
+        conn = nodes.connection(node, TIMEOUT_S)
         conn.request(method, path, body=data, headers=headers)
         resp = conn.getresponse()
         return resp.status, resp.read()

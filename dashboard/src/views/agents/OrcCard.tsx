@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { atoms } from "../../state/atoms";
+import { isAdmin } from "../../account";
 import { RetroCard } from "../../components/RetroControls";
 import {
   activeStep,
@@ -208,19 +209,21 @@ function OrcHead({ card, state, lead }: { card: Card; state: OrcState; lead: Ses
       <h3 title={card.title}>{card.title}</h3>
       <span className="stage">{STAGE_LABEL(card)}</span>
       <ModelChip model={String(card.usage?.model || lead.model || "") || undefined} />
-      <button
-        className="star"
-        data-fav={card.key}
-        aria-pressed={!!card.favourite}
-        aria-label={card.favourite ? "Remove from favourites" : "Add to favourites"}
-        onClick={(event) => {
-          event.stopPropagation();
-          void toggleFavourite(card.key);
-        }}
-        onKeyDown={(event) => event.stopPropagation()}
-      >
-        {card.favourite ? "★" : "☆"}
-      </button>
+      {isAdmin() && (
+        <button
+          className="star"
+          data-fav={card.key}
+          aria-pressed={!!card.favourite}
+          aria-label={card.favourite ? "Remove from favourites" : "Add to favourites"}
+          onClick={(event) => {
+            event.stopPropagation();
+            void toggleFavourite(card.key);
+          }}
+          onKeyDown={(event) => event.stopPropagation()}
+        >
+          {card.favourite ? "★" : "☆"}
+        </button>
+      )}
     </header>
   );
 }

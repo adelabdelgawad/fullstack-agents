@@ -27,6 +27,13 @@ export function wsUrl(path: string): string {
 export async function getJson<T = unknown>(url: string, init: RequestInit = {}): Promise<T> {
   const r = await fetch(nodeUrl(url), { cache: "no-store", ...init });
   if (!r.ok) throw new Error(String(r.status));
+  if (url === "/api/state" && !focused && document.documentElement.dataset.account) {
+    const { account, role } = document.documentElement.dataset;
+    if (r.headers.get("X-Dashboard-Role") !== role || r.headers.get("X-Dashboard-Account") !== account) {
+      location.replace("/");
+      throw new Error("Account changed");
+    }
+  }
   return r.json();
 }
 

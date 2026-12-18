@@ -357,7 +357,7 @@ function hostTeams(host: OfficeHost): OfficeTeam[] {
     state.cards
       // This host's CTO sits at the CTO desk; a linked host's CTO stays visible as that host's contact.
       .filter((card) => host.id || !isCtoCard(card))
-      .map((card) => sessionOffice(card, state.session_panes))
+      .map((card) => sessionOffice(card, state.session_panes || {}))
       .filter((team): team is OfficeTeam => Boolean(team)),
   );
   if (!host.id) return teams;

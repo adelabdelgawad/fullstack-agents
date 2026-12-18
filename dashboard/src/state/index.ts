@@ -1,3 +1,4 @@
+import { isAdmin } from "../account";
 import { currentPage } from "../navigation";
 import { getJson, nodeUrl, postJson, setApiNode } from "../lib/api";
 import { favKeys, followHandoff, needsHuman } from "../lib/cards";
@@ -195,7 +196,7 @@ export function reloadNodes(): Promise<void> {
 }
 
 export async function load(): Promise<void> {
-  void loadOtherNodes();
+  if (isAdmin()) void loadOtherNodes();
   const node = store.get().node;
   try {
     const data = await getJson<DashState>("/api/state");
@@ -208,7 +209,8 @@ export async function load(): Promise<void> {
     stateLoadedCallbacks.forEach((fn) => fn());
     const s = store.get();
     if (currentPage() === "herdr" || (s.openKey && s.tab2 === "terminal")) loadHerdr();
-  } catch {
+  } catch (error) {
+    if (!node && error instanceof Error && ["401", "403"].includes(error.message)) location.replace("/");
     if (node !== store.get().node) return;
     store.set({ offline: true });
     setNodeState(node, { state: store.get().state, offline: true });
@@ -216,7 +218,7 @@ export async function load(): Promise<void> {
 }
 
 const savedNode = ls.get("node", "");
-if (savedNode) {
+if (savedNode && isAdmin()) {
   setApiNode(savedNode);
   store.set({ node: savedNode });
 }
@@ -224,6 +226,7 @@ if (savedNode) {
 let herdrLoading: Promise<void> | null = null;
 
 export async function loadHerdr(force = false): Promise<void> {
+  if (!isAdmin()) return;
   if (herdrLoading) {
     if (!force) return herdrLoading;
     await herdrLoading;

@@ -47,7 +47,7 @@ class AgentConfigApiTests(unittest.TestCase):
     def test_cto_models_are_host_local_validated_and_bound_to_cto_prompts(self):
         path = "/api/cto/models"
         with patch.dict(os.environ, FSA_CTO_DIR=self.scratch.name):
-            self.assertEqual(403, self.call("GET", path, token="wrong")[0])
+            self.assertEqual(401, self.call("GET", path, token="wrong")[0])
             with patch.object(dash.cto_models, "settings", side_effect=PermissionError):
                 self.assertEqual(503, self.call("GET", path)[0])
             settings = json.loads(self.call("GET", path)[1])
@@ -96,8 +96,8 @@ class AgentConfigApiTests(unittest.TestCase):
 
     def test_decision_inbox(self):
         path = "/api/cto/inbox"
-        self.assertEqual(403, self.call("GET", path, token="bad")[0])
-        self.assertEqual(403, self.call("POST", path, {}, token="bad")[0])
+        self.assertEqual(401, self.call("GET", path, token="bad")[0])
+        self.assertEqual(401, self.call("POST", path, {}, token="bad")[0])
         with patch.dict(os.environ, FSA_TASKS_DIR=self.scratch.name, FSA_CTO_DIR=self.scratch.name):
             dash.cto_web.board.log.append(self.scratch.name, "agent", "request.received", id="R1", text="task")
             status, data = self.call("POST", path, dict(action="ask", request="R1", question="Why?"))
@@ -271,8 +271,8 @@ class AgentConfigApiTests(unittest.TestCase):
         self.assertEqual(self.call("GET", f"/api/conversation?sid={KNOWN}&id=../x")[0], 400)
 
     def test_requires_token(self):
-        self.assertEqual(self.call("GET", "/api/agent-config", token="wrong")[0], 403)
-        self.assertEqual(self.call("POST", "/api/agent-config", {"settings": {}}, token="wrong")[0], 403)
+        self.assertEqual(self.call("GET", "/api/agent-config", token="wrong")[0], 401)
+        self.assertEqual(self.call("POST", "/api/agent-config", {"settings": {}}, token="wrong")[0], 401)
 
 
 if __name__ == "__main__":

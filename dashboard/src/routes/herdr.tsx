@@ -1,3 +1,9 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { isAdmin } from "../account";
 
-export const Route = createFileRoute("/herdr")({ component: () => null });
+export const Route = createFileRoute("/herdr")({
+  beforeLoad: () => {
+    if (!isAdmin()) throw redirect({ to: "/agents" });
+  },
+  component: () => null,
+});

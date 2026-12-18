@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { atoms } from "../../state/atoms";
+import { isAdmin } from "../../account";
 import { ago, modelShort } from "../../lib/format";
 import { lastPara, toolLine } from "../../lib/markup";
 import type { Card } from "../../lib/types";
@@ -55,15 +56,17 @@ function QueueRow({ card }: { card: Card }) {
         <button className="tbtn" onClick={() => openCard(card.key)}>
           Details
         </button>
-        <button
-          className="tbtn queue-terminal"
-          onClick={() => {
-            store.set({ tab2: waiting && !mapped ? "info" : "terminal" });
-            openCard(card.key, true);
-          }}
-        >
-          {waiting ? (mapped ? "Respond" : "Review") : "Terminal"}
-        </button>
+        {isAdmin() && (
+          <button
+            className="tbtn queue-terminal"
+            onClick={() => {
+              store.set({ tab2: waiting && !mapped ? "info" : "terminal" });
+              openCard(card.key, true);
+            }}
+          >
+            {waiting ? (mapped ? "Respond" : "Review") : "Terminal"}
+          </button>
+        )}
         <button
           className="tbtn"
           aria-haspopup="menu"

@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { atoms } from "../../state/atoms";
+import { isAdmin } from "../../account";
 import { useEffect, useState } from "react";
 import { ReplyExtras } from "../../../vendor/andalusia-assist/glue/message-actions";
 import { ReplyActions } from "./ReplyActions";
@@ -101,6 +102,7 @@ export function ctoSession(sessions: AssistSession[]): AssistSession | undefined
 
 export function StartCto() {
   const [status, setStatus] = useState("");
+  if (!isAdmin()) return <p>No CTO session available</p>;
   const start = async () => {
     setStatus("Starting…");
     try {

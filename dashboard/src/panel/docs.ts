@@ -1,3 +1,4 @@
+import { isAdmin } from "../account";
 import { nodeUrl } from "../lib/api";
 import { writeClipboard } from "../lib/clipboard";
 import { esc } from "../lib/format";
@@ -14,7 +15,8 @@ const CHECK_ICON =
 
 export function resumeCmd(s: Session, state: DashState | null): string {
   if (s.engine === "codex") return `codex resume ${s.id}`;
-  if (s.engine && s.engine !== "claude") return `${s.engine} in herdr pane ${state?.session_panes[s.id] || ""}`;
+  if (s.engine && s.engine !== "claude")
+    return !state?.session_panes ? s.engine : `${s.engine} in herdr pane ${state?.session_panes[s.id] || ""}`;
   return s.title ? `claude --resume "${s.title}"` : `claude --resume ${s.id}`;
 }
 
@@ -22,7 +24,7 @@ export function resumeHtml(s: Session, state: DashState | null): string {
   return `<div class="now">
     <div><b>${esc(s.title || s.name)}</b></div>
     <div class="lbl">Session id</div><div class="mono">${esc(s.id)}</div>
-    <div class="lbl">Resume with</div><div class="mono">${esc(resumeCmd(s, state))}</div>
+    ${isAdmin() ? `<div class="lbl">Resume with</div><div class="mono">${esc(resumeCmd(s, state))}</div>` : ""}
   </div>`;
 }
 
@@ -33,18 +35,22 @@ export async function copyDoc(button: HTMLButtonElement, state: DashState | null
   const title = button.dataset.title || (button.dataset.title = button.title);
   try {
     const literal = button.dataset.copy;
-    const response = button.dataset.said || literal !== undefined
-      ? null
-      : await fetch(
-          nodeUrl(`/api/doc?sid=${encodeURIComponent(button.dataset.docSid || "")}&path=${encodeURIComponent(button.dataset.doc || "")}`),
-        );
-    const text = literal !== undefined
-      ? literal
-      : button.dataset.said
-      ? saidText(button.dataset.said, state)
-      : response?.ok
-        ? await response.text()
-        : null;
+    const response =
+      button.dataset.said || literal !== undefined
+        ? null
+        : await fetch(
+            nodeUrl(
+              `/api/doc?sid=${encodeURIComponent(button.dataset.docSid || "")}&path=${encodeURIComponent(button.dataset.doc || "")}`,
+            ),
+          );
+    const text =
+      literal !== undefined
+        ? literal
+        : button.dataset.said
+          ? saidText(button.dataset.said, state)
+          : response?.ok
+            ? await response.text()
+            : null;
     if (text !== null) ok = await writeClipboard(text || "");
   } catch {
     ok = false;

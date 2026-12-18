@@ -122,9 +122,17 @@ describe("shared view layout", () => {
   });
 
   afterEach(() => {
+    delete document.documentElement.dataset.role;
     act(() => root.unmount());
     host.replaceChildren();
     vi.unstubAllGlobals();
+  });
+
+  it("omits terminal navigation and launch controls for limited accounts", async () => {
+    document.documentElement.dataset.role = "limited";
+    const result = await render("agents");
+    expect(result.querySelector("#view-herdr, #newsess, [data-act=end]")).toBeNull();
+    expect(result.querySelector("#view-agents")).toBeTruthy();
   });
 
   it.each(VIEWS)("renders the collapsed navigation and status on %s", async (view) => {

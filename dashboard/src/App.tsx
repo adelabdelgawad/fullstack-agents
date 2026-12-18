@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { atoms } from "./state/atoms";
+import { isAdmin } from "./account";
 import { useEffect, useLayoutEffect } from "react";
 import { CardContextMenu } from "./components/CardContextMenu";
 import { Layout } from "./components/Layout";
@@ -71,14 +72,14 @@ export function App() {
     <>
       <Layout actions={view === "agents" ? <AgentsActions /> : undefined}>
         <Outlet />
-        <HerdrView active={view === "herdr"} />
+        {isAdmin() && <HerdrView active={view === "herdr"} />}
       </Layout>
       <Panel />
       <Toasts />
       <div className="wall-hint">wall mode · press w or Esc to exit</div>
-      <OutDialog />
+      {isAdmin() && <OutDialog />}
       <CardContextMenu />
-      <HerdrOverlay />
+      {isAdmin() && <HerdrOverlay />}
     </>
   );
 }

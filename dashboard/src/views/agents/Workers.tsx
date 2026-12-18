@@ -1,3 +1,4 @@
+import { isAdmin } from "../../account";
 import { cardAgents, STATE_TEXT } from "../../lib/cards";
 import { ago, fmtCost, fmtTokens, modelFamily, modelShort } from "../../lib/format";
 import type { Card, Run, Session } from "../../lib/types";
@@ -24,6 +25,8 @@ function SquareButton({ card, square }: { card: Card; square: Square }) {
   const title =
     `${square.label} — ${square.state}${square.model ? ` · ${modelShort(square.model)}` : ""}` +
     `${square.cause ? `\n${square.cause}` : ""}`;
+  if (!isAdmin())
+    return <span className={`sq m-${modelFamily(square.model)} ${squareState(square.state)}`} title={title} />;
   const activate = (event: React.MouseEvent | React.KeyboardEvent) => {
     event.stopPropagation();
     if (square.kind === "run") openRunLog(card.key, square.id);

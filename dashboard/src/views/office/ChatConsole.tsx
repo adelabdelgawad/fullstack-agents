@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { atoms } from "../../state/atoms";
+import { isAdmin } from "../../account";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { getJson, nodeUrl, postJson } from "../../lib/api";
 import { cardAgents, followHandoff, needsHuman, STATE_TEXT } from "../../lib/cards";
@@ -307,9 +308,11 @@ function Sidebar({
   const groups = useSessionGroups();
   return (
     <nav className="chat-sidebar" aria-label="Running sessions">
-      <button type="button" className="chat-new" onClick={(event) => void openNewSession(event.currentTarget)}>
-        + New session
-      </button>
+      {isAdmin() && (
+        <button type="button" className="chat-new" onClick={(event) => void openNewSession(event.currentTarget)}>
+          + New session
+        </button>
+      )}
       {groups.map((group) => (
         <SidebarGroup
           key={group.id || "local"}
@@ -654,16 +657,18 @@ export function ChatConsole({
               <header className="chat-head">
                 <strong>{worker ? `${sessionTitle(current)} › ${worker.label}` : sessionTitle(current)}</strong>
                 <div>
-                  <button
-                    type="button"
-                    aria-pressed={terminal}
-                    onClick={() => {
-                      setWorkerId(null);
-                      setTerminal(!terminal);
-                    }}
-                  >
-                    {terminal ? "Chat" : "Terminal"}
-                  </button>
+                  {isAdmin() && (
+                    <button
+                      type="button"
+                      aria-pressed={terminal}
+                      onClick={() => {
+                        setWorkerId(null);
+                        setTerminal(!terminal);
+                      }}
+                    >
+                      {terminal ? "Chat" : "Terminal"}
+                    </button>
+                  )}
                   <button type="button" onClick={() => openCard(current.key)}>
                     Open card
                   </button>
@@ -680,7 +685,7 @@ export function ChatConsole({
               ) : (
                 <Thread messages={messages} working={workingLine(current.sessions[0])} />
               )}
-              {!terminal && !worker && <Composer pane={sid ? panes[sid] : undefined} />}
+              {isAdmin() && !terminal && !worker && <Composer pane={sid ? panes[sid] : undefined} />}
             </>
           ) : (
             <div className="chat-thread chat-empty">No live sessions.</div>
