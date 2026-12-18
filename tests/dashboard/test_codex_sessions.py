@@ -401,9 +401,8 @@ class CodexSessionTests(unittest.TestCase):
     def test_dismiss_endpoint_is_rejected_before_body_or_state_access(self):
         handler = object.__new__(dash.Handler)
         handler.path = "/api/dismiss"
-        handler.authorised = lambda body: True
         with patch.object(handler, "send") as send:
-            handler.do_POST()
+            handler.dashboard_post()
         send.assert_called_once_with(403, b"forbidden", "text/plain")
         self.assertFalse(handler.body_read)
 

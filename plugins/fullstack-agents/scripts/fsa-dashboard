@@ -15,6 +15,7 @@ import select
 import shlex
 import shutil
 import socket
+import ssl
 import sqlite3
 import signal
 import stat
@@ -33,6 +34,9 @@ from datetime import datetime, timedelta, timezone
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "lib"))
 import agent_config
+import dashboard_tls
+import dashboard_auth
+import dashboard_pages
 import reply_files
 import task_rules
 import task_mirror
@@ -2532,7 +2536,7 @@ def read_codex_session(repo, path, meta, now, names, waits, pane, pane_status, a
     }
 
 
-def collect_codex_sessions(repo, trees, now, waits):
+def collect_codex_sessions(repo, trees, now, waits, terminals=True):
     roots = {str(repo.root), *trees}
     found = [(f, m) for f in codex_rollouts(now) for m in [codex_meta(f)] if m.get("cwd") in roots]
     if not found:
@@ -2557,14 +2561,14 @@ def collect_codex_sessions(repo, trees, now, waits):
             registrations[parent].extend(registrations[child])
     panes = {str(f): live[str(f)][0] for f, _ in found if str(f) in live}
     status = {}
-    if any(panes.values()):
+    if terminals and any(panes.values()):
         status = {x["pane_id"]: x["status"] for x in read_herdr_snapshot()["panes"]}
     names, kids = codex_thread_names(), proc_children() if live else {}
     out, wt_re = [], worktree_re(repo, trees)
     for f, meta in found:
         if meta.get("id") in spawned:
             continue
-        pane = panes.get(str(f))
+        pane = panes.get(str(f)) if terminals else None
         agents = codex_agent_items(meta.get("id"), children, live.get(str(f)), kids, now, registrations.get(meta.get("id"), ()))
         s = read_codex_session(repo, f, meta, now, names, waits, pane, status.get(pane or ""), agents, wt_re)
         if s:
@@ -2816,7 +2820,7 @@ def ui_stamp():
     return int(max((REACT / f).stat().st_mtime for f in ("index.html", "app.js", "app.css")))
 
 
-def build_state(repo, gc, only=None, extra=(), pane_bindings=None):
+def build_state(repo, gc, only=None, extra=(), pane_bindings=None, terminals=True):
     now = time.time()
     trees = gc.worktrees(now)
     board = load_json(repo.board) or {}
@@ -2825,8 +2829,15 @@ def build_state(repo, gc, only=None, extra=(), pane_bindings=None):
     runs = collect_runs(repo, now)
     sessions = collect_sessions(repo, trees, now, names, board.get("waits") or {})
     sessions += fresh_sessions(repo, trees, now)
-    sessions += collect_codex_sessions(repo, trees, now, board.get("waits") or {})
+    args = repo, trees, now, board.get("waits") or {}
+    sessions += collect_codex_sessions(*args) if terminals else collect_codex_sessions(*args, terminals=False)
     sessions += extra
+    if not terminals:
+        for session in sessions:
+            session.pop("pane", None)
+            session["agents"] = [a for a in session["agents"] if not a.get("shell")]
+            session["action"] = ""
+            session["action_running"] = False
     every = list(sessions)
     if only is not None:
         sessions = [s for s in sessions if s["id"] in only]
@@ -3022,7 +3033,7 @@ def build_state(repo, gc, only=None, extra=(), pane_bindings=None):
                   ({s["task_tracking"]["file"]} if s.get("task_tracking", {}).get("file")
                    and not s["task_tracking"].get("error") else set()) for s in sessions},
         "_scopes": scopes,
-        "session_panes": {**session_panes(repo), **{s["id"]: s["pane"] for s in sessions if s.get("pane")}},
+        **({"session_panes": {**session_panes(repo), **{s["id"]: s["pane"] for s in sessions if s.get("pane")}}} if terminals else {}),
         "abandoned": sorted(old, key=lambda r: -r["updated"])[:30], "office_teams": office_teams(),
         "locks": board.get("locks") or {}, "events": (board.get("events") or [])[-12:],
         "totals": totals(sessions, every, runs, now), "history": history_rows(every),
@@ -3074,19 +3085,17 @@ def output_sources(sessions):
     return out
 
 
-class Server(http.server.ThreadingHTTPServer):
-    daemon_threads = True
-
-    def __init__(self, addr, repo, token):
-        super().__init__(addr, Handler)
-        self.repo, self.token, self.gc = repo, token, GitCache(repo)
+class Board:
+    """Independent transcript indexes, activity feed and cache without terminal bindings."""
+    def __init__(self, repo):
+        self.repo, self.gc = repo, GitCache(repo)
         self.lock, self.cached, self.cached_at, self.sources, self.docs, self.scopes = threading.Lock(), None, 0.0, {}, {}, {}
         self.session_dirs = {}
-        self.herdr_lock, self.herdr_cached, self.herdr_cached_at = threading.Lock(), None, 0.0
-        self.herdr_live_lock, self.herdr_live = threading.Lock(), {}
-        self.herdr_client_slots = threading.BoundedSemaphore(HERDR_CLIENT_MAX)
         self.feed = ActivityFeed()
         self.roots, self.cwd_roots, self.card_roots, self.card_worktrees = {str(repo.root): (repo, self.gc)}, {}, {}, {}
+
+    def build(self):
+        return build_state(self.repo, self.gc, terminals=False)
 
     def repo_at(self, cwd):
         if cwd not in self.cwd_roots:
@@ -3107,6 +3116,53 @@ class Server(http.server.ThreadingHTTPServer):
             return self.roots[root]
         now = time.time()
         return next(((r, gc) for root, (r, gc) in self.roots.items() if key == root or key in gc.worktrees(now)), None)
+
+    def source(self, key):
+        """A session's or worker's transcript path, from the last state when it is known: rebuilding the whole
+        state (under its lock) for every chat refresh made the console slow to open and update."""
+        return self.sources.get(key) or (self.state() and self.sources.get(key))
+
+    def state(self):
+        with self.lock:
+            if time.time() - self.cached_at > STATE_TTL_S:
+                st = self.build()
+                self.sources, self.docs, self.scopes = st.pop("_sources"), st.pop("_docs"), st.pop("_scopes")
+                self.card_roots = {k: c["repo"] for c in st["cards"]
+                                   for k in [c["key"], *(f"session:{s['id']}" for s in c["now"])]}
+                self.card_worktrees = {c["key"]: c["worktree"] for c in st["cards"] if c.get("worktree")}
+                self.session_dirs = {s["id"]: c.get("worktree") or c["repo"] for c in st["cards"] for s in c["now"]}
+                st["activity"] = self.feed.update(st)
+                st["plan"] = plan_usage()
+                self.cached = json.dumps(st).encode()
+                self.cached_at = time.time()
+            return self.cached
+
+
+class Server(Board, http.server.ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, addr, repo, token):
+        http.server.ThreadingHTTPServer.__init__(self, addr, Handler)
+        Board.__init__(self, repo)
+        self.standard = Board(repo)
+        self.token = token
+        self.herdr_lock, self.herdr_cached, self.herdr_cached_at = threading.Lock(), None, 0.0
+        self.herdr_live_lock, self.herdr_live = threading.Lock(), {}
+        self.herdr_client_slots = threading.BoundedSemaphore(HERDR_CLIENT_MAX)
+
+    def finish_request(self, request, client_address):
+        # Do the TLS handshake on this connection's worker, never on the accept loop.
+        if getattr(self, "tls", None):
+            request.settimeout(15)
+            try:
+                encrypted = self.tls.wrap_socket(request, server_side=True)
+            except (ssl.SSLError, ConnectionError, TimeoutError):
+                # Certificate rejection, aborted handshake or HTTP on a TLS port.
+                return
+            with encrypted:
+                super().finish_request(encrypted, client_address)
+        else:
+            super().finish_request(request, client_address)
 
     def build(self):
         herdr = self.herdr_state()
@@ -3134,26 +3190,6 @@ class Server(http.server.ThreadingHTTPServer):
                              pane_bindings={sid: bindings[sid] for sid in sids}) for root, sids in wanted.items()]
         return merge_states(self.repo, parts, now)
 
-    def source(self, key):
-        """A session's or worker's transcript path, from the last state when it is known: rebuilding the whole
-        state (under its lock) for every chat refresh made the console slow to open and update."""
-        return self.sources.get(key) or (self.state() and self.sources.get(key))
-
-    def state(self):
-        with self.lock:
-            if time.time() - self.cached_at > STATE_TTL_S:
-                st = self.build()
-                self.sources, self.docs, self.scopes = st.pop("_sources"), st.pop("_docs"), st.pop("_scopes")
-                self.card_roots = {k: c["repo"] for c in st["cards"]
-                                   for k in [c["key"], *(f"session:{s['id']}" for s in c["now"])]}
-                self.card_worktrees = {c["key"]: c["worktree"] for c in st["cards"] if c.get("worktree")}
-                self.session_dirs = {s["id"]: c.get("worktree") or c["repo"] for c in st["cards"] for s in c["now"]}
-                st["activity"] = self.feed.update(st)
-                st["plan"] = plan_usage()
-                self.cached = json.dumps(st).encode()
-                self.cached_at = time.time()
-            return self.cached
-
     def herdr_state(self):
         with self.herdr_lock:
             if self.herdr_cached is None or time.time() - self.herdr_cached_at > HERDR_TTL_S:
@@ -3176,11 +3212,134 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         return
 
-    def authorised(self, query):
-        cookie = self.headers.get("Cookie") or ""
-        given = (query.get("t") or [""])[0] or dict(
-            p.strip().split("=", 1) for p in cookie.split(";") if "=" in p).get("fsa_t", "")
-        return secrets.compare_digest(given, self.server.token)
+    def do_GET(self):
+        self.dispatch()
+
+    def do_POST(self):
+        self.dispatch()
+
+    def require_role(self, minimum):
+        if self.role == "admin" or self.role == minimum:
+            return True
+        self.send(403, b"forbidden", "text/plain")
+        return False
+
+    def read_form(self):
+        length = self.headers.get("Content-Length", "")
+        if not re.fullmatch(r"[0-9]{1,5}", length) or int(length) > 16384:
+            raise ValueError("Invalid form size.")
+        body = self.rfile.read(int(length))
+        self.body_read = True
+        try:
+            return dict(urllib.parse.parse_qsl(body.decode(), keep_blank_values=True))
+        except UnicodeError:
+            raise ValueError("Invalid form encoding.") from None
+
+    def dispatch(self):
+        self.body_read = False
+        self.board = self.server
+        url = urllib.parse.urlparse(self.path)
+        path = url.path
+        post = self.command == "POST"
+        api = path.startswith("/api/")
+        peer, secure = dashboard_tls.client(self.client_address[0], self.headers,
+                                            isinstance(self.connection, ssl.SSLSocket))
+        host = self.headers.get("Host", "")
+        if not re.fullmatch(r"[a-zA-Z0-9.\-\[\]:]+", host):
+            return self.send(400, b"invalid host", "text/plain")
+        origin = ("https://" if secure else "http://") + host
+        self.cookie_flags = "; HttpOnly; SameSite=Strict; Path=/" + ("; Secure" if secure else "")
+        cookies = dict(p.strip().split("=", 1) for p in self.headers.get("Cookie", "").split(";") if "=" in p)
+        sid = cookies.get("fsa_session", "")
+        query = urllib.parse.parse_qs(url.query)
+        self.token_login = any(value and secrets.compare_digest(value.encode(), self.server.token.encode())
+                               for value in ((query.get("t") or [""])[0], cookies.get("fsa_t", "")))
+        auth = getattr(self.server, "auth", None)
+        identity = auth.resolve(sid) if auth and not self.token_login else None
+        name, user = identity or ("", {})
+        forced = user.get("must_change_password", False)
+        self.username = "Admin token" if self.token_login else name
+        self.role = "admin" if self.token_login else user.get("role")
+        if not self.role and (api or post) and not (post and path == "/api/login"):
+            return self.send(401, b"sign in required", "text/plain")
+        if post:
+            # The existing script protocol sends a bearer cookie without browser headers.
+            script = self.token_login and not any(k in self.headers for k in ("Origin", "Sec-Fetch-Mode", "Referer"))
+            if not script and self.headers.get("Origin") != origin:
+                return self.send(403, b"forbidden", "text/plain")
+
+        def redirect(value, destination="/"):
+            cookie = f"fsa_session={value}" + self.cookie_flags
+            if not value:
+                cookie += "; Max-Age=0"
+            extra = {"Location": destination, "Set-Cookie": cookie}
+            if "fsa_t" in cookies:
+                extra["Set-Cookie"] = [cookie, "fsa_t=" + self.cookie_flags + "; Max-Age=0"]
+            self.send(303, b"", "text/plain", extra)
+
+        if post and path == "/api/logout":
+            if auth:
+                auth.logout(sid)
+            return redirect("")
+        if post and ((path == "/api/login" and not self.role) or (path == "/api/change-password" and identity)):
+            try:
+                fields = self.read_form()
+                if name and fields["new"] != fields["confirm"]:
+                    raise ValueError("Passwords differ.")
+                raw, required = auth.authenticate(name or fields["username"], fields["password"], peer,
+                                                  fields["new"] if name else None, sid)
+            except KeyError:
+                return self.send(400, b"bad form", "text/plain")
+            except ValueError as error:
+                return self.send(403, dashboard_pages.page(name, forced, str(error), auth.store.bootstrap()),
+                                 "text/html; charset=utf-8")
+            return redirect(raw, "/change-password" if required else "/")
+        if not self.role or forced or path == "/change-password":
+            if api or post:
+                return self.send(403 if self.role else 401, b"forbidden", "text/plain")
+            return self.send(200, dashboard_pages.page(name, forced, bootstrap=auth.store.bootstrap(),
+                                                       token=self.token_login), "text/html; charset=utf-8")
+        # Everything outside the explicit read list (including future endpoints) requires admin.
+        read = not post and (path.rstrip("/") in ("", "/next", "/next/agents", "/next/cto", "/next/history",
+                                                  "/next/office", "/next/goals")
+                             or path in ("/next/app.js", "/next/app.css", "/api/state", "/api/session-history",
+                                         "/api/conversation", "/api/doc", "/api/changes", "/api/files", "/api/diff")
+                             or path.startswith("/static/fonts/") and path in XTERM_FILES)
+        if not self.require_role("limited" if read else "admin"):
+            return
+        if self.role == "limited":
+            self.board = self.server.standard
+        if (path == "/users" and not post) or (path == "/api/users" and post):
+            temporary, error = None, ""
+            if post:
+                try:
+                    temporary = dashboard_auth.manage(auth.store, self.username, self.read_form())
+                except ValueError as exc:
+                    error = str(exc)
+            html = dashboard_pages.users_page(auth.store.read(), origin + "/", temporary, error)
+            return self.send(400 if error else 200, html, "text/html; charset=utf-8")
+        if identity and (path.startswith(nodes.PROXY_PREFIX) or path in ("/api/herdr/live", "/api/herdr/client")):
+            return self.watch_session(auth, sid, post)
+        return self.dashboard_post() if post else self.dashboard_get()
+
+    def watch_session(self, auth, sid, post):
+        # Interrupt even an idle websocket when the account revision changes.
+        stop = threading.Event()
+
+        def monitor():
+            while not stop.wait(1):
+                if not auth.resolve(sid, touch=False):
+                    try:
+                        self.connection.shutdown(socket.SHUT_RDWR)
+                    except OSError:
+                        pass
+                    return
+
+        threading.Thread(target=monitor, daemon=True).start()
+        try:
+            return self.dashboard_post() if post else self.dashboard_get()
+        finally:
+            stop.set()
 
     def send(self, code, body, ctype="application/json", extra=None):
         if ctype.startswith(("application/json", "text/plain")):
@@ -3188,12 +3347,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Cache-Control", "no-store")
+        self.send_header("Referrer-Policy", "same-origin")
+        self.send_header("X-Frame-Options", "DENY")
         self.send_header("Content-Length", str(len(body)))
         if self.command == "POST" and not self.body_read:
             self.close_connection = True
             self.send_header("Connection", "close")
         for k, v in (extra or {}).items():
-            self.send_header(k, v)
+            for value in v if isinstance(v, list) else [v]:
+                self.send_header(k, value)
         self.end_headers()
         try:
             self.wfile.write(body)
@@ -3201,13 +3363,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
             pass
 
     def conversation_response(self, messages, q, cwd=None):
+        if self.role == "limited":
+            messages = [m for m in messages if m.get("role") in ("user", "assistant")]
         reply = (q.get("reply") or [""])[0]
         for message in messages:
             if message["role"] != "assistant" or not message.get("text"):
                 continue
             message["reply"] = reply_files.reply_id(message)
             if reply and message["reply"] == reply:
-                roots = list(dict.fromkeys([*self.server.card_roots.values(), *self.server.card_worktrees.values()]))
+                roots = list(dict.fromkeys([*self.board.card_roots.values(), *self.board.card_worktrees.values()]))
                 # Only the host CTO coordinates across projects. Other sessions stay in their worktree.
                 if cwd != str(cto_session.cto_dir().resolve()):
                     roots = [r for r in roots if cwd and Path(cwd).is_relative_to(r)]
@@ -3232,12 +3396,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def run_dir_of(self, rid):
         """The registry holding a run: a known repo's run directories, then any ~/.codex/*-runs registry (a session
         files its workers in the registry of the repo it works on)."""
-        dirs = dict.fromkeys([*(d for r, _ in self.server.roots.values() for d in r.run_dirs),
+        dirs = dict.fromkeys([*(d for r, _ in self.board.roots.values() for d in r.run_dirs),
                               *sorted(CODEX_HOME.glob("*-runs"))])
         return next((d for d in dirs if (d / f"{rid}.meta.json").exists() or (d / f"{rid}.log").exists()), None)
 
     def agent_session_known(self, sid):
-        return isinstance(sid, str) and bool(SOURCE_ID_RE.match(sid)) and bool(self.server.source(f"{sid}/{sid}"))
+        return isinstance(sid, str) and bool(SOURCE_ID_RE.match(sid)) and bool(self.board.source(f"{sid}/{sid}"))
 
     def herdr_json_body(self):
         length_header = self.headers.get("Content-Length")
@@ -3384,6 +3548,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def live_client_closed(self):
         try:
+            if isinstance(self.connection, ssl.SSLSocket):
+                # SSL sockets cannot peek. The periodic SSE write detects disconnects.
+                return False
             readable, _, _ = select.select([self.connection], [], [], 0)
             return bool(readable) and self.connection.recv(1, socket.MSG_PEEK) == b""
         except (ConnectionError, OSError, ValueError):
@@ -3539,14 +3706,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
             except OSError:
                 pass
 
-    def do_GET(self):
+    def dashboard_get(self):
         url = urllib.parse.urlparse(self.path)
         q = urllib.parse.parse_qs(url.query)
-        if not self.authorised(q):
-            return self.send(403, b"forbidden: open the URL printed by 'fsa-dashboard start'", "text/plain")
         if url.path.rstrip("/") in ("", "/next", "/next/agents", "/next/cto", "/next/herdr", "/next/history", "/next/office", "/next/goals"):
-            cookie = f"fsa_t={self.server.token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000"
-            return self.send(200, (REACT / "index.html").read_bytes(), "text/html; charset=utf-8", {"Set-Cookie": cookie})
+            attrs = f'data-account="{self.username}" data-role="{self.role}"'
+            html = (REACT / "index.html").read_bytes().replace(b"<html ", f"<html {attrs} ".encode(), 1)
+            headers = {}
+            if self.token_login:
+                headers["Set-Cookie"] = f"fsa_t={self.server.token}" + self.cookie_flags + "; Max-Age=31536000"
+            if self.role == "limited":
+                html = b"\n".join(line for line in html.splitlines() if b"/static/xterm/" not in line)
+            return self.send(200, html, "text/html; charset=utf-8", headers)
         if url.path.startswith(nodes.PROXY_PREFIX):
             return self.node_proxy(url)
         if url.path == "/api/cto/models":
@@ -3570,7 +3741,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.send(404, f"cannot list that folder: {exc.strerror or exc}".encode(), "text/plain")
             return self.send(200, json.dumps(listing).encode())
         if url.path == "/api/state":
-            return self.send(200, self.server.state())
+            return self.send(200, self.board.state(), extra={"X-Dashboard-Role": self.role, "X-Dashboard-Account": self.username})
         if url.path == "/api/herdr":
             return self.send(200, json.dumps(self.server.herdr_state()).encode())
         if url.path == "/api/herdr/live":
@@ -3630,10 +3801,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             aid = (q.get("id") or [""])[0] or sid
             if not SOURCE_ID_RE.match(sid) or not SOURCE_ID_RE.match(aid):
                 return self.send(400, b"bad session id", "text/plain")
-            path = self.server.source(f"{sid}/{aid}")
+            path = self.board.source(f"{sid}/{aid}")
             if not path or path.endswith(".output"):
                 return self.send(404, b"unknown session", "text/plain")
-            cwd = self.server.session_dirs.get(sid) if q.get("reply") else None
+            cwd = self.board.session_dirs.get(sid) if q.get("reply") else None
             return self.conversation_response(conversation(path), q, cwd)
         if url.path == "/api/agent-config":
             sid = (q.get("sid") or [""])[0] or None
@@ -3647,7 +3818,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             aid = (q.get("agent") or [""])[0]
             if aid and not SOURCE_ID_RE.match(aid):
                 return self.send(400, b"bad subagent id", "text/plain")
-            path = self.server.source(f"{sid}/{sid}")
+            path = self.board.source(f"{sid}/{sid}")
             if path and aid:
                 # Any subagent of a known session, not only the few its card lists now: History keeps them all.
                 path = str(Path(path).with_suffix("") / "subagents" / f"agent-{aid}.jsonl")
@@ -3658,15 +3829,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
             sid, aid = ((q.get(k) or [""])[0] for k in ("sid", "id"))
             if not SOURCE_ID_RE.match(sid) or not SOURCE_ID_RE.match(aid):
                 return self.send(400, b"bad subagent id", "text/plain")
-            path = self.server.source(f"{sid}/{aid}")
+            path = self.board.source(f"{sid}/{aid}")
             if not path:
                 return self.send(404, b"unknown subagent", "text/plain")
             text = shell_output(path) if path.endswith(".output") else render_transcript(path)
             return self.send(200, text.encode(), "text/plain; charset=utf-8")
         if url.path == "/api/doc":
             sid, path = ((q.get(k) or [""])[0] for k in ("sid", "path"))
-            self.server.state()
-            if path not in self.server.docs.get(sid, ()):
+            self.board.state()
+            if path not in self.board.docs.get(sid, ()):
                 return self.send(404, b"not a file named in that session's last message", "text/plain")
             try:
                 with open(path, "rb") as fh:
@@ -3676,9 +3847,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(200, data, "text/plain; charset=utf-8")
         if url.path in ("/api/changes", "/api/files", "/api/diff"):
             key = (q.get("key") or [""])[0]
-            owner = self.server.owner_of(key) if key else None
-            scope = self.server.scopes.get(key)
-            key = self.server.card_worktrees.get(key, key)
+            owner = self.board.owner_of(key) if key else None
+            scope = self.board.scopes.get(key)
+            key = self.board.card_worktrees.get(key, key)
             if not owner or key != str(owner[0].root) and key not in owner[1].worktrees(time.time()):
                 return self.send(404, b"unknown worktree", "text/plain")
             repo = owner[0]
@@ -3701,14 +3872,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(200, ref_diff(key, ref, path).encode(), "text/plain; charset=utf-8")
         return self.send(404, b"not found", "text/plain")
 
-    def do_POST(self):
+    def dashboard_post(self):
         self.body_read = False
         url = urllib.parse.urlparse(self.path)
-        if self.authorised({}) and url.path.startswith(nodes.PROXY_PREFIX):
+        if url.path.startswith(nodes.PROXY_PREFIX):
             return self.node_proxy(url)
-        if self.authorised({}) and url.path in ("/api/nodes", "/api/nodes/remove"):
+        if url.path in ("/api/nodes", "/api/nodes/remove"):
             return self.nodes_post(url.path)
-        if self.authorised({}) and url.path == "/api/cto/models":
+        if url.path == "/api/cto/models":
             valid, body = self.herdr_json_body()
             if not valid:
                 return
@@ -3718,7 +3889,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.send(400, b"Invalid routing rules", "text/plain")
             except OSError:
                 return self.send(503, b"Cannot save routing rules", "text/plain")
-        if self.authorised({}) and url.path == "/api/cto/inbox":
+        if url.path == "/api/cto/inbox":
             valid, body = self.herdr_json_body()
             if not valid:
                 return
@@ -3728,7 +3899,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.send(409, b"Invalid or stale decision. Refresh the inbox.", "text/plain")
             except (OSError, RuntimeError):
                 return self.send(503, b"Board unavailable", "text/plain")
-        if not self.authorised({}) or url.path not in ("/api/favourite", "/api/agent-config", "/api/herdr/send", "/api/herdr/action",
+        if url.path not in ("/api/favourite", "/api/agent-config", "/api/herdr/send", "/api/herdr/action",
                                                           "/api/herdr/live/input", "/api/herdr/live/file", "/api/herdr/file",
                                                           "/api/cto/start"):
             return self.send(403, b"forbidden", "text/plain")
@@ -3775,7 +3946,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if url.path == "/api/cto/start":
             result = cto_session.start()
             self.server.invalidate_herdr()
-            self.server.cached_at = 0
+            self.board.cached_at = 0
             return self.send(200, json.dumps(result).encode())
         if url.path == "/api/herdr/live/input":
             try:
@@ -3826,7 +3997,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     pass
             if body.get("action") == "session.create" and result is not None and result.returncode == 0:
                 result = start_session(parsed, body["name"], body.get("engine", "claude"))
-                self.server.cached_at = 0
+                self.board.cached_at = 0
             self.server.invalidate_herdr()
             if result is not None and result.returncode == 0:
                 reply = {"ok": True, "error": "", "result": parsed}
@@ -3846,9 +4017,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             on = bool(body.get("on", True))
         except (ValueError, KeyError, TypeError):
             return self.send(400, b"bad request", "text/plain")
-        repo = (self.server.owner_of(keys[0]) or (self.server.repo,))[0] if keys else self.server.repo
+        repo = (self.board.owner_of(keys[0]) or (self.server.repo,))[0] if keys else self.server.repo
         path = repo.favourites
-        with self.server.lock:
+        with self.board.lock:
             data = load_json(path) or {}
             for key in keys:
                 if on:
@@ -3858,7 +4029,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             tmp = path.with_suffix(".tmp")
             tmp.write_text(json.dumps(data))
             tmp.replace(path)
-            self.server.cached_at = 0
+            self.board.cached_at = 0
         return self.send(200, b"{}")
 
 
@@ -3868,6 +4039,7 @@ def token_for(repo):
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "w") as f:
             f.write(secrets.token_urlsafe(24))
+    path.chmod(0o600)
     return path.read_text().strip()
 
 
@@ -3929,6 +4101,10 @@ def stop_server(pid):
 
 
 def main():
+    if sys.argv[1:2] == ["tls"]:
+        return dashboard_tls.configure(sys.argv[2:])
+    if sys.argv[1:2] == ["user"]:
+        return dashboard_auth.cli(sys.argv[2:])
     ap = argparse.ArgumentParser(prog="fsa-dashboard")
     ap.add_argument("cmd", choices=["start", "stop", "status", "serve", "state"])
     ap.add_argument("--repo", default=os.getcwd())
@@ -3939,7 +4115,9 @@ def main():
     args = ap.parse_args()
     repo = Repo(args.repo, args.runs, args.projects)
     token = token_for(repo)
-    url = f"http://{host_ip()}:{args.port}/?t={token}"
+    tls = dashboard_tls.paths()
+    base = "https://smhucm.andalusiagroup.net" if tls else f"http://{host_ip()}"
+    url = f"{base}:{args.port}/?t={token}"
     pid = running_pid(args.port)
 
     if args.cmd == "state":
@@ -3948,6 +4126,11 @@ def main():
         print(json.dumps(st, indent=1))
     elif args.cmd == "serve":
         srv = Server((args.host, args.port), repo, token)
+        srv.auth = dashboard_auth.Auth(dashboard_auth.Store())
+        if srv.auth.store.bootstrap():
+            print("WARNING: default dashboard administrator password still active", file=sys.stderr, flush=True)
+        if tls:
+            dashboard_tls.enable(srv, tls)
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
         threading.Thread(target=follow_updates, args=(__file__,), daemon=True).start()
         srv.serve_forever()

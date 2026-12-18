@@ -246,7 +246,7 @@ class HerdrClientServerTests(unittest.TestCase):
 
     def test_forbidden_without_token(self):
         _, _, status, _ = self.request("/api/herdr/client?cols=80&rows=24&t=wrong")
-        self.assertEqual(status, 403)
+        self.assertEqual(status, 401)
 
     def test_bad_request_without_upgrade_header(self):
         _, _, status, _ = self.request("/api/herdr/client?cols=80&rows=24&t=t", upgrade=False)
@@ -305,7 +305,7 @@ class HerdrClientServerTests(unittest.TestCase):
 
     def test_file_upload_forbidden_without_token(self):
         status, _ = self.post_file("/api/herdr/file?name=note.txt", token="wrong")
-        self.assertEqual(status, 403)
+        self.assertEqual(status, 401)
 
     def test_file_upload_rejects_bad_content_length(self):
         status, _ = self.post_file("/api/herdr/file?name=note.txt", length="abc")

@@ -129,7 +129,7 @@ class NodesTests(unittest.TestCase):
 
     def test_link_rejects_bad_fields(self):
         for bad in ({"url": f"http://a b:1/?t={REMOTE_TOKEN}"}, {"url": f"http://h:70000/?t={REMOTE_TOKEN}"},
-                    {"url": "http://h:80/?t=x"}, {"url": "http://h:80/"}, {"url": f"https://h/?t={REMOTE_TOKEN}"}, {}):
+                    {"url": "http://h:80/?t=x"}, {"url": "http://h:80/"}, {"url": f"ftp://h/?t={REMOTE_TOKEN}"}, {}):
             self.assertEqual(self.call("POST", "/api/nodes", bad)[0], 400, bad)
 
     def test_link_url_without_scheme_or_port(self):
@@ -137,9 +137,20 @@ class NodesTests(unittest.TestCase):
                          ("10.0.0.12", "10.0.0.12", 8766, REMOTE_TOKEN))
         self.assertEqual(nodes.validate({"url": f"http://gpu.lan/?t={REMOTE_TOKEN}", "label": "GPU"})[1:3], ("gpu.lan", 80))
 
+    def test_tls_link_keeps_transport_private_and_uses_verified_https(self):
+        with patch.object(nodes, "probe", return_value="") as probe:
+            public = nodes.add({"url": f"https://gpu.lan/?t={REMOTE_TOKEN}"})
+        probe.assert_called_once_with("gpu.lan", 443, REMOTE_TOKEN, True)
+        self.assertNotIn("token", public)
+        node = nodes.find(public["id"])
+        self.assertTrue(node["tls"])
+        with patch.object(nodes.http.client, "HTTPSConnection") as https:
+            nodes.connection(node, 5)
+            https.assert_called_once_with("gpu.lan", 443, timeout=5)
+
     def test_link_needs_local_token(self):
-        self.assertEqual(self.call("GET", "/api/nodes", token="nope")[0], 403)
-        self.assertEqual(self.call("POST", "/api/nodes", {}, token="nope")[0], 403)
+        self.assertEqual(self.call("GET", "/api/nodes", token="nope")[0], 401)
+        self.assertEqual(self.call("POST", "/api/nodes", {}, token="nope")[0], 401)
 
     def test_proxy_get_and_post_carry_remote_token(self):
         self.link()
@@ -215,7 +226,7 @@ class NodesTests(unittest.TestCase):
                      "/api/node/gpu-box/api/nodes", "/api/node/gpu-box/api/../x"):
             self.assertEqual(self.call("GET", path)[0], 400, path)
         self.assertEqual(self.call("GET", "/api/node/other/api/state")[0], 404)
-        self.assertEqual(self.call("GET", "/api/node/gpu-box/api/state", token="nope")[0], 403)
+        self.assertEqual(self.call("GET", "/api/node/gpu-box/api/state", token="nope")[0], 401)
 
     def test_remove_link(self):
         self.link()
