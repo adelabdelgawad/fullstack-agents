@@ -45,7 +45,6 @@ function useAppEffects(view: string, wall: boolean): void {
     document.documentElement.classList.toggle("wall", wall);
   }, [wall]);
   useEffect(() => {
-    load();
     const id = setInterval(load, 4000);
     document.addEventListener("keydown", onEscape);
     document.addEventListener("keydown", onWallKey);

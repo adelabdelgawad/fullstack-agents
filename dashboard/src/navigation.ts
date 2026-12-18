@@ -1,7 +1,7 @@
 import { createBrowserHistory, useLocation } from "@tanstack/react-router";
 
 export const history = createBrowserHistory();
-export const pages = ["cto", "agents", "herdr", "history", "office"] as const;
+export const pages = ["cto", "agents", "herdr", "history", "office", "sessions"] as const;
 export type Page = (typeof pages)[number];
 
 function page(path: string): Page {

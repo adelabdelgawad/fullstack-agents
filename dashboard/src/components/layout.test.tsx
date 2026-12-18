@@ -144,6 +144,7 @@ describe("shared view layout", () => {
       "Herdr",
       "History",
       "Office",
+      "Sessions",
     ]);
     expect(result.querySelector(`#view-${view}`)?.getAttribute("aria-current")).toBe("page");
     expect(result.querySelector("#view-agents .viewtab-count")?.textContent).toBe("2");

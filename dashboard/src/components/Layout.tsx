@@ -17,6 +17,7 @@ const VIEWS: Array<[Page, string]> = [
   ["herdr", "Herdr"],
   ["history", "History"],
   ["office", "Office"],
+  ["sessions", "Sessions"],
 ];
 
 function Menu({ label, children }: { label: ReactNode; children: ReactNode }) {
@@ -155,11 +156,13 @@ export function Layout({ actions, children }: { actions?: ReactNode; children: R
             {view === "cto" && <div ref={setTarget} className="cto-actions" />}
             <div className="hright">
               <NodeSelect />
-              {view !== "cto" && newSession}
-              <Menu label="Options">
-                {view === "cto" && newSession}
-                {options}
-              </Menu>
+              {view !== "cto" && view !== "sessions" && newSession}
+              {view !== "sessions" && (
+                <Menu label="Options">
+                  {view === "cto" && newSession}
+                  {options}
+                </Menu>
+              )}
             </div>
           </>
         )}

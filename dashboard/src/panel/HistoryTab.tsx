@@ -51,7 +51,7 @@ function duration(seconds: number): string {
 }
 
 /** One session's prompts with their usage, refreshed while the tab is open; null until the first answer. */
-function useSessionHistory(sid: string | undefined, agent?: string): SessionHistory | null | "error" {
+export function useSessionHistory(sid: string | undefined, agent?: string): SessionHistory | null | "error" {
   const [data, setData] = useState<SessionHistory | null | "error">(null);
   useEffect(() => {
     setData(null);

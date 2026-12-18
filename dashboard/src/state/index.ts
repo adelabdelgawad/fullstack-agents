@@ -202,8 +202,8 @@ export async function load(): Promise<void> {
     if (node !== store.get().node) return;
     if (!node && reloadOnNewUi(data.ui)) return;
     notify(data);
-    store.set({ state: data, offline: false });
-    setNodeState(node, { state: data, offline: false });
+    const focused = { state: data, offline: false };
+    store.set((s) => ({ ...focused, nodeStates: { ...s.nodeStates, [node]: focused } }));
     followOpenCard(data);
     stateLoadedCallbacks.forEach((fn) => fn());
     const s = store.get();

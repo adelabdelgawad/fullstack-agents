@@ -9,6 +9,7 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as SessionsRouteImport } from './routes/sessions'
 import { Route as OfficeRouteImport } from './routes/office'
 import { Route as HistoryRouteImport } from './routes/history'
 import { Route as HerdrRouteImport } from './routes/herdr'
@@ -17,6 +18,11 @@ import { Route as CtoRouteImport } from './routes/cto'
 import { Route as AgentsRouteImport } from './routes/agents'
 import { Route as IndexRouteImport } from './routes/index'
 
+const SessionsRoute = SessionsRouteImport.update({
+  id: '/sessions',
+  path: '/sessions',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OfficeRoute = OfficeRouteImport.update({
   id: '/office',
   path: '/office',
@@ -61,6 +67,7 @@ export interface FileRoutesByFullPath {
   '/herdr': typeof HerdrRoute
   '/history': typeof HistoryRoute
   '/office': typeof OfficeRoute
+  '/sessions': typeof SessionsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -70,6 +77,7 @@ export interface FileRoutesByTo {
   '/herdr': typeof HerdrRoute
   '/history': typeof HistoryRoute
   '/office': typeof OfficeRoute
+  '/sessions': typeof SessionsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -80,13 +88,29 @@ export interface FileRoutesById {
   '/herdr': typeof HerdrRoute
   '/history': typeof HistoryRoute
   '/office': typeof OfficeRoute
+  '/sessions': typeof SessionsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/agents' | '/cto' | '/goals' | '/herdr' | '/history' | '/office'
+    | '/'
+    | '/agents'
+    | '/cto'
+    | '/goals'
+    | '/herdr'
+    | '/history'
+    | '/office'
+    | '/sessions'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/agents' | '/cto' | '/goals' | '/herdr' | '/history' | '/office'
+  to:
+    | '/'
+    | '/agents'
+    | '/cto'
+    | '/goals'
+    | '/herdr'
+    | '/history'
+    | '/office'
+    | '/sessions'
   id:
     | '__root__'
     | '/'
@@ -96,6 +120,7 @@ export interface FileRouteTypes {
     | '/herdr'
     | '/history'
     | '/office'
+    | '/sessions'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -106,10 +131,18 @@ export interface RootRouteChildren {
   HerdrRoute: typeof HerdrRoute
   HistoryRoute: typeof HistoryRoute
   OfficeRoute: typeof OfficeRoute
+  SessionsRoute: typeof SessionsRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/sessions': {
+      id: '/sessions'
+      path: '/sessions'
+      fullPath: '/sessions'
+      preLoaderRoute: typeof SessionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/office': {
       id: '/office'
       path: '/office'
@@ -170,6 +203,7 @@ const rootRouteChildren: RootRouteChildren = {
   HerdrRoute: HerdrRoute,
   HistoryRoute: HistoryRoute,
   OfficeRoute: OfficeRoute,
+  SessionsRoute: SessionsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
