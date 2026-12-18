@@ -34,3 +34,11 @@ Evidence under /tmp/r464-port
 - bash /tmp/r464-port/pair b (b.pair) and bash /tmp/r464-port/layoutbench b (b.layout). Starting baseline frame data in base.frame, supplemental baseline in base.gate.
 - b.forbidden empty. a3.licenses verified all 21 assets. B uses the existing conversation GET for replies and tool steps because session-history supplies prompts and usage. Only open user blockers receive the Waiting on you badge. Other waiting sessions show Waiting.
 - B audit passed after the waiting badge correction (b.audit). Both preview processes stopped.
+
+## Adel’s preview on 18 December 2026
+
+Open [Sessions on adel](http://adel:8799/next/sessions) or [Sessions on the LAN](http://10.23.60.1:8799/next/sessions). No Tailscale interface was visible on this host. Use the same hostname and browser as the live dashboard to reuse its UCM login. If access returns 403, run `cat ~/.local/state/fullstack-agents/r464-preview-465ff32/open-url` as Adel on the server and open the private link. It contains the dashboard token. Keep it private.
+
+The transient user service `r464-preview.service` started with PID **95300** and listens on `0.0.0.0:8799`. Stop just this preview on the server with `systemctl --user stop r464-preview.service`. Check it with `systemctl --user status r464-preview.service`.
+
+The isolated build of main at `465ff32` uses `--repo /home/adel/workspace/ucm --runs /home/adel/.codex/kc-runs`. The LAN address served the Sessions page from the host. The local state API returned the UCM path and six sessions. Chromium displayed six rows and opened session history. Remote DNS and reachability from Adel’s machine were not tested. Port 8766 and installed releases were untouched.
