@@ -1,6 +1,8 @@
+import { useState } from "react";
+import { Sessions } from "./agents-t3/Sessions";
 import { RetroButton } from "../components/RetroControls";
 import { fleetCompare, fleetMatches } from "../lib/cards";
-import { setFavOnly, setFleet, useStore } from "../store";
+import { closePanel, setFavOnly, setFleet, useStore } from "../store";
 import { FleetOptions } from "./agents/FleetToolbar";
 import { Orchestrators } from "./agents/Orchestrators";
 
@@ -48,6 +50,10 @@ export function AgentsActions() {
 }
 
 export function AgentsView() {
+  const openKey = useStore((s) => s.openKey);
+  const [grid, setGrid] = useState(false);
+  const node = useStore((s) => s.node);
+  const wall = useStore((s) => s.wall);
   const state = useStore((value) => value.state);
   const favouriteOnly = useStore((value) => value.favOnly);
   const fleet = useStore((value) => value.fleet);
@@ -56,5 +62,21 @@ export function AgentsView() {
   const cards = pool
     .filter((card) => fleetMatches(card, fleet))
     .sort((left, right) => fleetCompare(left, right, fleet));
-  return <Orchestrators cards={cards} />;
+  if (wall) return <Orchestrators cards={cards} />;
+  if (grid || openKey)
+    return (
+      <>
+        <button
+          className="back-sessions"
+          onClick={() => {
+            closePanel();
+            setGrid(false);
+          }}
+        >
+          Sessions
+        </button>
+        <Orchestrators cards={cards} />
+      </>
+    );
+  return <Sessions key={node} cards={cards} repo={state.repo} showCards={() => setGrid(true)} />;
 }
