@@ -101,6 +101,10 @@ describe("shared view layout", () => {
     await act(async () => {
       history.push("/next/unknown");
     });
+    const sessions = result.querySelector('nav[aria-label="Sessions"]');
+    expect(sessions).not.toBeNull();
+    const cards = Array.from(sessions!.querySelectorAll("button")).find((btn) => btn.textContent === "Cards");
+    await act(async () => cards!.click());
     expect(result.querySelector("#orc-cards")).not.toBeNull();
     expect(result.querySelector("#view-agents")?.getAttribute("aria-current")).toBe("page");
   });
@@ -131,8 +135,10 @@ describe("shared view layout", () => {
   it("omits terminal navigation and launch controls for limited accounts", async () => {
     document.documentElement.dataset.role = "limited";
     const result = await render("agents");
-    expect(result.querySelector("#view-herdr, #newsess, [data-act=end]")).toBeNull();
+    expect(result.querySelector("#view-herdr, #view-sessions, #newsess, [data-act=end]")).toBeNull();
     expect(result.querySelector("#view-agents")).toBeTruthy();
+    expect(result.querySelector(".session-row")).toBeTruthy();
+    expect(result.querySelector('.session-row [aria-label^="Favourite "]')).toBeNull();
   });
 
   it.each(VIEWS)("renders the collapsed navigation and status on %s", async (view) => {

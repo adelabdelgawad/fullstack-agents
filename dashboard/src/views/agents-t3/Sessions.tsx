@@ -1,3 +1,4 @@
+import { isAdmin } from "../../account";
 import { useAtomValue } from "@effect/atom-react";
 import { atoms } from "../../state/atoms";
 import { useEffect, useState } from "react";
@@ -159,13 +160,15 @@ export function Sessions({ cards, repo, showCards }: { cards: Card[]; repo: stri
                           <time>{ago(card.updated)}</time>
                         </small>
                       </button>
-                      <button
-                        aria-label={`Favourite ${nameOf(card)}`}
-                        aria-pressed={!!card.favourite}
-                        onClick={() => void toggleFavourite(card.key)}
-                      >
-                        <Star size={14} fill={card.favourite ? "currentColor" : "none"} />
-                      </button>
+                      {isAdmin() && (
+                        <button
+                          aria-label={`Favourite ${nameOf(card)}`}
+                          aria-pressed={!!card.favourite}
+                          onClick={() => void toggleFavourite(card.key)}
+                        >
+                          <Star size={14} fill={card.favourite ? "currentColor" : "none"} />
+                        </button>
+                      )}
                     </div>
                   );
                 })}
