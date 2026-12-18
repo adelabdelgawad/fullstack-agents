@@ -79,7 +79,9 @@ function CtoChat({
   const [history, setHistory] = useState<string[]>([]);
   const [cursor, setCursor] = useState(-1);
   const query = /^\/\w*$/.test(draft) ? draft.slice(1) : "";
-  const options = menu ? commands.filter((item) => item.name.startsWith(query)) : [];
+  const options = menu
+    ? commands.filter((item) => item.name.startsWith(query) && (item.name !== "terminal" || isAdmin()))
+    : [];
   const parsed = parseDraft(draft);
   const [images, setImages] = useState<Attachment[]>([]);
   const strip = useRef<HTMLDivElement>(null);
@@ -430,7 +432,7 @@ function HostWorkspace() {
   const active = tasks.filter((t) => t.status !== "done");
   const done = tasks.filter((t) => t.status === "done");
   const terminal = () => {
-    if (!cto) return;
+    if (!isAdmin() || !cto) return;
     store.set({ tab2: "terminal" });
     openCard(cto.key, true);
   };
@@ -474,7 +476,7 @@ function HostWorkspace() {
             </button>
             {isAdmin() && <DecisionInbox trigger={decisions} />}
             {isAdmin() && <ModelSettings routing={routing} trigger={models} />}
-            {cto && <button onClick={terminal}>Terminal</button>}
+            {isAdmin() && cto && <button onClick={terminal}>Terminal</button>}
           </div>
         </HeaderActions>
         {cto ? (

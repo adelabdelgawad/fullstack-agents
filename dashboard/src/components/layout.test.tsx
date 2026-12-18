@@ -132,6 +132,17 @@ describe("shared view layout", () => {
     vi.unstubAllGlobals();
   });
 
+  it.each(["admin", "limited"])("applies the %s role to the CTO terminal", async (role) => {
+    document.documentElement.dataset.role = role;
+    const state = dash();
+    state.cards = [{ ...card("cto"), cto_pane: "p3", sessions: [{ id: "coordinator", name: "cto", state: "idle" }] }];
+    store.set({ state });
+    const result = await render("cto");
+    expect(result.querySelector('[aria-controls="cto-board"]')).toBeTruthy();
+    const buttons = Array.from(result.querySelectorAll("header button"));
+    expect(buttons.some((button) => button.textContent === "Terminal")).toBe(role === "admin");
+  });
+
   it("omits terminal navigation and launch controls for limited accounts", async () => {
     document.documentElement.dataset.role = "limited";
     const result = await render("agents");
