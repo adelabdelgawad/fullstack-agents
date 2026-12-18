@@ -1,10 +1,11 @@
+import { goTo } from "../navigation";
 import { useLayoutEffect, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import type { Card, DashState } from "../lib/types";
 import { InfoTab, RunsList, prepareRunLog } from "../panel/InfoTab";
 import { WithSidebar } from "../panel/SessionSidebar";
 import { CardTerminal } from "../terminal/CardTerminal";
 import { IssuesPanel } from "./office/IssuesPanel";
-import { closePanel, focusNode, openCard, setView, store, toggleFavourite, useStore } from "../store";
+import { closePanel, focusNode, openCard, store, toggleFavourite, useStore } from "../store";
 import { AgentTabsProvider, type AgentTab } from "./paperclip/AgentTabs";
 import { AssistChat, ctoCard } from "./office/AssistChat";
 import { openNewSession } from "../terminal/HerdrOverlay";
@@ -69,7 +70,7 @@ function CtoMenu({
   };
   return (
     <div ref={ref} className="office-menu" role="menu" style={{ left: at.x, top: at.y }}>
-      <button type="button" role="menuitem" onClick={run(() => setView("cto"))}>
+      <button type="button" role="menuitem" onClick={run(() => goTo("cto"))}>
         CTO workspace
       </button>
       <button
@@ -86,7 +87,7 @@ function CtoMenu({
       <button type="button" role="menuitem" onClick={run(chat)}>
         Open chat
       </button>
-      <button type="button" role="menuitem" onClick={run(() => setView("herdr"))}>
+      <button type="button" role="menuitem" onClick={run(() => goTo("herdr"))}>
         Open console
       </button>
       <button type="button" role="menuitem" onClick={run(tasks)}>
@@ -234,7 +235,7 @@ function useOfficeBuilding(hosts: OfficeHost[]) {
   useLayoutEffect(() => {
     if (selectedId !== CTO_ID) return;
     useOfficeStore.setState({ selectedId: null, fullscreenAgentId: null });
-    setView("cto");
+    goTo("cto");
   }, [selectedId]);
   useEffect(() => {
     if (!selected || selectedId === CTO_ID) return;

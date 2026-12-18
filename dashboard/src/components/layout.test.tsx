@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
-import { act } from "react-dom/test-utils";
+import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useStore as office } from "../../vendor/paperclip-office/src/adapters/store";
-import { App } from "../App";
+import { RouterProvider } from "@tanstack/react-router";
+import { makeRouter } from "../router";
+import { history, currentPage, type Page } from "../navigation";
 import type { Card, DashState } from "../lib/types";
-import { store, viewFromPath, type View } from "../store";
+import { store } from "../store";
 
 function card(key: string, favourite = false): Card {
   return {
@@ -33,22 +35,23 @@ function dash(): DashState {
   };
 }
 
-const VIEWS: View[] = ["cto", "agents", "herdr", "history", "office"];
+const VIEWS: Page[] = ["cto", "agents", "herdr", "history", "office"];
 
 let root: Root;
 let host: HTMLElement;
 
-function render(view: View): HTMLElement {
-  act(() => {
-    store.set({ view });
-    root.render(<App />);
+async function render(view: Page) {
+  await act(async () => {
+    history.replace(`/next/${view}`);
+    const router = makeRouter();
+    root.render(<RouterProvider router={router} />);
   });
   return host;
 }
 
 describe("shared view layout", () => {
-  it("dismisses the hosts dialog without leaving it hidden in the Agents menu", () => {
-    const result = render("agents");
+  it("dismisses the hosts dialog without leaving it hidden in the Agents menu", async () => {
+    const result = await render("agents");
     const menu = result.querySelector<HTMLDetailsElement>(".agents-menu details")!;
     act(() => menu.querySelector("summary")!.click());
     act(() => menu.querySelector<HTMLButtonElement>(".hosts-btn")!.click());
@@ -62,30 +65,43 @@ describe("shared view layout", () => {
     expect(document.querySelector(".hosts-modal")).toBeNull();
   });
 
-  it("uses page URLs and follows browser navigation", () => {
-    const result = render("agents");
+  it("uses page URLs and follows browser navigation", async () => {
+    const result = await render("agents");
     for (const view of VIEWS) {
       const link = result.querySelector<HTMLAnchorElement>(`#view-${view}`)!;
       expect(link.getAttribute("href")).toBe(`/next/${view}`);
-      act(() => link.click());
+      await act(async () => link.click());
       expect(window.location.pathname).toBe(`/next/${view}`);
-      expect(store.get().view).toBe(view);
+      expect(currentPage()).toBe(view);
     }
-    act(() => {
+    await act(async () => {
       window.history.replaceState(null, "", "/next/herdr");
       window.dispatchEvent(new PopStateEvent("popstate"));
     });
-    expect(store.get().view).toBe("herdr");
+    expect(currentPage()).toBe("herdr");
     expect(result.querySelector("#view-herdr")?.getAttribute("aria-current")).toBe("page");
   });
 
-  it.each(VIEWS)("recognizes direct %s links", (view) => {
-    expect(viewFromPath(`/next/${view}`)).toBe(view);
-    expect(viewFromPath(`/next/${view}/`)).toBe(view);
+  it.each(VIEWS)("recognizes direct %s links", async (view) => {
+    await render(view);
+    expect(currentPage()).toBe(view);
+    await act(async () => {
+      history.push(`/next/${view}/`);
+    });
+    expect(currentPage()).toBe(view);
+  });
+
+  it("keeps the Agents fallback on unknown paths", async () => {
+    const result = await render("agents");
+    await act(async () => { history.push("/next/unknown"); });
+    expect(result.querySelector("#orc-cards")).not.toBeNull();
+    expect(result.querySelector("#view-agents")?.getAttribute("aria-current")).toBe("page");
   });
 
   beforeEach(() => {
     host = document.body;
+    vi.stubGlobal("scrollTo", vi.fn());
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     root = createRoot(host);
     localStorage.clear();
     store.set({
@@ -104,8 +120,8 @@ describe("shared view layout", () => {
     vi.unstubAllGlobals();
   });
 
-  it.each(VIEWS)("renders the collapsed navigation and status on %s", (view) => {
-    const result = render(view);
+  it.each(VIEWS)("renders the collapsed navigation and status on %s", async (view) => {
+    const result = await render(view);
     const tabs = result.querySelectorAll('nav[aria-label="Dashboard view"] a');
     expect(result.querySelectorAll("header details[open]")).toHaveLength(0);
     expect(result.querySelectorAll("header details")).toHaveLength(view === "agents" ? 1 : 2);
@@ -128,48 +144,48 @@ describe("shared view layout", () => {
     expect(result.querySelector("#meta")).not.toBeNull();
   });
 
-  it("opens the CTO desk directly and returns to the floor without a stale monitor", () => {
-    const result = render("office");
-    act(() => office.setState({ selectedId: "cto" }));
-    expect(store.get().view).toBe("cto");
+  it("opens the CTO desk directly and returns to the floor without a stale monitor", async () => {
+    const result = await render("office");
+    await act(async () => office.setState({ selectedId: "cto" }));
+    expect(currentPage()).toBe("cto");
     expect(result.querySelector(".cto-space")).not.toBeNull();
     expect(result.querySelector('[aria-label="Agent view"]')).toBeNull();
     expect(office.getState().selectedId).toBeNull();
-    act(() => result.querySelector<HTMLAnchorElement>("#view-office")!.click());
-    expect(store.get().view).toBe("office");
+    await act(async () => result.querySelector<HTMLAnchorElement>("#view-office")!.click());
+    expect(currentPage()).toBe("office");
   });
 
-  it("names the focused linked host in the status", () => {
+  it("names the focused linked host in the status", async () => {
     act(() => store.set({ node: "gpu", nodes: [{ id: "gpu", label: "GPU box", host: "10.0.0.2", port: 8766 }] }));
-    const result = render("office");
+    const result = await render("office");
     expect(result.querySelector("#meta .node-label")?.textContent).toBe("GPU box");
     act(() => store.set({ node: "", nodes: [] }));
     expect(result.querySelector("#meta .node-label")).toBeNull();
   });
 
-  it.each(VIEWS)("renders New session on every view and Agents actions only on agents: %s", (view) => {
-    const result = render(view);
+  it.each(VIEWS)("renders New session on every view and Agents actions only on agents: %s", async (view) => {
+    const result = await render(view);
     const expected = view === "agents" ? 1 : 0;
     expect(result.querySelectorAll("#newsess")).toHaveLength(1);
     expect(result.querySelectorAll("#favsw")).toHaveLength(expected);
     expect(result.querySelectorAll("#ffeed")).toHaveLength(expected);
   });
 
-  it("keeps the layout mounted while switching views with an inline card open", () => {
+  it("keeps the layout mounted while switching views with an inline card open", async () => {
     vi.stubGlobal(
       "matchMedia",
       vi.fn(() => ({ matches: true })),
     );
-    const result = render("agents");
+    const result = await render("agents");
     const header = result.querySelector("header");
     const main = result.querySelector("main");
 
     act(() => result.querySelector<HTMLButtonElement>('[data-orc="one"]')!.click());
     expect(result.querySelector("#orc-detail > #panel")).not.toBeNull();
-    expect(() => act(() => result.querySelector<HTMLButtonElement>("#view-herdr")!.click())).not.toThrow();
+    await act(async () => result.querySelector<HTMLButtonElement>("#view-herdr")!.click());
     expect(result.querySelector("header")).toBe(header);
     expect(result.querySelector("main")).toBe(main);
-    expect(() => act(() => result.querySelector<HTMLButtonElement>("#view-history")!.click())).not.toThrow();
+    await act(async () => result.querySelector<HTMLButtonElement>("#view-history")!.click());
     expect(result.querySelector("header")).toBe(header);
     expect(result.querySelector("main")).toBe(main);
   });

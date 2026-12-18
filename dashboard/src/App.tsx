@@ -6,11 +6,10 @@ import { Toasts } from "./components/Toasts";
 import { Panel } from "./panel/Panel";
 import { closeCtx, closePanel, load, setWall, store, useStore } from "./store";
 import { HerdrOverlay } from "./terminal/HerdrOverlay";
-import { CtoView } from "./views/CtoView";
-import { AgentsActions, AgentsView } from "./views/AgentsView";
+import { Outlet } from "@tanstack/react-router";
+import { currentPage, usePage } from "./navigation";
+import { AgentsActions } from "./views/AgentsView";
 import { HerdrView } from "./views/HerdrView";
-import { HistoryView } from "./views/HistoryView";
-import { OfficeView } from "./views/OfficeView";
 
 function onEscape(e: KeyboardEvent): void {
   if (e.key !== "Escape") return;
@@ -25,7 +24,7 @@ function onWallKey(e: KeyboardEvent): void {
   const t = e.target as HTMLElement;
   const typing = t.closest && t.closest("input, textarea, select, [contenteditable], .terminal, dialog");
   if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.key === "w" && store.get().view !== "herdr") {
+  if (e.key === "w" && currentPage() !== "herdr") {
     e.preventDefault();
     setWall(!store.get().wall);
   } else if (e.key === "Escape" && store.get().wall && !store.get().openKey) {
@@ -57,15 +56,20 @@ function useAppEffects(view: string, wall: boolean): void {
 }
 
 export function App() {
-  const view = useStore((s) => s.view);
+  const view = usePage();
   const wall = useStore((s) => s.wall);
   useAppEffects(view, wall);
-  const View =
-    view === "cto" ? CtoView : view === "history" ? HistoryView : view === "office" ? OfficeView : AgentsView;
+  useEffect(() => {
+    try {
+      localStorage.setItem("fsa-view", view);
+    } catch {
+      /* storage unavailable */
+    }
+  }, [view]);
   return (
     <>
       <Layout actions={view === "agents" ? <AgentsActions /> : undefined}>
-        {view !== "herdr" && <View />}
+        <Outlet />
         <HerdrView active={view === "herdr"} />
       </Layout>
       <Panel />

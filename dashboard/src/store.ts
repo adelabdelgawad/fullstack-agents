@@ -1,3 +1,4 @@
+import { currentPage } from "./navigation";
 import { useSyncExternalStore } from "react";
 import { getJson, nodeUrl, postJson, setApiNode } from "./lib/api";
 import { favKeys, followHandoff, needsHuman } from "./lib/cards";
@@ -22,7 +23,6 @@ const ls = {
   },
 };
 
-export type View = "cto" | "agents" | "herdr" | "history" | "office";
 export type Tab2 = "info" | "git" | "history" | "terminal";
 
 export interface FleetSlice {
@@ -52,7 +52,6 @@ export interface CtxState {
 export interface StoreState {
   state: DashState | null;
   herdrData: HerdrState | null;
-  view: View;
   favOnly: boolean;
   wall: boolean;
   fleet: FleetSlice;
@@ -78,17 +77,9 @@ export interface NodeState {
 type Patch = Partial<StoreState> | ((s: StoreState) => Partial<StoreState>);
 type Listener = () => void;
 
-export function viewFromPath(path: string): View {
-  const name = path.replace(/\/$/, "").split("/").pop();
-  return name === "cto" || name === "herdr" || name === "history" || name === "office" ? name : "agents";
-}
-
-const initialView = viewFromPath(window.location.pathname);
-
 let current: StoreState = {
   state: null,
   herdrData: null,
-  view: initialView,
   favOnly: ls.get("fav-only", "0") === "1",
   wall: ls.get("wall", "0") === "1",
   fleet: {
@@ -159,22 +150,12 @@ export function closeCtx(): boolean {
 export function openCard(key: string, keepTab = false): void {
   store.set((s) => ({ openKey: key, openRun: null, tab2: keepTab ? s.tab2 : "info" }));
   document.documentElement.classList.add("lock");
-  document.documentElement.classList.toggle("split", store.get().view === "agents");
+  document.documentElement.classList.toggle("split", currentPage() === "agents");
 }
 
 export function closePanel(): void {
   store.set({ openKey: null, openRun: null });
   document.documentElement.classList.remove("lock", "split");
-}
-
-export function setView(next: string, navigate = true): void {
-  const view: View = next === "cto" || next === "herdr" || next === "history" || next === "office" ? next : "agents";
-  if (navigate && window.location.pathname !== `/next/${view}`) {
-    window.history.pushState(null, "", `/next/${view}`);
-  }
-  ls.set("view", view);
-  closePanel();
-  store.set({ view });
 }
 
 export function setFavOnly(on: boolean): void {
@@ -340,7 +321,7 @@ export async function load(): Promise<void> {
     followOpenCard(data);
     stateLoadedCallbacks.forEach((fn) => fn());
     const s = store.get();
-    if (s.view === "herdr" || (s.openKey && s.tab2 === "terminal")) loadHerdr();
+    if (currentPage() === "herdr" || (s.openKey && s.tab2 === "terminal")) loadHerdr();
   } catch {
     if (node !== store.get().node) return;
     store.set({ offline: true });

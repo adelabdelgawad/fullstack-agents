@@ -1,5 +1,6 @@
+import { goTo, currentPage } from "../navigation";
 import type { MouseEvent } from "react";
-import { dismissToast, openCard, setView, store, useStore } from "../store";
+import { dismissToast, openCard, useStore } from "../store";
 import type { Toast } from "../store";
 
 export function Toasts() {
@@ -20,7 +21,7 @@ function ToastItem({ toast }: { toast: Toast }) {
       dismissToast(toast.id);
       return;
     }
-    if (store.get().view === "herdr") setView("agents");
+    if (currentPage() === "herdr") goTo("agents");
     if (toast.target) openCard(toast.target);
     dismissToast(toast.id);
   };

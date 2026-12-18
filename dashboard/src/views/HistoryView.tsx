@@ -1,10 +1,11 @@
+import { goTo } from "../navigation";
 import { Fragment, useState } from "react";
 import { SessionTurns } from "../panel/HistoryTab";
 import { RetroCard, RetroInput } from "../components/RetroControls";
 import type { HistoryEntry } from "../lib/types";
 import { STATE_TEXT } from "../lib/cards";
 import { ago, fmtCost, fmtTokens, modelFamily, modelShort } from "../lib/format";
-import { openCard, setFleet, setView, store, useStore } from "../store";
+import { openCard, setFleet, store, useStore } from "../store";
 import { FleetTiles, SummaryToggle } from "./agents/FleetTiles";
 
 const rowKey = (h: HistoryEntry) => `${h.parent || ""}/${h.id}`;
@@ -13,7 +14,7 @@ const rowKey = (h: HistoryEntry) => `${h.parent || ""}/${h.id}`;
 function openSession(h: HistoryEntry, toggle: () => void, expandOnly: boolean): void {
   const c = !expandOnly && !h.parent && store.get().state?.cards.find((x) => x.sessions.some((s) => s.id === h.id));
   if (!c) return toggle();
-  setView("agents");
+  goTo("agents");
   openCard(c.key);
 }
 

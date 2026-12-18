@@ -1,4 +1,5 @@
 /// <reference types="vitest" />
+import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { paperclip } from "./vite/paperclip";
@@ -6,7 +7,7 @@ import { assist } from "./vite/assist";
 import tailwindcss from "@tailwindcss/vite";
 
 export default defineConfig({
-  plugins: [assist(), paperclip(), tailwindcss(), react()],
+  plugins: [assist(), paperclip(), tailwindcss(), tanstackRouter({ autoCodeSplitting: false }), react()],
   define: { __LIMEZU__: "false" },
   base: "/next/",
   server: {

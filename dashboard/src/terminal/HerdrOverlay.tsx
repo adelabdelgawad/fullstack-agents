@@ -2,6 +2,7 @@ import { nodeUrl } from "../lib/api";
 import { useEffect, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { saidText } from "../lib/markup";
+import { currentPage, history } from "../navigation";
 import { loadHerdr, store } from "../store";
 import { copySelection } from "./copy";
 import { closeHerdrClient, remountHerdrClient } from "./herdrClient";
@@ -442,9 +443,9 @@ function OverlayPortal({ state }: { state: Exclude<OverlayState, null> }) {
 
 function useLifecycle(): void {
   useEffect(() => {
-    let view = store.get().view;
-    const unsubscribe = store.subscribe(() => {
-      const next = store.get().view;
+    let view = currentPage();
+    const unsubscribe = history.subscribe(() => {
+      const next = currentPage();
       if (next === view) return;
       view = next;
       closeHerdrOverlay(false);
@@ -457,7 +458,7 @@ function useLifecycle(): void {
     const show = (event: PageTransitionEvent) => {
       if (!event.persisted || getTerminal()) return;
       const state = store.get();
-      if (state.view === "herdr") remountHerdrClient();
+      if (currentPage() === "herdr") remountHerdrClient();
       else if (state.openKey && state.tab2 === "terminal") {
         const root = document.querySelector<HTMLElement>(".terminal[data-terminal-pane]");
         if (root?.dataset.terminalPane) mountTerminal(root, root.dataset.terminalPane);
