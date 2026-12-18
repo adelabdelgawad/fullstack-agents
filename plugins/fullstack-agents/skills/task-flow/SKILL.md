@@ -51,6 +51,12 @@ full path is everything below, including the ledger and team-board lifecycle.
    is saved and given one `diff-reviewer` `LENS: plan` pass (plan or brief, plus cited files) before
    dispatch; its findings are hypotheses you verify, as in the audit. Fix a confirmed `gap:` in
    the saved plan or brief text before dispatch, never by answering the reviewer.
+   If a migration, constraint or wire contract would lock in a product model the request
+   leaves open (cardinality, ownership or ordering), state the proposed model in one line
+   in the plan. Record the question on the affected row with `fsa-task block --kind user`.
+   Only the unit that locks in the model waits for the answer. If the user has a standing
+   “do not gate” instruction, proceed and include the model and the cost of reversing it
+   in the report as a scope note.
 3. Implement: direct edits only within the project budget and outside risk paths.
    Re-editing an opened path is free. Live worker paths belong to that run until
    it finishes. Vendored forks, migrations and ownership/lifecycle code always

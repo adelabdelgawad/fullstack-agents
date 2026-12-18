@@ -353,7 +353,11 @@ def _relay_evidence(args, entry, root):
     if request["owner"] != args.session:
         raise ValueError("Request is owned by another session")
     if not request["relay_user_word"]:
-        raise ValueError("Request is not a verified CTO pane relay")
+        raise ValueError(
+            "Request is not a verified CTO pane relay. Only a relay sent this way verifies. "
+            "The CTO must get the live session ID from `herdr pane get` and run "
+            "`fsa-cto relay --request R<n> --reason answer --blocker <session-id>:B<n>`"
+        )
     if request["relay_blocker"] != args.id:
         raise ValueError(f"Relay does not answer blocker {args.id}")
     answered = request_inbox._parse_at(request["relay_answer_at"])
