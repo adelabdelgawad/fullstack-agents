@@ -262,8 +262,8 @@ test run (Rust: the project's scoped clippy, which also type-checks; a separate 
 not exercise). Do not rerun it merely because work changed hands; rerun after a later change. A compile failure goes
 back as a repair, not into a test run. Split a test run expected to exceed ~8 minutes into target groups, each its own
 `fsa-task check` with its own log, run one after another; a group that timed out or never ran blocks completion.
-Verification then runs the affected test targets first and one whole-crate/package suite per
-deliverable, once, at the end.
+Verification then runs only the affected test targets, every touched crate/package in one invocation
+(one compile, one test-database lock wait); a whole-crate/package suite runs only on the user's request.
 
 Close the audit by marking each `ACCEPTANCE:` item met or not met, citing its evidence: the log
 line, the command output or the diff line. One item not met means the unit is not done.

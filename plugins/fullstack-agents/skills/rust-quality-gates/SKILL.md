@@ -26,7 +26,8 @@ all units of the deliverable landed), not again merely because work changed hand
   disposable database, fixtures, a test container). Never against a production database, a production
   `DATABASE_URL`, or shared live services, during development or release. If the runner cannot prove isolation, do not
   run the tests: report the gap.
-- Affected test targets first; one whole-crate run per deliverable at the end.
+- Affected test targets only, every touched crate in one invocation (`-p a -p b --test x --test y`): one compile and
+  one test-database lock wait. A whole-crate run only on the user's request.
 - Split a run expected to exceed ~8 minutes into target groups, each its own command with its own log, run one after
   another (never two Cargo jobs on one build directory at once). A group that timed out or did not run is not a pass;
   report which groups completed.

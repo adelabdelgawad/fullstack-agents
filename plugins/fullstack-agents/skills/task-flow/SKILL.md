@@ -68,8 +68,8 @@ full path is everything below, including the ledger and team-board lifecycle.
    Run one fast compile/lint check (Rust: scoped clippy, which type-checks) on the
    integrated state before any test, not again merely because work changed hands;
    long test runs split into target groups (none counts as passed unless it finished);
-   then affected test targets first and one
-   whole-crate/package suite per deliverable, at the end. Dispatch independent units
+   then only the affected test targets, every touched crate/package in one invocation
+   (a whole-crate/package suite only on the user's request). Dispatch independent units
    while long test runs execute. A mechanical change repeated across many files is one
    unit with `FSA_MAX_ALLOWED_PATHS` raised to the file count, never several 8-path units.
    Mark every acceptance item with evidence. Worker findings stay
