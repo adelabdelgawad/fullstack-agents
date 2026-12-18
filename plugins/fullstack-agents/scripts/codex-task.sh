@@ -424,9 +424,10 @@ fi
 herdr_pane=""; herdr_terminal=""
 run_in_herdr_pane() {
   local status="$runs/$id.exit"
-  herdr_pane=$(herdr_worker_pane "$root") || return 2
+  local label="$engine $(basename "$brief" .md)"
+  herdr_pane=$(herdr_worker_pane "$root" "$label") || return 2
   herdr_terminal=$(herdr_worker_terminal "$herdr_pane") || herdr_terminal=""
-  herdr pane rename "$herdr_pane" "$engine $(basename "$brief" .md)" > /dev/null
+  herdr pane rename "$herdr_pane" "$label" > /dev/null
   herdr pane run "$herdr_pane" "bash '$runner'; echo \$? > '$status'" > /dev/null || return 2
   until [ -f "$status" ]; do sleep 5; fsa_task_row_renew "$engine" "$task_stem"; done
   return "$(cat "$status")"

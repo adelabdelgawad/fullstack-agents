@@ -1,11 +1,41 @@
-# Workers form one row under the calling pane: the first splits it down, later ones split the rightmost worker.
+# Give each worker a tab in the workspace named for its lead's tab.
 herdr_worker_pane() {
-  local cwd=$1 layout caller_y target dir
-  layout=$(herdr pane layout --pane "$HERDR_PANE_ID")
-  caller_y=$(jq -r --arg p "$HERDR_PANE_ID" '.result.layout.panes[] | select(.pane_id == $p) | .rect.y' <<<"$layout")
-  target=$(jq -r --argjson y "$caller_y" '[.result.layout.panes[] | select(.rect.y > $y)] | max_by(.rect.x) | .pane_id // empty' <<<"$layout")
-  if [ -n "$target" ]; then dir=right; else target=$HERDR_PANE_ID; dir=down; fi
-  herdr pane split "$target" --direction "$dir" --cwd "$cwd" --no-focus | jq -re '.result.pane.pane_id'
+  local cwd=$1 worker=${2:-worker} name workspace pane
+  set -o pipefail
+  name=$(herdr api snapshot | jq -er --arg id "$HERDR_PANE_ID" '
+    .result.snapshot as $s |
+    first($s.panes[] | select(.pane_id == $id)) as $p |
+    first((($s.tabs[] | select(.tab_id == $p.tab_id)),
+           ($s.workspaces[] | select(.workspace_id == $p.workspace_id)))
+          | .label | strings | select(length > 0))') || {
+    echo "herdr: cannot resolve session label for $HERDR_PANE_ID" >&2
+    return 1
+  }
+
+  # Serialize first launches from this installation when flock is available.
+  {
+    if command -v flock >/dev/null; then
+      flock 9 || return 1
+    fi
+    workspace=$(herdr workspace list | jq -er --arg name "$name" '
+      [.result.workspaces[] | select(.label == $name) | .workspace_id][0] // ""') || {
+      echo "herdr: cannot list workspaces for $name" >&2
+      return 1
+    }
+    if [ -z "$workspace" ]; then
+      workspace=$(herdr workspace create --cwd "$cwd" --label "$name" --no-focus |
+        jq -er '.result.workspace.workspace_id | strings | select(length > 0)') || {
+        echo "herdr: cannot create workspace $name" >&2
+        return 1
+      }
+    fi
+  } 9<"${BASH_SOURCE[0]}"
+  pane=$(herdr tab create --workspace "$workspace" --label "$worker" --cwd "$cwd" --no-focus |
+    jq -er '.result.root_pane.pane_id | strings | select(length > 0)') || {
+    echo "herdr: cannot create worker tab $worker in $name" >&2
+    return 1
+  }
+  printf '%s\n' "$pane"
 }
 
 # A pane id can be reused. Retain the terminal identity from before the run.
