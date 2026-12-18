@@ -528,12 +528,39 @@ class CtoRouteTests(unittest.TestCase):
         self.assertEqual(0, code)
         return result["message"].split("]")[0].split()[1]
 
-    def tick(self, snap, now=None):
+    def tick(self, snap, now=None, read=OK):
         import cto_tick
         with patch.object(cto_session, "snapshot", return_value=snap), \
                 patch.object(cto_results, "caller", return_value=True), \
-                patch.object(cto_session, "run_herdr", return_value=OK):
+                patch.object(cto_session, "run_herdr", side_effect=lambda *args, **kw: read if args[2] == "wA:p3" else OK):
             return cto_tick.tick(now)
+
+    def test_tick_repeats_user_waits_until_answered_without_an_assignment(self):
+        import cto_tick
+        snap = self.live()
+        snap["panes"][0]["agent_status"] = "working"
+        snap["panes"].append(pane("wA:p3", str(self.ucm), SID_B))
+        blockers = {"B1": {"kind": "user", "text": "Which branch?", "created_at": "2026-01-01T00:00:00Z"},
+                    "B2": {"kind": "worker"}}
+        read = types.SimpleNamespace(returncode=0, stdout="Earlier output\nWaiting on: you - Ship today?\n  \n")
+
+        def ledger(sid, cwd):
+            return {"blockers": blockers} if sid == SID_A else {}
+
+        with patch.object(cto_tick.task_tracking, "load_tasks", side_effect=ledger), \
+                patch.object(cto_tick, "_silent_s", return_value=45):
+            for elapsed in (60, 660):
+                result = self.tick(snap, 1767225600 + elapsed, read)
+                self.assertFalse(result["ok"])
+                self.assertIn("tell the user now", result["action"].lower())
+                self.assertEqual([{"session": SID_A, "id": "B1", "question": "Which branch?", "age_s": elapsed},
+                                  {"session": SID_B, "pane": "wA:p3", "question": "Ship today?", "age_s": 45}],
+                                 result["waiting_on_user"])
+            del blockers["B1"]
+            self.assertFalse(self.tick(snap, read=read)["ok"])
+            read.stdout += "Answered.\n"
+            cleared = self.tick(snap, read=read)
+            self.assertEqual((True, [], ""), (cleared["ok"], cleared["waiting_on_user"], cleared["action"]))
 
     def test_tick_flags_finished_stalled_gone_and_reported_sessions(self):
         import cto_tick

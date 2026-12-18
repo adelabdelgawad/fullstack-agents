@@ -16,6 +16,7 @@ import cto_route
 import cto_session
 import cto_usage
 import request_inbox
+import task_tracking
 
 PROMPT = "[fsa-cto tick]"
 CRON = "*/10 * * * *"
@@ -60,6 +61,37 @@ def assignments(snap, events, cto_sid, now):
     return flagged, running
 
 
+def _waiting_on_user(snap, now):
+    """Check all live sessions, including workers without a dispatched request."""
+    waiting = []
+    prefix = "Waiting on: you"
+    for pane in snap.get("panes", []):
+        sid, pid = cto_results._session(pane), pane.get("pane_id")
+        if sid:
+            ledger = task_tracking.load_tasks(sid, pane.get("cwd"))
+            for bid, entry in ledger.get("blockers", {}).items():
+                if entry["kind"] == "user":
+                    created = request_inbox._parse_at(entry.get("created_at"))
+                    age = max(0, int(now - created)) if created is not None else None
+                    waiting.append({"session": sid, "id": bid, "question": entry["text"], "age_s": age})
+        if not pid or pane.get("agent_status") not in cto_route.READY:
+            continue
+        result = cto_session.run_herdr("pane", "read", pid, "--source", "recent", "--lines", "40", timeout=2)
+        if not cto_session._ok(result):
+            continue
+        lines = result.stdout.rstrip().splitlines()
+        line = lines[-1].strip() if lines else ""
+        if line.startswith(prefix):
+            # Herdr's text has no timestamps. Transcript silence approximates the wait.
+            try:
+                age = _silent_s(sid, now) if sid else None
+            except OSError:
+                age = None
+            waiting.append({"session": sid, "pane": pid, "question": line[len(prefix):].lstrip(" -"),
+                            "age_s": max(0, age) if age is not None else None})
+    return waiting
+
+
 def tick(now=None):
     snap = cto_session.snapshot()
     coordinator = cto_route._coordinator(snap) if snap else None
@@ -69,11 +101,17 @@ def tick(now=None):
     events = coordination_log.read(str(cto_session.cto_dir()))["events"]
     stale = [{"request": rid, "session": e["session"], "blocker": blocker}
              for (rid, blocker), e in cto_delivery.relays(events)["stale"].items()]
-    flagged, running = assignments(snap, events, cto_results._session(coordinator), now or time.time())
-    return {"ok": flush["ok"] and not stale, "relays": flush["results"], "stale_relays": stale,
-            "sessions": flagged, "running": running,
-            "action": ("Tell the user about stale relays and re-send them; ping or close flagged sessions; "
-                       "stay quiet when nothing is flagged") if stale or flagged else ""}
+    now = time.time() if now is None else now
+    flagged, running = assignments(snap, events, cto_results._session(coordinator), now)
+    waiting = _waiting_on_user(snap, now)
+    actions = []
+    if waiting:
+        actions.append("Tell the user now with the question text from waiting_on_user.")
+    if stale or flagged:
+        actions.append("Tell the user about stale relays and re-send them; ping or close flagged sessions; "
+                       "stay quiet when nothing is flagged")
+    return {"ok": flush["ok"] and not stale and not waiting, "relays": flush["results"], "stale_relays": stale,
+            "sessions": flagged, "running": running, "waiting_on_user": waiting, "action": " ".join(actions)}
 
 
 def main(argv):
