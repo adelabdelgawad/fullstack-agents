@@ -62,6 +62,8 @@ def score(text, card):
 
 
 def _routable(card):
+    if card.get("role") == "worker":
+        return False
     cto = str(cto_session.cto_dir())
     return card.get("state") in LIVE_STATES and card.get("name") != cto_session.NAME and card.get("cwd") != cto
 

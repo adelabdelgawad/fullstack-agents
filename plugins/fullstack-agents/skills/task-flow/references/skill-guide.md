@@ -22,8 +22,8 @@ Everything above **Project bindings** is project-independent; the bindings come 
 Opus owns the plan, briefs, review, verification and conclusion. Start with one grep.
 Send delegated triage scans to Codex (`codex-task.sh investigate`). Use
 `fullstack-agents:bounded-extractor` if Codex is unavailable.
-Batch tests and benchmarks into one `fullstack-agents:test-runner` Agent call per verification
-with `model: "haiku"`, exact `COMMANDS:` and a `LOGS:` directory. Include database suites
+Batch tests and benchmarks into one test-runner worker session per verification
+(`scripts/fsa-worker run --role test-runner`, Haiku), exact `COMMANDS:` and a `LOGS:` directory. Include database suites
 through the project's test script. Opus reads the summary and failure lines from the saved logs.
 A single quick compile or lint check may stay inline in Bash.
 
@@ -189,21 +189,19 @@ unit with `FSA_MAX_ALLOWED_PATHS` raised to the file count, never several 8-path
 uniform, so one run and one audit cover it. While a long test run executes, dispatch the next
 independent units: the test binaries are already built, so new edits no longer race them.
 
-## Visible workers (only when the user says "use herdr")
+## Visible workers (worker sessions)
 
-Workers stay headless unless the user explicitly asks to use herdr and `HERDR_ENV=1`. Then each
-worker runs in its own herdr pane so the user can watch the whole session. Load herdr's own skill
-first with `herdr --skill`.
+Delegated labour never runs inside the lead's process. Inside herdr (`HERDR_ENV=1`) each worker
+opens its own tab in a workspace named for the lead's session; outside herdr it runs headless.
+Either way it is its own session, with its own id, scope card (`role: worker`, never routed to
+by the CTO) and entry in the dashboard sessions list. `--headless` or `FSA_WORKER_VISIBLE=0` hides it.
 
-- **Layout.** Each worker opens in its own tab in a workspace named for the Claude session,
-  then a meaningful tab label, or finally the caller’s directory name and pane ID. Use
-  `--no-focus` with the worker’s repository root as `--cwd`.
-- **Implementer.** Dispatch with `--herdr` (the plugin's `scripts/codex-task.sh`, or the project's
-  wrapper around it); the brief, touched-path snapshot and result file stay exactly as headless.
-- **Claude workers.** Launch them as ordinary background subagents, then open a read-only viewer on
-  each one's transcript with `scripts/herdr-watch.sh <output_file> <name>`. The worker, its cost and
-  its result are identical to a headless run; the pane only renders the transcript for the user and
-  never enters the lead's context.
+- **Implementer and scans.** `scripts/codex-task.sh investigate|implement <brief>`; `--herdr`
+  is now the default inside herdr. The brief, snapshot and result file are as before.
+- **Test runs and other labour.** `scripts/fsa-worker run --role test-runner|generic|<agent>
+  --prompt-file <file>` from Bash with `run_in_background`; it prints the session id, pane, log
+  and the worker's final answer when it exits. Only `bounded-extractor`, `diff-reviewer` and
+  `web-researcher` stay in-process Agent calls (the `worker-gate` hook refuses the rest).
 - **Hygiene.** Close each worker's pane after collecting its output; audit the completed deliverable. A worker blocked on an approval dialog is
   shown to the user; never answer it on their behalf.
 

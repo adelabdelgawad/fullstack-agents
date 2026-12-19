@@ -36,7 +36,8 @@ class StashGuardTests(unittest.TestCase):
         self.allow = base / "allow"
         self.allow.write_text("app.py\n")
         inherited = {key: value for key, value in os.environ.items()
-                     if not key.startswith(("FSA_", "CLAUDE_CODE_SESSION"))}
+                     if not key.startswith(("FSA_", "CLAUDE_CODE_SESSION"))
+                     and key not in ("HERDR_ENV", "HERDR_PANE_ID")}
         self.env = {**inherited, "FSA_IMPLEMENTER_ROOT": str(self.root),
                     "FSA_ALLOWED_PATHS_FILE": str(self.allow)}
 
@@ -100,7 +101,8 @@ print(json.dumps({"type": "result", "is_error": False, "structured_output": {"su
         write(base / "bin/claude", "#!" + sys.executable + "\n" + fake_claude)
         (base / "bin/claude").chmod(0o755)
         inherited = {key: value for key, value in os.environ.items()
-                     if not key.startswith(("FSA_", "CLAUDE_CODE_SESSION"))}
+                     if not key.startswith(("FSA_", "CLAUDE_CODE_SESSION"))
+                     and key not in ("HERDR_ENV", "HERDR_PANE_ID")}
         self.env = {**inherited, "HOME": str(self.home),
                     "PATH": f"{base / 'bin'}{os.pathsep}{os.environ['PATH']}",
                     "FSA_TEST_CALL": str(self.call), "FSA_CODEX_ROOT": str(self.root),

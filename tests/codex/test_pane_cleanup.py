@@ -100,9 +100,9 @@ esac
                                 capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
 
-    def dispatch(self):
+    def dispatch(self, code=0):
         result = self.case.dispatch("--herdr")
-        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertEqual(result.returncode, code, result.stderr + result.stdout)
         path, = self.runs.glob("*.result.json")
         self.assertFalse(self.closed.exists())
         return path.name.removesuffix(".result.json"), json.loads(path.read_text())
@@ -129,7 +129,7 @@ esac
 
     def test_failed_run_stays_open_even_after_release(self):
         self.case.env["FSA_FAKE_MODE"] = "fail"
-        run, result = self.dispatch()
+        run, result = self.dispatch(code=3)  # An interactive run exits with its engine's failure.
         self.assertEqual(result["state"], "engine_failed")
         self.command("codex-task.sh", "release", run, "--confirm")
         self.assertFalse(self.closed.exists())

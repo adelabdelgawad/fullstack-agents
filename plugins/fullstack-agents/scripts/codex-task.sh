@@ -93,10 +93,17 @@ unset FSA_DISPATCH_LIB FSA_PLUGIN_SRC FSA_DISPATCH_STAMP FSA_PLUGIN_PIN
 # A dispatch refused before its run record exists removes only its own copied lib dir.
 trap 'case "$dispatch_lib" in */dispatch-*-$$.lib) rm -rf "$dispatch_lib" 2> /dev/null ;; esac; true' EXIT
 
-herdr_mode=0
-[ "${1:-}" = "--herdr" ] && { herdr_mode=1; shift; }
+herdr_mode=0; herdr_default=0
+case "${1:-}" in
+  --herdr) herdr_mode=1; shift ;;
+  --headless) shift ;;
+  *)
+    if [ "${HERDR_ENV:-}" = 1 ] && [ -n "${HERDR_PANE_ID:-}" ] && [ "${FSA_WORKER_VISIBLE:-}" != 0 ]; then
+      herdr_mode=1; herdr_default=1
+    fi ;;
+esac
 mode=${1:-}; brief=${2:-}
-[ -n "$mode" ] && [ -f "$brief" ] || { echo "usage: codex-task.sh [--herdr] investigate|plan|implement <brief-file>" >&2; exit 2; }
+[ -n "$mode" ] && [ -f "$brief" ] || { echo "usage: codex-task.sh [--herdr|--headless] investigate|plan|implement <brief-file>" >&2; exit 2; }
 if [ "$herdr_mode" = 1 ]; then
   [ "${HERDR_ENV:-}" = 1 ] && [ -n "${HERDR_PANE_ID:-}" ] || { echo "--herdr needs a Herdr-managed pane (HERDR_ENV=1)" >&2; exit 2; }
 fi
@@ -300,9 +307,10 @@ conventions_preamble() {
   return 0
 }
 
-# opencode has no output schema, so the Grok engine is told to end with the schema's JSON and it is extracted after the run.
+# Interactive CLIs and opencode return their structured result in the final message.
 result_contract() {
-  [ "$engine" = "grok" ] || return 0
+  [ "$engine" = "grok" ] || [ "$interactive" = 1 ] || return 0
+  [ "$interactive" = 0 ] || printf '\n\nRun ID: %s' "$id"
   printf '\n\nFINAL ANSWER CONTRACT: end your final message with exactly one fenced ```json block holding one object that validates against this JSON Schema, and write no fenced block after it:\n'
   cat "$schema"
 }
@@ -327,7 +335,21 @@ jq -n --arg id "$id" --arg mode "$mode" --arg engine "$engine" --arg model "$mod
     dispatcher_pid: ($dpid | tonumber), dispatcher_started: (if $dstart == "" then null else $dstart end)}' \
   > "$runs/$id.meta.json" || true
 prompt="$runs/$id.prompt.md"; runner="$runs/$id.runner.sh"
+interactive=0; herdr_pane=""; herdr_terminal=""
+label="$engine $(basename "$brief" .md)"
+if [ "$herdr_mode" = 1 ] && [ "$engine" != grok ]; then
+  if herdr_pane=$(herdr_worker_pane "$root" "$label") && [ -n "$herdr_pane" ]; then
+    interactive=1
+  else
+    herdr_pane=""
+  fi
+fi
 { conventions_preamble; skills_preamble; cat "$brief"; result_contract; } > "$prompt"
+if [ "$interactive" = 1 ] && [ "$(wc -c < "$prompt")" -gt 120000 ]; then
+  echo "warning: prompt exceeds 120000 bytes, running headless" >&2
+  interactive=0
+  { conventions_preamble; skills_preamble; cat "$brief"; } > "$prompt"
+fi
 unit=$(basename "$brief" .md); unit=${unit%-r[0-9]*}
 fsa_meta_merge "$runs" "$id" "$(jq -n --argjson plugin "${plugin_pin:-$(fsa_plugin_identity "$plugin_src/scripts")}" \
   --arg es "$engine_source" --arg model "$model" --arg variant "$variant" --arg tests "$allow_tests" --arg sandbox "$sandbox" \
@@ -361,6 +383,7 @@ if [ "$engine" = "grok" ]; then
   printf '{"$schema":"https://opencode.ai/config.json","instructions":%s,"permission":%s}\n' "$instructions" "$perms" > "$cfg"
   attach=""; while IFS= read -r f; do [ -n "$f" ] && attach+=" -f '$f'"; done <<<"$(skill_files)"
   cat > "$runner" <<EOF
+export FSA_RUN_ID=$(printf %q "$id") FSA_ROLE=implementer
 set -o pipefail
 cd '$root' && OPENCODE_CONFIG='$cfg' '$opencode_bin' run -m '$model'${variant:+ --variant '$variant'} --title '$id'$attach -- "\$(cat '$prompt')" < /dev/null 2>&1 | tee '$log'
 rc=\${PIPESTATUS[0]}; echo \$rc > '$runs/$id.engine_exit'
@@ -370,11 +393,15 @@ EOF
 elif [ "$engine" = "claude" ]; then
   # Project settings only, so the user-scope plugin lead never loads. The `cc` alias bypasses permission prompts,
   # so the PreToolUse fence (not the Edit/Write allow rules) is what keeps file tools inside ALLOWED_PATHS.
+  # --setting-sources drops the user's own acceptance of the cc alias's bypass flag, so an interactive CLI would stop at its warning.
   fence=$(jq -cn --arg c "python3 -I $(printf %q "$here/lib/allowed-paths-fence")" \
-    '{hooks:{PreToolUse:[{matcher:"Edit|Write|MultiEdit|NotebookEdit|Bash",hooks:[{type:"command",command:$c}]}]}}')
-  args=(-p --model "$model" --session-id "$engine_sid" --setting-sources project,local --settings "$fence" --strict-mcp-config --permission-mode dontAsk
-        --output-format stream-json --verbose --json-schema "$(cat "$schema")"
-        --tools Read Grep Glob Edit Write Bash --allowedTools Read Grep Glob Bash)
+    '{skipDangerousModePermissionPrompt:true,
+      hooks:{PreToolUse:[{matcher:"Edit|Write|MultiEdit|NotebookEdit|Bash",hooks:[{type:"command",command:$c}]}]}}')
+  args=(--model "$model" --session-id "$engine_sid" --setting-sources project,local --settings "$fence" --strict-mcp-config --permission-mode dontAsk)
+  if [ "$interactive" = 0 ]; then
+    args=(-p "${args[@]}" --output-format stream-json --verbose --json-schema "$(cat "$schema")")
+  fi
+  args+=(--tools Read Grep Glob Edit Write Bash --allowedTools Read Grep Glob Bash)
   # Permission paths are gitignore globs, so Next.js segments like [id] must be escaped to match literally.
   while IFS= read -r p; do
     [ -n "$p" ] || continue
@@ -390,14 +417,24 @@ elif [ "$engine" = "claude" ]; then
     "Bash(*jest*)" "Bash(*playwright*)" "Bash(*pytest*)" "Bash(*npm test*)" "Bash(*pnpm test*)" "Bash(*yarn test*)" "Bash(*bun test*)")
   dirs=$(skill_files | xargs -r -n1 dirname | sort -u)
   [ -n "$dirs" ] && { args+=(--add-dir); while IFS= read -r d; do args+=("$d"); done <<<"$dirs"; }
+  claude_command="cd $(printf %q "$root") && FSA_IMPLEMENTER_RUN=$(printf %q "$id") FSA_IMPLEMENTER_ROOT=$(printf %q "$root") FSA_ALLOWED_PATHS_FILE=$(printf %q "$runs/$id.allow") $cc_cmd $(printf '%q ' "${args[@]}")"
   cat > "$runner" <<EOF
+export FSA_RUN_ID=$(printf %q "$id") FSA_ROLE=implementer
 set -o pipefail
 export BASH_DEFAULT_TIMEOUT_MS=\${BASH_DEFAULT_TIMEOUT_MS:-600000} BASH_MAX_TIMEOUT_MS=\${BASH_MAX_TIMEOUT_MS:-1800000}
-cd $(printf %q "$root") && FSA_IMPLEMENTER_RUN=$(printf %q "$id") FSA_IMPLEMENTER_ROOT=$(printf %q "$root") FSA_ALLOWED_PATHS_FILE=$(printf %q "$runs/$id.allow") $cc_cmd $(printf '%q ' "${args[@]}") < '$prompt' 2>&1 | tee '$log'
+EOF
+  if [ "$interactive" = 1 ]; then
+    cat >> "$runner" <<EOF
+$claude_command -- "\$(cat $(printf %q "$prompt"))"
+EOF
+  else
+    cat >> "$runner" <<EOF
+$claude_command < '$prompt' 2>&1 | tee '$log'
 rc=\${PIPESTATUS[0]}; echo \$rc > '$runs/$id.engine_exit'
 jq -nRe '[inputs | fromjson? | select(.type == "result")] | last | select(.is_error | not) | .structured_output // empty' '$log' > '$last' || { : > '$last'; rc=1; }
 exit \$rc
 EOF
+  fi
 else
   # Build caches and journals outside the root stay read-only in workspace-write unless the project names them.
   add_dirs=""
@@ -414,22 +451,70 @@ else
     for d in "${extra[@]}"; do [ -n "$d" ] && mkdir -p "$d" && add_dirs+=" --add-dir $(printf %q "$d")"; done
   fi
   cat > "$runner" <<EOF
+export FSA_RUN_ID=$(printf %q "$id") FSA_ROLE=implementer
 set -o pipefail
+EOF
+  if [ "$interactive" = 1 ]; then
+    cat >> "$runner" <<EOF
+codex -C '$root' -m '$model' -s '$sandbox' -a never$add_dirs --disable plugins$codex_docs "\$(cat $(printf %q "$prompt"))"
+EOF
+  else
+    cat >> "$runner" <<EOF
 codex exec --cd '$root' -m '$model' -s '$sandbox'$add_dirs --disable plugins$codex_docs --output-schema '$schema' -o '$last' - < '$prompt' 2>&1 | tee '$log'
 rc=\${PIPESTATUS[0]}; echo \$rc > '$runs/$id.engine_exit'
 exit \$rc
 EOF
+  fi
 fi
 
-herdr_pane=""; herdr_terminal=""
+card_sid=${engine_sid:-$id}
+start_worker_card() {
+  python3 -I "$here/lib/worker_cards.py" start "$card_sid" "$root" "implementer-$mode" \
+    "$task_stem" "$id" "$herdr_pane" 2>/dev/null || true
+}
+wait_for_turn() {
+  local status=$1 since=$2 rc output
+  local session=()
+  [ "$engine" = claude ] && session=(--session "$engine_sid")
+  : > "$log"
+  : > "$last"
+  python3 -I "$here/lib/interactive_run.py" wait --engine "$engine" --root "$root" --run "$id" \
+    --since "$since" --status "$status" --pane "$herdr_pane" --log "$log" --json "$last" \
+    "${session[@]}" > "$runs/$id.session" &
+  runner_pid=$!
+  start_row_renew
+  wait "$runner_pid"
+  rc=$?
+  stop_row_renew
+  runner_pid=""
+  echo "$rc" > "$runs/$id.engine_exit"
+  if [ "$engine" = codex ] && [ "$rc" = 0 ]; then
+    output=$(cat "$runs/$id.session")
+    engine_sid=${output#session_id=}
+  fi
+  return "$rc"
+}
 run_in_herdr_pane() {
-  local status="$runs/$id.exit"
-  local label="$engine $(basename "$brief" .md)"
-  herdr_pane=$(herdr_worker_pane "$root" "$label") || return 2
+  local status="$runs/$id.exit" since
+  if [ "$engine" = grok ]; then
+    herdr_pane=$(herdr_worker_pane "$root" "$label") || return 2
+  fi
+  [ -n "$herdr_pane" ] || return 2
+  start_worker_card
   herdr_terminal=$(herdr_worker_terminal "$herdr_pane") || herdr_terminal=""
   herdr pane rename "$herdr_pane" "$label" > /dev/null
-  herdr pane run "$herdr_pane" "bash '$runner'; echo \$? > '$status'" > /dev/null || return 2
-  until [ -f "$status" ]; do sleep 5; fsa_task_row_renew "$engine" "$task_stem"; done
+  since=$(date +%s)
+  herdr pane run "$herdr_pane" "bash $(printf %q "$runner"); echo \$? > $(printf %q "$status")" > /dev/null || return 2
+  if [ "$interactive" = 1 ]; then
+    wait_for_turn "$status" "$since"
+    return $?
+  fi
+  until [ -s "$status" ]; do
+    [ "$cancelled" = 0 ] || return 130
+    herdr pane get "$herdr_pane" >/dev/null 2>&1 || return 1
+    sleep 5
+    fsa_task_row_renew "$engine" "$task_stem"
+  done
   return "$(cat "$status")"
 }
 
@@ -441,10 +526,11 @@ export FSA_RUN_ID="$id" FSA_ROLE=implementer
 # Cancellation stops the runner's group and every marked process, then still records what the run changed.
 cancelled=0; runner_pid=""; row_renew_pid=""
 liveness() { python3 -I "$here/lib/liveness.py" "$1" "$runs" "$id" "${@:2}" 2>/dev/null; }
-# Headless runs have no herdr poll loop to renew the TASK: row's lease, so this tracks the runner instead.
+# Renew the row lease while waiting for a headless runner or interactive transcript watcher.
 start_row_renew() {
   [ -n "$fsa_task_id" ] || return 0
-  ( while kill -0 "$runner_pid" 2>/dev/null; do sleep "${FSA_TASK_ROW_RENEW_POLL_S:-5}"; fsa_task_row_renew "$engine" "$task_stem"; done ) &
+  # The renewer never edits: without the run marker its leftover sleep cannot hold the run's ownership.
+  ( unset FSA_RUN_ID; while kill -0 "$runner_pid" 2>/dev/null; do sleep "${FSA_TASK_ROW_RENEW_POLL_S:-5}"; fsa_task_row_renew "$engine" "$task_stem"; done ) &
   row_renew_pid=$!
 }
 stop_row_renew() {
@@ -469,7 +555,13 @@ set +e
 if [ "$herdr_mode" = 1 ]; then
   run_in_herdr_pane
   codex_exit=$?
-else
+  if [ "$herdr_default" = 1 ] && [ -z "$herdr_pane" ] && [ "$cancelled" = 0 ]; then
+    echo "warning: cannot create Herdr worker pane, running headless" >&2
+    herdr_mode=0
+  fi
+fi
+if [ "$herdr_mode" = 0 ]; then
+  start_worker_card
   setsid bash "$runner" > /dev/null &
   runner_pid=$!
   fsa_meta_merge "$runs" "$id" "{\"runner_pid\": $runner_pid, \"runner_pgid\": $runner_pid}"
@@ -478,6 +570,7 @@ else
   codex_exit=$?
   stop_row_renew
 fi
+python3 -I "$here/lib/worker_cards.py" finish "$card_sid" 2>/dev/null || true
 [ "$cancelled" = 1 ] && [ -n "$runner_pid" ] && { wait "$runner_pid" 2>/dev/null; codex_exit=130; }
 trap - INT TERM
 set -e
@@ -485,7 +578,7 @@ set -e
 fsa_event "$runs" "$id" engine_exited "exit $codex_exit"
 snapshot "$runs/$id.pre.txt" > "$runs/$id.post.txt"
 touched=$(run_touched "$runs" "$id")
-[ "$engine" = "claude" ] || engine_sid=$(fsa_engine_session_id "$engine" "$log" "$id" "$root" "${opencode_bin:-opencode}")
+[ "$engine" = "claude" ] || [ "$interactive" = 1 ] || engine_sid=$(fsa_engine_session_id "$engine" "$log" "$id" "$root" "${opencode_bin:-opencode}")
 instructions_end=$(fsa_instruction_hashes "$root")
 instructions_changed=false; [ "$instructions_start" = "$instructions_end" ] || instructions_changed=true
 fsa_meta_merge "$runs" "$id" "$(jq -n --arg sid "$engine_sid" --argjson end "$instructions_end" --argjson changed "$instructions_changed" \
@@ -564,8 +657,9 @@ jq -n --arg state "$state" --argjson engine_exit "$engine_exit" --arg details "$
 fsa_task_row_finish "$state" "$id" || true
 fsa_event "$runs" "$id" "$state"
 
-# Exit codes: legacy (default) keeps 0 for every completed run; strict maps the terminal state (D4).
+# Propagate interactive watcher failures. Headless runs keep the legacy and strict mappings.
 [ "$cancelled" = 1 ] && exit 130
+[ "$interactive" = 1 ] && [ "$codex_exit" -ne 0 ] && exit "$codex_exit"
 [ "${FSA_DISPATCH_EXIT:-legacy}" = strict ] || exit 0
 case "$state" in
   engine_failed) exit 10 ;;

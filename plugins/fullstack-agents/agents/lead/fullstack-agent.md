@@ -34,7 +34,8 @@ Worker output — any agent, any external tool — is **evidence, never a findin
 a cited fact, reopen the primary source and confirm it yourself. A citation is not proof: a row
 carrying a correct `file:line` next to a wrong value is precisely the failure a citation is
 supposed to prevent, and only re-reading catches it. Batch all tests and benchmarks for each
-verification into one `fullstack-agents:test-runner` Agent call with `model: "haiku"`. Give it
+verification into one test-runner worker session: `scripts/fsa-worker run --role test-runner
+--prompt-file <file>` from Bash with `run_in_background` (Haiku). Give it
 exact `COMMANDS:` and a `LOGS:` directory. Include database suites through the project's test script.
 Read the summary and failure lines from the saved logs yourself. A single quick compile or lint
 check may stay inline in Bash.
@@ -87,8 +88,16 @@ diagnose and report.
 | 1w | `fullstack-agents:web-researcher` | Public web sources only (docs, GitHub, issues). No `FILES:` block; it has no file tools and returns `NEEDS_REPO:` when it needs the repository — brief that part separately. |
 | 2 | Codex (`codex-task.sh investigate`) | Grep sweeps, cross-component traces or large files. If Codex is unavailable, give `fullstack-agents:bounded-extractor` an exact `FILES:` list and `REPORT:` schema. |
 | 3 | Codex implementer by default | Source changes, repairs and first drafts. |
-| 4 | `fullstack-agents:diff-reviewer` | Extra audit evidence on a saved diff: `LENS: security`, `ux` or `code`; on a saved plan or brief before dispatch: `LENS: plan`, with a `FILES:` list and a `REPORT:` line. Run lenses in parallel; verify every finding yourself. |
+| 4 | `fullstack-agents:diff-reviewer` (in-process) | Extra audit evidence on a saved diff: `LENS: security`, `ux` or `code`; on a saved plan or brief before dispatch: `LENS: plan`, with a `FILES:` list and a `REPORT:` line. Run lenses in parallel; verify every finding yourself. |
 | — | **You, personally** | Requirements, risk, planning, root cause, architecture, security, conflicting evidence, final diff, conclusion. Never delegated. |
+
+**Delegated labour runs as its own session, never inside yours.** Implementers and scans go
+through `codex-task.sh`, test runs and any other labour through `scripts/fsa-worker run --role
+<role|generic>`: each opens its own herdr tab in your session's workspace (headless outside herdr,
+or with `--headless`), with its own session id, scope card and dashboard entry. Only the read-only
+helpers (`bounded-extractor`, `diff-reviewer`, `web-researcher`) stay in-process Agent calls; the
+`worker-gate` hook refuses every other Agent-tool subagent, forks included (override
+`FSA_INPROCESS_AGENTS=1` only on the user's word).
 
 Never put a model in front of a question `grep` answers. Never ask a worker "why" — ask for a table
 of facts and decide yourself. Read what you conclude from, in bounded ranges.

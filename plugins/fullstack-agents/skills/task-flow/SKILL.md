@@ -9,8 +9,11 @@ Codex handles implementation, repairs, triage scans and first drafts by default.
 Select Claude Sonnet with `FSA_IMPLEMENTER=claude` or `/fullstack-agents:implementer claude`.
 `IMPLEMENTER:` in a brief wins over `FSA_IMPLEMENTER`. Opus leads, writes plans and briefs,
 reads diffs and logs, reviews the work and draws the conclusion.
-Batch tests and benchmarks into one `fullstack-agents:test-runner` Agent call per
-verification with `model: "haiku"`, exact `COMMANDS:` and a `LOGS:` directory.
+Batch tests and benchmarks into one test-runner worker session per verification
+(`scripts/fsa-worker run --role test-runner --prompt-file <file>`, Bash `run_in_background`),
+exact `COMMANDS:` and a `LOGS:` directory. Delegated labour always runs as its own
+session (its own herdr tab, session id and scope card); only bounded-extractor,
+diff-reviewer and web-researcher stay in-process Agent calls (`worker-gate` hook).
 Include database suites through the project's test script. Read the summary and failure
 lines from the saved logs yourself. A single quick compile or lint check may stay inline
 in Bash. The project's `CLAUDE.md` supplies bindings and wins over defaults.
@@ -115,7 +118,8 @@ Read these detailed guide sections when their condition applies:
   Frontend changes require the real first-paint trace; lists need list-loading
   rules. Performance complaints load the guide's sweep requirements first.
 - Wide reads: Scanning wide. Narrow before spending a model.
-- User requests Herdr: Visible workers; otherwise workers stay headless.
+- Worker sessions: Visible workers. Inside herdr every worker gets its own tab;
+  outside herdr it runs headless as its own session.
 - Intake/progress/replies: Reporting the phase; Working alongside other sessions.
   Chain team-board phase/step updates onto a command you already run, never a call
   of their own; `reply-classify` marks a reply needing the user. Locks cover only
@@ -135,17 +139,17 @@ sections still in context. Prose/code paths resolve beside this `SKILL.md`;
 Markdown links are relocated.
 
 - Line 12: Roles
-- Line 28: The size threshold
-- Line 59: Briefs
-- Line 162: Parallel implementation
-- Line 183: Visible workers (only when the user says "use herdr")
-- Line 201: Watching a run
-- Line 235: Auditing
-- Line 293: Scanning wide
-- Line 323: Cost discipline
-- Line 336: Reporting the phase
-- Line 374: Working alongside other sessions
-- Line 385: Project bindings
+- Line 30: The size threshold
+- Line 61: Briefs
+- Line 171: Parallel implementation
+- Line 192: Visible workers (worker sessions)
+- Line 208: Watching a run
+- Line 242: Auditing
+- Line 300: Scanning wide
+- Line 330: Cost discipline
+- Line 343: Reporting the phase
+- Line 381: Working alongside other sessions
+- Line 392: Project bindings
 
 ## Task list visible in the dashboard
 

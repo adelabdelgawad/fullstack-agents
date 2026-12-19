@@ -81,6 +81,10 @@ class CtoRouteTests(unittest.TestCase):
         self.assertIn(f"cto:{self.rid}", message)
         self.assertIn(ASK, message)
 
+    def test_live_worker_is_excluded_even_for_a_matching_scope(self):
+        self.card(SID_A, "ucm-templates", "templates list page and export", role="worker")
+        self.assertEqual("new", cto_route.route(ASK, scope_cards.list_cards())["decision"])
+
     def test_busy_match_or_two_close_matches_are_ambiguous(self):
         self.card(SID_A, "ucm-templates", "templates list page")
         self.assertEqual("ambiguous", cto_route.route(ASK, scope_cards.list_cards(), busy={SID_A})["decision"])

@@ -57,7 +57,17 @@ if "truncated" in modes:
 if engine == "codex":
     print("session id: 01a14614-0000-7000-8000-000000000001")
     print("reasoning effort: none")
-    if result is not None:
+    if result is not None and "exec" not in sys.argv:
+        # The interactive CLI leaves its final message in a rollout, which the dispatcher reads.
+        rollout = os.path.join(os.path.expanduser("~/.codex"), "sessions/2026/12/19/rollout-2026-12-19-fake-thread.jsonl")
+        os.makedirs(os.path.dirname(rollout), exist_ok=True)
+        answer = "```json\n" + json.dumps(result) + "\n```"
+        with open(rollout, "w") as f:
+            for row in ({"type": "session_meta", "payload": {"cwd": os.getcwd(), "id": "fake-thread"}},
+                        {"type": "event_msg", "payload": {"type": "user_message", "message": sys.argv[-1]}},
+                        {"type": "event_msg", "payload": {"type": "task_complete", "last_agent_message": answer}}):
+                print(json.dumps(row), file=f)
+    elif result is not None:
         out = sys.argv[sys.argv.index("-o") + 1]
         open(out, "w").write(json.dumps(result))
 elif engine == "claude":
@@ -98,7 +108,8 @@ class DispatchCase:
         for name in ("claude", "codex", "opencode"):
             write(self.base / "bin" / name, "#!" + sys.executable + "\n" + FAKE, 0o755)
         self.calls = self.base / "calls.jsonl"
-        env = {k: v for k, v in os.environ.items() if not k.startswith(("FSA_", "CLAUDE_CODE_SESSION"))}
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("FSA_", "CLAUDE_CODE_SESSION"))
+               and k not in ("HERDR_ENV", "HERDR_PANE_ID")}
         self.env = {**env, "HOME": str(self.home), "PATH": f"{self.base / 'bin'}{os.pathsep}{env['PATH']}",
                     "FSA_TEST_CALL": str(self.calls), "FSA_CODEX_ROOT": str(self.root),
                     "XDG_DATA_HOME": str(self.home / ".local/share")}

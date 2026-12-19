@@ -38,10 +38,11 @@ must cover. Every panelist gets the **same** prompt.
 
 ### 2. Take independent passes (blind)
 
-Dispatch **2–3 panelists in parallel**, each blind to the others, with the Agent
-tool in a single turn:
+Dispatch **2–3 panelists in parallel**, each blind to the others, as worker
+sessions in a single turn (`scripts/fsa-worker run --role generic --model <model>
+--prompt-file <file>`, each a Bash call with `run_in_background`):
 
-- **Zero-setup default:** independent Claude subagents. Use **Opus** panelists for
+- **Zero-setup default:** independent Claude worker sessions. Use **Opus** panelists for
   the hardest calls; mixing one **Sonnet** panelist adds reasoning diversity.
 - Vary the lens, not the question, to harvest genuine diversity — e.g. one panelist
   reasons correctness-first, one risk/failure-first, one simplicity/maintainability-first.

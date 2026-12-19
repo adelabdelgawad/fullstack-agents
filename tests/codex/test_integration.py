@@ -28,7 +28,8 @@ def run(command, **kwargs):
     return subprocess.run(command, capture_output=True, text=True, **kwargs)
 
 
-LEAKED_SESSION_ENV_VARS = ("CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID", "CLAUDE_PID", "CODEX_THREAD_ID", "FSA_ROLE")
+LEAKED_SESSION_ENV_VARS = ("CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID", "CLAUDE_PID", "CODEX_THREAD_ID", "FSA_ROLE",
+                           "HERDR_ENV", "HERDR_PANE_ID")
 
 
 def clean_env(**overrides):
@@ -1102,7 +1103,7 @@ class ClaudeLauncherTests(unittest.TestCase):
         write(self.bin / "claude", '#!/bin/sh\necho called >> "$FSA_TEST_CALL"\n')
         (self.bin / "claude").chmod(0o755)
         self.call = base / "call.txt"
-        self.env = {**os.environ, "HOME": str(self.home), "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
+        self.env = {**clean_env(), "HOME": str(self.home), "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
                     "FSA_TEST_CALL": str(self.call), "CLAUDE_CONFIG_DIR": str(base / "claude")}
         self.env.pop("FSA_CLASSIFIER_CMD", None)
 
@@ -1171,7 +1172,8 @@ class ClaudeImplementerTests(unittest.TestCase):
         write(self.home / ".bashrc", "alias cc='claude --dangerously-skip-permissions'\n")
         self.call = base / "call.json"
         # The calling session's FSA_* (e.g. FSA_SESSION_PIN) would re-execute an installed release instead of this tree.
-        inherited = {k: v for k, v in os.environ.items() if not k.startswith(("FSA_", "CLAUDE_CODE_SESSION"))}
+        inherited = {k: v for k, v in os.environ.items() if not k.startswith(("FSA_", "CLAUDE_CODE_SESSION"))
+                     and k not in ("HERDR_ENV", "HERDR_PANE_ID")}
         self.env = {**inherited, "HOME": str(self.home), "PATH": f"{base / 'bin'}{os.pathsep}{os.environ['PATH']}",
                     "FSA_TEST_CALL": str(self.call), "FSA_CODEX_ROOT": str(self.root),
                     "FSA_CODEX_RUNS_DIR": str(base / "runs")}
@@ -1256,7 +1258,7 @@ open(sys.argv[sys.argv.index("-o") + 1], "w").write(json.dumps({"summary": "done
         allow = allow_file or Path(self.case.name) / "allow"
         if allow_file is None:
             allow.write_text("app.py\nsrc/[id]/page.tsx\n")
-        env = {**os.environ, "FSA_IMPLEMENTER_ROOT": str(self.root), "FSA_ALLOWED_PATHS_FILE": str(allow)}
+        env = clean_env(FSA_IMPLEMENTER_ROOT=str(self.root), FSA_ALLOWED_PATHS_FILE=str(allow))
         return run([sys.executable, "-I", str(self.SCRIPTS / "lib/allowed-paths-fence")],
                    input=json.dumps({"tool_name": tool, "tool_input": {"file_path": path}}), env=env)
 

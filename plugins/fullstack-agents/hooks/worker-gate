@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+source "$(dirname "$0")/lib.sh"
+
+[ "${FSA_INPROCESS_AGENTS:-}" = 1 ] && exit 0
+json_fields "$(cat)" tool_input.subagent_type cwd
+case "${JSON_FIELDS[0]}" in
+  fullstack-agents:bounded-extractor|fullstack-agents:diff-reviewer|fullstack-agents:web-researcher|claude-code-guide|statusline-setup|web-fetch)
+    exit 0 ;;
+esac
+
+refuse_bad_conf() {
+  echo '[fullstack-agents] BLOCKED: invalid .claude/fsa-team.conf value for worker_sessions.' >&2
+  exit 2
+}
+
+plugin=$(cd "$(dirname "$0")/.." && pwd)
+root=$(git -C "${JSON_FIELDS[1]:-${CLAUDE_PROJECT_DIR:-$PWD}}" rev-parse --show-toplevel 2>/dev/null) ||
+  root="${CLAUDE_PROJECT_DIR:-${JSON_FIELDS[1]:-$PWD}}"
+setting=$(python3 -I "$plugin/scripts/lib/team_conf.py" get "$root" worker_sessions 2>/dev/null)
+[ "$?" = 3 ] && refuse_bad_conf
+[ "$setting" = off ] && exit 0
+
+cat >&2 <<EOF
+[fullstack-agents] BLOCKED: delegated work needs its own session.
+For tests and generic work use Bash with run_in_background=true:
+  "$plugin/scripts/fsa-worker" run --role test-runner|generic|… --prompt-file <file>
+For scans and edits use "$plugin/scripts/codex-task.sh" investigate|implement <brief>.
+Read-only helpers allowed in-process include fullstack-agents:bounded-extractor,
+fullstack-agents:diff-reviewer, fullstack-agents:web-researcher, claude-code-guide, statusline-setup and web-fetch.
+Only on the user's explicit instruction set FSA_INPROCESS_AGENTS=1 or worker_sessions=off.
+EOF
+exit 2

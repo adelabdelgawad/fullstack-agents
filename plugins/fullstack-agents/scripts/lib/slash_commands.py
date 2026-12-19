@@ -19,8 +19,8 @@ BUILTIN = {
 DESCRIPTION_MAX = 140
 
 
-def _frontmatter(path):
-    """`name` and `description` from a Markdown file's YAML front matter (simple one-line values only)."""
+def _frontmatter(path, keys=("name", "description")):
+    """Selected one-line values from a Markdown file's YAML front matter."""
     try:
         lines = Path(path).read_text(errors="replace").splitlines()[:40]
     except OSError:
@@ -32,7 +32,7 @@ def _frontmatter(path):
         if line.strip() == "---":
             break
         key, _, value = line.partition(":")
-        if key.strip() in ("name", "description") and value.strip():
+        if key.strip() in keys and value.strip():
             out[key.strip()] = value.strip().strip("\"'")
     return out
 
