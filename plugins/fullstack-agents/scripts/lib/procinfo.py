@@ -76,6 +76,18 @@ def start_time(pid):
     return round(_ask(pid, "create_time") * 1000)
 
 
+def started_at(pid):
+    """Wall-clock start in epoch seconds; None when unreadable."""
+    try:
+        if _has_proc():
+            boot = next(int(line.split()[1]) for line in (PROC / "stat").read_text().splitlines()
+                        if line.startswith("btime "))
+            return boot + int(_stat_fields(pid)[19]) / os.sysconf("SC_CLK_TCK")
+        return float(_ask(pid, "create_time"))
+    except (OSError, ValueError, IndexError, StopIteration):
+        return None
+
+
 def parent(pid):
     """Parent pid, or None when the process is gone or unreadable."""
     try:

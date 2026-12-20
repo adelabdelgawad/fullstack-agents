@@ -72,6 +72,15 @@ class LivenessTests(unittest.TestCase):
         code, message = liveness.release(self.runs, "r3", confirm=True)
         self.assertEqual(code, 2, message)
 
+    def test_executors_started_long_after_completion_serve_a_later_session(self):
+        self.record("r9", sid="0000-r9")
+        record = self.rollout("0000-r9", complete=True)
+        finished = time.time() - 3600
+        os.utime(record, (finished, finished))
+        self.spawn(["bash", "-c", 'sleep 30 & exec -a codex-code-mode-host sleep 30'], cwd=self.case.root)
+        self.assertEqual(self.state("r9"), "stopped")
+        self.assertEqual(liveness.release(self.runs, "r9", confirm=False)[0], 0)
+
     def rollout(self, sid, complete):
         path = Path(os.environ["CODEX_HOME"]) / "sessions/2026/10/18" / f"rollout-2026-10-18T00-00-00-{sid}.jsonl"
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -79,6 +88,7 @@ class LivenessTests(unittest.TestCase):
         if complete:
             lines.append('{"type":"event_msg","payload":{"type":"task_complete"}}')
         path.write_text("\n".join(lines) + "\n")
+        return path
 
     def test_codex_completion_record_and_no_processes_mean_stopped(self):
         self.record("r4", sid="0000-r4")

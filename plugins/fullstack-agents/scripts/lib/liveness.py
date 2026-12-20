@@ -13,6 +13,13 @@ import procinfo  # noqa: E402
 
 # Codex may run tool commands through a shared app-server and code-mode host instead of the exec process.
 DELEGATES = ("codex-code-mode-host", "app-server")
+# An executor first seen this long after the engine recorded completion serves a later session, not the run.
+LATE_EXECUTOR_GRACE = 600
+
+
+def _started_after(pid, moment):
+    start = procinfo.started_at(pid)
+    return start is not None and start > moment
 
 
 def _read(path, mode="r"):
@@ -116,6 +123,21 @@ def claude_completed(log):
     return any('"type":"result"' in line or '"type": "result"' in line for line in text.splitlines())
 
 
+def finished_at(meta, runs, run_id):
+    """Epoch seconds of the engine's completion record (rollout or exit file); None when unknown."""
+    records = []
+    if meta.get("engine") == "codex" and meta.get("engine_session_id"):
+        home = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex"))
+        records = sorted(home.glob(f"sessions/*/*/*/rollout-*{meta['engine_session_id']}*.jsonl"))[-1:]
+    records.append(Path(runs) / f"{run_id}.engine_exit")
+    for record in records:
+        try:
+            return record.stat().st_mtime
+        except OSError:
+            continue
+    return None
+
+
 def engine_completed(meta, runs, run_id):
     engine, sid = meta.get("engine"), meta.get("engine_session_id")
     if engine == "codex":
@@ -138,12 +160,15 @@ def run_state(runs, run_id):
     hits, delegated, unreadable = editing_processes(run_id, root, meta.get("runner_pgid"), meta.get("engine", ""))
     if hits:
         return {"state": "running", "processes": hits, "reasons": ["processes carry the run marker or group"]}
+    done = engine_completed(meta, runs, run_id)
+    end = finished_at(meta, runs, run_id) if done else None
+    if end is not None:
+        delegated = [pid for pid in delegated if not _started_after(pid, end + LATE_EXECUTOR_GRACE)]
     reasons = []
     if delegated:
         reasons.append(f"delegated executor processes under the root: {delegated}")
     if unreadable:
         reasons.append(f"{unreadable} process(es) under the root hide their environment")
-    done = engine_completed(meta, runs, run_id)
     if done is None:
         reasons.append("engine completion record unavailable")
     elif not done:

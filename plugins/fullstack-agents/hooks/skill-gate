@@ -52,8 +52,16 @@ root = root or os.getcwd()
 if path.endswith(".md") or "/.codex-briefs/" in path:
     text = after()
     lines = text.splitlines()
-    out, grab = [], False
+    out, grab, fence = [], False, None
     for line in lines:
+        # A fenced example in a guide is documentation, never a brief.
+        f = re.match(r"^\s*(```|~~~)", line)
+        if f:
+            fence = None if fence == f.group(1) else (fence or f.group(1))
+            grab = False
+            continue
+        if fence:
+            continue
         m = re.match(r"^\s*ALLOWED_PATHS:\s*(.*)$", line)
         if m:
             grab = True

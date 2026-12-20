@@ -78,6 +78,15 @@ r=$(python3 -c 'import json,sys; print(json.dumps({"tool_name":"Write","transcri
 r=$(python3 -c 'import json,sys; print(json.dumps({"tool_name":"Write","transcript_path":sys.argv[2],"tool_input":{"file_path":sys.argv[1],"content":"x"}}))' "$proj/src/frontend/features/x/items-table.tsx" "$transcript" | (cd "$proj" && FSA_SKIP_SKILL_GATE=1 bash "$gate" >/dev/null 2>&1); echo $?)
 [ "$r" = 0 ] && ok "the off switch disables the gate" || bad "the off switch disables the gate"
 [ "$(run_gate Write "$proj/notes.md" "plain notes")" = 0 ] && ok "markdown without ALLOWED_PATHS is not a brief" || bad "markdown without ALLOWED_PATHS is not a brief"
+guide='# Guide
+```text
+PLAN: none
+ALLOWED_PATHS:
+- src/frontend/features/x/items-table.tsx
+```'
+[ "$(run_gate Write "$proj/skills/SKILL.md" "$guide")" = 0 ] && ok "a fenced example brief in a guide is not gated" || bad "a fenced example brief in a guide is not gated"
+[ "$(run_gate Write "$proj/.codex-briefs/c.md" "$guide
+$brief")" = 2 ] && ok "a real brief after a fenced example is still gated" || bad "a real brief after a fenced example is still gated"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
