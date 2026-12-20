@@ -114,6 +114,50 @@ def post(payload):
         print(json.dumps(output))
 
 
+ROUTING = ("Codex leads: reuse the cached scan and skills, route by service/lane, search before bounded reads. Follow "
+           "fullstack-agents-task-flow: investigate, plan, implement, validate, bounded read-only Opus audit, scoped Codex "
+           "repair. For implementation, record actual phase transitions with scripts/phase.py from this bundle and register a "
+           "repository Markdown task list with scripts/tasks.py and update statuses for the dashboard Tasks section; complete "
+           "only when the work is done. Do not add approval rounds for already authorized work. Batch independent reads into "
+           "one call; start every spawn_agent worker with fork_turns \"none\" and a self-contained brief.")
+
+# Fraction of the model window past which each prompt carries the context-budget note.
+BUDGET_SHARE = 0.5
+TAIL_BYTES = 4 << 20
+
+
+def context_usage(transcript):
+    """(input tokens of the last model call, context window) from a Codex rollout tail; None when unrecorded."""
+    try:
+        with open(transcript, "rb") as handle:
+            handle.seek(0, os.SEEK_END)
+            handle.seek(max(0, handle.tell() - TAIL_BYTES))
+            lines = handle.read().splitlines()
+    except (OSError, TypeError):
+        return None
+    for line in reversed(lines):
+        if b'"token_count"' not in line:
+            continue
+        try:
+            info = json.loads(line)["payload"]["info"]
+            return info["last_token_usage"]["input_tokens"], info["model_context_window"]
+        except (ValueError, KeyError, TypeError):
+            continue
+    return None
+
+
+def budget_note(transcript):
+    usage = context_usage(transcript)
+    if not usage or not usage[1] or usage[0] < usage[1] * BUDGET_SHARE:
+        return ""
+    used, window = usage[0] // 1000, usage[1] // 1000
+    return (f"Context budget: this session already carries {used}k of {window}k tokens, and every tool call re-sends "
+            "all of it. If this prompt starts a new deliverable or topic, write a checkpoint with scripts/tasks.py "
+            "checkpoint and ask the user to continue in a fresh session before doing the work. If it continues the "
+            "current deliverable, put several reads in one call and give wide reads to a spawn_agent worker with "
+            "fork_turns \"none\".")
+
+
 IMPLEMENTER = ("Fullstack Agents: this is a dispatched implementer run (FSA_ROLE=implementer). Follow the implementer "
                "contract and brief in the prompt; the Codex-led workflow, phases, task lists and audits do not apply.")
 
@@ -148,9 +192,11 @@ def main():
             guard().record_prompt(payload)
             if any(marker in prompt for marker in ("SYSTEM NOTIFICATION - NOT USER INPUT", "<task-notification>")):
                 return 0
-            if len(prompt.split()) < 6:
-                return 0
-            context("UserPromptSubmit", "Codex leads: reuse the cached scan and skills, route by service/lane, search before bounded reads. Follow fullstack-agents-task-flow: investigate, plan, implement, validate, bounded read-only Opus audit, scoped Codex repair. For implementation, record actual phase transitions with scripts/phase.py from this bundle and register a repository Markdown task list with scripts/tasks.py and update statuses for the dashboard Tasks section; complete only when the work is done. Do not add approval rounds for already authorized work.")
+            notes = [note for note in (budget_note(payload.get("transcript_path")),) if note]
+            if len(prompt.split()) >= 6:
+                notes.insert(0, ROUTING)
+            if notes:
+                context("UserPromptSubmit", "\n\n".join(notes))
         elif mode == "post":
             post(payload)
         elif mode == "stop":

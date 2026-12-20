@@ -71,13 +71,21 @@ prompt. `FSA_STOP_GUARD=off` disables it.
 Keep sessions short-lived: one deliverable per session. When the context passes
 about half the window, write a checkpoint with `scripts/tasks.py checkpoint`
 (state, decisions, evidence paths, next step) and continue from a fresh session rather
-than carrying a 200k+ token history into every step. A failing or timing-out
+than carrying a 200k+ token history into every step. Past that point the prompt
+hook adds a context-budget note to every prompt; a new topic then starts in a fresh
+session, never on top of the old history. A failing or timing-out
 check is measured before it is rerun: read the retained state, logs and timings
 (for SQL, the plan with `EXPLAIN ANALYZE`), then form one hypothesis; rerun once
 at most without new evidence. Run at most two parallel workers.
 
 ## Token discipline
 
+- Every tool call re-sends the whole conversation, so cost is calls times
+  context size. Put independent reads and searches in one call; past about 100k
+  of context, give wide reads to a worker instead of reading range by range.
+- Start every `spawn_agent` worker with `fork_turns: "none"` and a self-contained
+  brief (the task-flow worker brief format). The default `all` copies the lead's
+  entire history into the worker before it does anything.
 - Search with `rg` first. Read specific ranges (at most 200 source lines per
   call by default) and representative examples. Large skill guides have section
   indexes; read the relevant requirements before their examples.

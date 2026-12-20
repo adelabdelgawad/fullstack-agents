@@ -21,7 +21,8 @@ Read the bundle's `AGENTS.md` for runtime bindings and token discipline.
    Existing authorization permits continuing; do not add approval round trips.
 3. **Implement.** Edit a coherent change directly within the project's enforced
    budget; project risk paths and write allowlists win. File count alone does not
-   require another worker. Use a native Codex role or `scripts/worker.py` when
+   require another worker. Use a native Codex role (`spawn_agent` with
+   `fork_turns: "none"` and a self-contained brief) or `scripts/worker.py` when
    delegation is authorized and an independent unit improves throughput. Codex workers return evidence; the lead retains
    ownership. Do not dispatch the original Claude-first `codex-task.sh` here. For
    a bare-metal binding, work directly in the existing bound development checkout
