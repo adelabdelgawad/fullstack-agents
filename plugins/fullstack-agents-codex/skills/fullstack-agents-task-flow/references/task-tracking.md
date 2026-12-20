@@ -8,7 +8,6 @@ Use the bundled helper to initialize, bind or update the file. Codex runs `pytho
 python3 scripts/tasks.py init --root /absolute/project --file docs/tasks/example.md --title "Example implementation" --task 'T01|in_progress|Inspect existing behavior|Trace the failing case' --task 'T02|pending|Implement and verify|'
 python3 scripts/tasks.py set --root /absolute/project --file docs/tasks/example.md --id T01 --status in_progress --owner lead --activity 'Tracing the failing case' --active-for 120
 python3 scripts/tasks.py set --root /absolute/project --file docs/tasks/example.md --id T01 --status in_progress --active-for 0 --activity 'Waiting for the worker result'
-python3 scripts/tasks.py set --root /absolute/project --file docs/tasks/example.md --id T01 --status done --active-for 0 --note 'Reproduced; required checks passed; evidence saved in the task file'
 python3 scripts/tasks.py bind --root /absolute/project --file docs/tasks/example.md
 ```
 
@@ -47,6 +46,31 @@ Update the file when work starts, finishes, blocks or changes scope, including a
 After wiring a task file or changing dashboard support, verify the live session shows it and invite the user to check the dashboard UI. Do not claim a dashboard update based only on a file write.
 
 The dashboard renders task status as an icon with an accessible name and hover label. Owner/activity text stays visible; progress and expiring execution counts remain separate.
+
+## Delivery against the original request
+
+For implementation, use v2. Legacy rows track progress only. Upgrade and reopen historical done rows for evidence.
+Before edits, use `accept` below then `delivery --input map.json` with the same root and file.
+Use one entry per approved requirement or decision, covering every criterion. Example
+
+```json
+{"retry":{"source":"R42","quote":"Redial the same enrollment","row":"T02","criterion":"AC1","implementation":["src/call.py"],"proof":{"e2e":{"check":"C1","observed":"E2E PASS same enrollment, two attempts"}}}}
+```
+
+Use captured request IDs or a complete verbatim approved Markdown source (`file:requests.md`) if capture is unavailable.
+Exclude secrets from shared audit material. Keep source and ledger accessible on resume. Give workers IDs, decisions
+and acceptance scenarios. Prefer the simplest design meeting all requirements. Stop before a material deviation.
+Rebind changes only with `--approval R43 --reason "exact decision"` from later user approval naming changed IDs.
+List each applicable frontend, backend, database, configuration and runtime layer. Run actual checks via
+`check run`. Match exact log lines. End-to-end checks emit `E2E PASS <scenario>` only after asserting real identities,
+conditions and outcomes. Never relabel mocks or print a success marker as a substitute.
+
+Run `delivery` to produce the review packet. One independent review checks originals, actual source and observations.
+Use the host's handoff or diff-reviewer. Import `delivery --review <handoff.json or diff-reviewer subagent .jsonl>` and retain the review artifacts
+through completion. Then set done and complete the phase.
+A baseline, waiver, skipped row or unavailable audit cannot prove delivery. Recheck after changes. Report per ID
+what was implemented, tested and independently verified. Claim deployment or production readiness only with corresponding
+`deployed` or `production-ready` evidence. Disclose assumptions, deviations, failed tests, limits and remaining work.
 
 ## Format v2
 

@@ -425,7 +425,7 @@ def main():
                 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib"))
                 import task_tracking
                 import stop_guard
-                refusal = stop_guard.phase_complete_refusal(task_tracking.load_tasks(sid, os.getcwd()))
+                refusal = stop_guard.phase_complete_refusal(task_tracking.load_tasks(sid, os.getcwd()), sid)
                 if refusal:
                     print(f"team-board: cannot complete: {refusal}", file=sys.stderr)
                     return 2

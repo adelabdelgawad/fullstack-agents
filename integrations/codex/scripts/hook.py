@@ -136,7 +136,8 @@ def main():
         if os.environ.get("FSA_ROLE") == "implementer":
             return implementer_hook(mode, payload)
         if mode == "start":
-            launcher = launcher_hint()
+            resume = guard().continuation_line(payload.get("session_id"), payload.get("cwd"))
+            launcher = launcher_hint() + ("\n" + resume if resume else "")
             profile = policy_addition(payload.get("cwd", os.getcwd()))
             if payload.get("source") in {"resume", "compact"}:
                 context("SessionStart", f"Fullstack Agents bundle: {BUNDLE}. Reuse cached profiles and loaded skill sections. Codex leads; Claude audits bounded diffs and returns repair scope. Resume fullstack-agents-task-flow; preserve existing authorization and run required checks." + launcher + profile)
@@ -149,14 +150,14 @@ def main():
                 return 0
             if len(prompt.split()) < 6:
                 return 0
-            context("UserPromptSubmit", "Codex leads: reuse the cached scan and skills, route by service/lane, search before bounded reads. Follow fullstack-agents-task-flow: investigate, plan, implement, validate, bounded read-only Opus audit, scoped Codex repair. Record actual phase transitions with scripts/phase.py from this bundle. For multi-step implementation, maintain and register a repository Markdown task list with scripts/tasks.py and update statuses for the dashboard Tasks section; complete only when the work is done. Do not add approval rounds for already authorized work.")
+            context("UserPromptSubmit", "Codex leads: reuse the cached scan and skills, route by service/lane, search before bounded reads. Follow fullstack-agents-task-flow: investigate, plan, implement, validate, bounded read-only Opus audit, scoped Codex repair. For implementation, record actual phase transitions with scripts/phase.py from this bundle and register a repository Markdown task list with scripts/tasks.py and update statuses for the dashboard Tasks section; complete only when the work is done. Do not add approval rounds for already authorized work.")
         elif mode == "post":
             post(payload)
         elif mode == "stop":
             reason = guard().decide(payload.get("session_id"), payload.get("cwd"),
                                     payload.get("last_assistant_message"), "codex")
             if reason:
-                print(json.dumps({"decision": "block", "reason": reason}))
+                print(json.dumps(reason if isinstance(reason, dict) else {"decision": "block", "reason": reason}))
         else:
             raise ValueError("unknown hook mode")
     except (ValueError, OSError, KeyError, IndexError, TypeError, ImportError) as error:

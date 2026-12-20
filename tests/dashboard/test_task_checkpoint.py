@@ -360,7 +360,7 @@ class CliAdoptCloseTests(RepoTestCase):
         codes = [child.returncode for child in children]
         self.assertEqual(sorted(codes), [0, 2], outcomes)
 
-    def test_close_refused_with_open_rows_then_completes_and_sets_checkpoint_status(self):
+    def test_close_refused_with_open_or_unverified_rows(self):
         self.bind("owner-session")
         input_path = self.write_input(payload())
         self.invoke("checkpoint", "--root", str(self.root), "--file", "TASKS.md",
@@ -370,12 +370,12 @@ class CliAdoptCloseTests(RepoTestCase):
         self.invoke("set", "--root", str(self.root), "--file", "TASKS.md", "--session", "owner-session",
                     "--id", "T1", "--status", "done")
         completed = self.invoke("close", "--root", str(self.root), "--file", "TASKS.md", "--session", "owner-session")
-        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertIn("legacy status is not verification", completed.stderr)
         text = self.path.read_text()
         loaded, error = checkpoint.load_checkpoint(text)
         self.assertIsNone(error)
-        self.assertEqual(loaded["status"], "completed")
-        self.assertTrue(json.loads(ownership._record_path(self.root, self.path).read_text())["released_at"])
+        self.assertNotEqual(loaded["status"], "completed")
+        self.assertFalse(json.loads(ownership._record_path(self.root, self.path).read_text())["released_at"])
 
     def test_close_keeps_original_verification_fingerprint(self):
         self.bind("owner-session")
@@ -388,10 +388,10 @@ class CliAdoptCloseTests(RepoTestCase):
         self.invoke("set", "--root", str(self.root), "--file", "TASKS.md", "--session", "owner-session",
                     "--id", "T1", "--status", "done")
         completed = self.invoke("close", "--root", str(self.root), "--file", "TASKS.md", "--session", "owner-session")
-        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertIn("legacy status is not verification", completed.stderr)
         after, _ = checkpoint.load_checkpoint(self.path.read_text())
         self.assertEqual(after["verification"][0]["fingerprint"], before_fingerprint)
-        self.assertNotEqual(after["identity"]["head"], before["identity"]["head"])
+        self.assertEqual(after["identity"]["head"], before["identity"]["head"])
 
     def test_close_refused_for_non_owner_session(self):
         self.bind("owner-session")
@@ -412,7 +412,7 @@ class CliAdoptCloseTests(RepoTestCase):
         self.assertNotEqual(refused.returncode, 0)
         self.assertEqual(self.path.read_bytes(), before)
 
-    def test_close_deletes_parked_records_naming_this_file(self):
+    def test_refused_close_preserves_parked_records(self):
         self.bind("owner-session")
         self.invoke("set", "--root", str(self.root), "--file", "TASKS.md", "--session", "owner-session",
                     "--id", "T1", "--status", "done")
@@ -421,8 +421,8 @@ class CliAdoptCloseTests(RepoTestCase):
         parked = parked_dir / "9-9.json"
         parked.write_text(json.dumps({"old_session": "owner-session", "file": str(self.path)}))
         result = self.invoke("close", "--root", str(self.root), "--file", "TASKS.md", "--session", "owner-session")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertFalse(parked.exists())
+        self.assertIn("legacy status is not verification", result.stderr)
+        self.assertTrue(parked.exists())
 
 
 if __name__ == "__main__":

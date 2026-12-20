@@ -21,14 +21,13 @@ in Bash. The project's `CLAUDE.md` supplies bindings and wins over defaults.
 ## Light path and full path
 
 Pick the path at intake and say which in one line. **Light** is the default for:
-a question; web or documentation research; a direct edit within the project's
-`edit_budget`, outside every carve-out, with known sites and a focused check.
+questions and read-only research without implementation or release claims.
 On the light path, skip the task ledger, `fsa-usage` calls and detailed guide.
 A single focused check may run inline. Tee its output to a log. Skip manual
 `team-board` calls (the `reply-classify` Stop hook marks a waiting reply). Lane
 skills, the evidence rules and the audit of your own diff still apply.
 
-Escalate to **full** the moment any of these holds: a delegated implementer or
+Use **full** for all implementation. Escalate the moment any of these holds: a delegated implementer or
 parallel workers; a carve-out path; more files than the budget; a migration,
 deploy, service reload or production action; a wire-contract or ownership change;
 another session working on the same paths; or the user asks for tracking. The
@@ -154,9 +153,11 @@ Markdown links are relocated.
 ## Task list visible in the dashboard
 
 For full-path multi-step implementation, create and register (bind) a dedicated repository Markdown task file at
-intake, as soon as the path is full and before the first investigation, brief or dispatch, so the user's work items
+intake (also for single edits), as soon as the path is full and before the first investigation, brief or dispatch, so the user's work items
 show from the start; update task statuses as work changes, and verify the live session Tasks section. Read
 [task tracking](references/task-tracking.md) for the helper, format and completion rules.
+Before edits bind original decisions with `delivery --input`. Give the existing diff-reviewer one DELIVERY packet
+with source and actual scenario evidence. Import its independent verdict with `delivery --review` before final done.
 Keep one row per deliverable; repairs and checks stay in that row until its checks and audit pass,
 never a follow-up row and never one row per phase (its "Granularity and update cadence"). A brief's `TASK: <ledger.md>#<ROW-ID>` line lets the dispatcher update that row.
 Claude Code's built-in task tools (`TaskCreate`/`TaskUpdate`) also show on the dashboard and hold the turn when no

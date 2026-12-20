@@ -425,17 +425,21 @@ class CLITests(unittest.TestCase):
                 args = json.loads(self.call.read_text())["args"]
                 self.assertEqual(args[args.index("--model") + 1], expected)
 
-    def test_phase_cli_records_complete_flow_without_calling_a_model(self):
+    def test_phase_cli_requires_registered_evidence_without_calling_a_model(self):
         state = Path(self.scratch.name) / "flow-state"
         env = {**self.env, "CODEX_THREAD_ID": "lead-session"}
         for phase in ("investigate", "plan", "implement", "validate", "audit", "complete"):
             result = run([sys.executable, str(self.bundle / "scripts/phase.py"),
                           "--root", str(self.root), "--phase", phase, "--state-dir", str(state)], env=env)
-            self.assertEqual(result.returncode, 0, result.stderr)
+            if phase == "complete":
+                self.assertIn("no registered evidence ledger", result.stderr)
+                self.assertNotEqual(result.returncode, 0)
+            else:
+                self.assertEqual(result.returncode, 0, result.stderr)
         record = json.loads((state / "lead-session.json").read_text())
-        self.assertEqual((record["lead"], record["auditor"], record["phase"]), ("codex", "opus", "complete"))
+        self.assertEqual((record["lead"], record["auditor"], record["phase"]), ("codex", "opus", "audit"))
         self.assertEqual([e["phase"] for e in record["history"]],
-                         ["investigate", "plan", "implement", "validate", "audit", "complete"])
+                         ["investigate", "plan", "implement", "validate", "audit"])
         self.assertFalse(self.call.exists())
 
     def test_task_tracking_reference_is_bundled_and_its_skill_link_resolves(self):
@@ -467,13 +471,14 @@ class CLITests(unittest.TestCase):
         ledger = self.root / "docs/tasks/work.md"
         ledger.write_text(ledger.read_text().replace("| T01 | in_progress |", "| T01 | done |"))
         result = run([*cmd, "--phase", "complete"], env=env)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("unverified delivery", result.stderr)
         (self.root / "docs/tasks/work.md").unlink()
         result = run([*cmd, "--phase", "complete"], env=env)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("ledger is invalid", result.stderr)
 
-    def test_phase_completion_refuses_verifying_and_accepts_terminal_rows(self):
+    def test_phase_completion_refuses_verifying_and_skipped_rows(self):
         env = {**self.env, "CODEX_THREAD_ID": "verify-lead", "FSA_TASKS_DIR": str(Path(self.scratch.name) / "verify-registry")}
         tasks = self.bundle / "scripts/tasks.py"
         result = run([sys.executable, str(tasks), "init", "--root", str(self.root), "--file", "docs/tasks/verify.md",
@@ -490,7 +495,8 @@ class CLITests(unittest.TestCase):
         ledger = self.root / "docs/tasks/verify.md"
         ledger.write_text(ledger.read_text().replace("| T1 | verifying |", "| T1 | done |"))
         result = run([*command, "--phase", "complete"], env=env)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("unverified delivery", result.stderr)
 
     def test_phase_completion_guard_covers_canonical_in_progress_and_activity_metadata(self):
         env = {**self.env, "CODEX_THREAD_ID": "active-lead", "FSA_TASKS_DIR": str(Path(self.scratch.name) / "active-registry")}
@@ -514,9 +520,10 @@ class CLITests(unittest.TestCase):
         ledger = self.root / "docs/tasks/active.md"
         ledger.write_text(ledger.read_text().replace("| T1 | in_progress |", "| T1 | done |"))
         result = run([*command, "--phase", "complete"], env=env)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("unverified delivery", result.stderr)
         record = json.loads((state / "active-lead.json").read_text())
-        self.assertEqual((record["phase"], record["task_tracking"]["completed"]), ("complete", 1))
+        self.assertEqual((record["phase"], record["task_tracking"]["completed"]), ("implement", 0))
 
     def test_phase_completion_matches_team_board_for_a_v2_waiting_external_ledger(self):
         env = {**self.env, "CODEX_THREAD_ID": "ext-lead", "FSA_TASKS_DIR": str(Path(self.scratch.name) / "ext-registry")}
@@ -544,7 +551,8 @@ class CLITests(unittest.TestCase):
                       "--id", "T1", "--status", "skipped"], env=env)
         self.assertEqual(result.returncode, 0, result.stderr)
         result = run([*command, "--phase", "complete"], env=env)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("unverified delivery", result.stderr)
 
     def test_tasks_init_refuses_to_guess_between_codex_and_a_stale_claude_session(self):
         env = {**self.env, "CODEX_THREAD_ID": "tracked-lead", "CLAUDE_CODE_SESSION_ID": "stale-claude",
@@ -567,7 +575,7 @@ class CLITests(unittest.TestCase):
         record = report("validate", "--check", "unit checks passed", "--check", "diff clean",
                         "--summary", "Finished", "--auditor-model", "custom-auditor")
         self.assertEqual(record["auditor"], "custom-auditor")
-        record = report("complete")
+        record = report("audit")
         self.assertEqual(record["checks"], ["unit checks passed", "diff clean"])
         self.assertEqual(record["summary"], "Finished")
         self.assertEqual(record["auditor"], "sonnet")

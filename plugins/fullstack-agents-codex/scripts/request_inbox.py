@@ -529,6 +529,13 @@ def cmd_link(args, root):
 def cmd_done(args, root):
     if args.dropped and not (args.reason and args.reason.strip()):
         raise ValueError("--dropped requires --reason")
+    entry = _fold(coordination_log.read(root)["events"]).get(args.id)
+    if not args.dropped and entry and entry["linked_rows"] and entry["class"] not in ("answer", "status"):
+        import delivery
+        import task_tracking
+        refusal = delivery.refusal(task_tracking.load_tasks(args.session, root), args.session)
+        if refusal:
+            raise ValueError(refusal)
     if not args.dropped and _in_cto_folder(root):
         import cto_delivery
         cto_delivery.refuse_close(coordination_log.read(root)["events"], args.id)

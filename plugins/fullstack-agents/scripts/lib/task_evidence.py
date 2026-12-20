@@ -51,13 +51,13 @@ def has_block(text):
 def _validate_block(payload):
     if not isinstance(payload, dict) or payload.get("schema") != SCHEMA:
         raise ValueError("Evidence block has an invalid schema")
-    if not set(payload).issubset({"schema", "deliverables", "baselines", "runs"}):
+    if not set(payload).issubset({"schema", "deliverables", "baselines", "runs", "delivery"}):
         raise ValueError("Evidence block has unknown keys")
     deliverables, baselines, runs = (payload.get("deliverables", {}), payload.get("baselines", {}),
                                       payload.get("runs", {}))
     if not all(isinstance(value, dict) for value in (deliverables, baselines, runs)):
         raise ValueError("Evidence block sections must be objects")
-    return {"schema": SCHEMA, "deliverables": deliverables, "baselines": baselines, "runs": runs}
+    return {**payload, "schema": SCHEMA, "deliverables": deliverables, "baselines": baselines, "runs": runs}
 
 def load_block(text):
     """Always returns a well-shaped dict; a missing block is an empty one. Malformed is a clear error."""
@@ -80,6 +80,8 @@ def load_block(text):
 def render_block(block):
     body = {"schema": SCHEMA, "deliverables": block.get("deliverables", {}),
             "baselines": block.get("baselines", {}), "runs": block.get("runs", {})}
+    if "delivery" in block:
+        body["delivery"] = block["delivery"]
     text = json.dumps(body, indent=2, sort_keys=True, ensure_ascii=False)
     return f"{EVID_START}\n```json\n{text}\n```\n{EVID_END}\n"
 
@@ -378,6 +380,8 @@ def cmd_accept(args, root, path):
         if args.from_brief and existing is not None:
             payload = task_brief.merge_spec(existing, payload)
         spec = _build_spec(payload, root)
+        if existing and block.get("delivery") and existing["criteria"] != spec["criteria"]:
+            raise ValueError("accepted criteria are pinned; approve a contract revision before changing scope")
         needs_reason, invalidated = _reason_needed(existing, spec)
         if needs_reason and not args.reason:
             raise ValueError("Changing an evidence spec with recorded results requires --reason")

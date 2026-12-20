@@ -318,6 +318,13 @@ def decide(session_id, cwd, message, engine, stop_hook_active=False):
     path = _state_path(session_id)
     if path is None or not cwd:
         return None
+    import delivery
+    if delivery.claims_completion(message):
+        tracked = load_tasks(session_id, cwd)
+        if tracked or delivery.has_work(cwd, session_id):
+            refusal = phase_complete_refusal(tracked, session_id, message)
+            if refusal:
+                return f"Completion rejected: {refusal}. Verify the original request or report incomplete work and blockers."
     state = _load(path)
     hold = _request_hold(session_id, cwd, state, path)
     if hold is not None:
@@ -425,9 +432,14 @@ def continuation_line(session_id, cwd):
             return None
         info = ledger["session_state"]
         blockers = ledger.get("blockers") or {}
-        if info["state"] == "executable" and not blockers:
+        import task_evidence
+        import task_tracking
+        contract = task_evidence.load_block(task_tracking._read(Path(ledger["file"]))).get("delivery")
+        if info["state"] == "executable" and not blockers and not contract:
             return None
         parts = [f"state {info['state']}"]
+        if contract:
+            parts.append(f"Resume approved requirements {', '.join(contract['requirements'])} in {ledger['file']}")
         blocker_texts = [_blocker_text(identifier, entry) for identifier, entry in sorted(blockers.items())]
         if blocker_texts:
             parts.append("blockers: " + "; ".join(blocker_texts))
@@ -440,18 +452,19 @@ def continuation_line(session_id, cwd):
         return None
 
 
-def phase_complete_refusal(tracked):
+def phase_complete_refusal(tracked, session=None, message=""):
     """None when `phase complete` may proceed, else why not, naming the open rows or derived state (§13.4 item 3)."""
+    import delivery
     if not tracked:
-        return None
+        return "no registered evidence ledger"
     if tracked.get("error"):
         return f"ledger is invalid: {tracked['error']}"
     open_ids = [item["id"] for item in tracked.get("items") or [] if item["status"] in task_rules.OPEN]
     if tracked.get("format") == "v2" and "session_state" in tracked:
         state = tracked["session_state"]["state"]
         if state == "done":
-            return None
+            return delivery.refusal(tracked, session, message)
         return f"ledger state is {state} (open: {', '.join(open_ids) or 'none'})"
     if open_ids:
         return f"open rows remain: {', '.join(open_ids)}"
-    return None
+    return delivery.refusal(tracked, session, message)

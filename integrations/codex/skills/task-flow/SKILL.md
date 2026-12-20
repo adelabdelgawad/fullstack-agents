@@ -28,6 +28,8 @@ Read the bundle's `AGENTS.md` for runtime bindings and token discipline.
    and branch. If an older worktree holds the reviewed change, apply it there
    while preserving existing work; do not create another worktree or merge changes
    into main.
+   For every change, bind original user decisions via `delivery --input` before editing.
+   Follow the delivery format in [task tracking](references/task-tracking.md). Preserve IDs on resume and handoff.
 4. **Validate.** Review the completed deliverable and use its affected checks.
    Run known local checks that finish in about a minute with short output directly,
    saving their output to a log; delegating them adds avoidable startup overhead.
@@ -53,7 +55,7 @@ Read the bundle's `AGENTS.md` for runtime bindings and token discipline.
    only within their repair scope. A new required path must be surfaced before
    broadening the work. Revalidate and rerun the focused audit, including the
    prior handoff as context using `--previous`. Two repair rounds maximum.
-7. **Conclude.** State what changed, checks run, audit verdict, and limitations.
+7. **Conclude.** Import the independent PASS with `delivery --review <handoff.json>` before final done. State what changed, checks run, audit verdict, and limitations.
    An incomplete Claude audit remains incomplete. Do not claim approval from a
    worker's summary or start a deploy merely because checks passed. Bare-metal
    implementation is complete only after authorized changes are integrated and
@@ -115,7 +117,7 @@ The dashboard shows validation/audit as Review and completed Codex work as Done.
 
 ## Task list visible in the dashboard
 
-For multi-step implementation, create and register (bind) a dedicated repository Markdown task file at intake,
+For every implementation, create and register (bind) a dedicated repository Markdown task file at intake,
 before the first investigation, brief or dispatch, so the user's work items show from the start; update task statuses as work changes, and verify the live session Tasks section.
 Use canonical `in_progress` (legacy `running` normalizes to it); progress is not proof of execution.
 Four-column task tables remain supported; optional Owner, Activity and Active until columns

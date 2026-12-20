@@ -117,7 +117,7 @@ def main():
             parser.error(f"task registration failed: {error}")
     tracked = load_tasks(args.session, cwd)
     if args.phase == "complete":
-        refusal = stop_guard.phase_complete_refusal(tracked)
+        refusal = stop_guard.phase_complete_refusal(tracked, args.session)
         if refusal:
             parser.error(f"cannot complete: {refusal}")
     path = args.state_dir.expanduser() / f"{args.session}.json"

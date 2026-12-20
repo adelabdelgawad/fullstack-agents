@@ -29,7 +29,9 @@ existing bare-metal checkout, use it directly and do not create another worktree
 If an older worktree contains the reviewed change, apply the change to the bound
 development checkout while preserving existing work; do not merge it to main.
 
-Claude receives a saved plan, an explicit file list, the diff, and only the
+Bind every implementation to a v2 ledger and its original requests before editing. Include the approved
+requirements and decisions in worker briefs, checkpoint and resume. Use the task-flow delivery gate.
+Claude receives original requirements, matched observations, a saved plan, an explicit file list, the diff, and only the
 supporting line ranges needed to assess it. Use `scripts/handoff.py` from this
 bundle. It returns structured issues with evidence and repair paths, plus a
 repair brief. Verify each finding against the source before repairing it.

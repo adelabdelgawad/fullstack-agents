@@ -512,6 +512,8 @@ def _cmd_close(args, root, path):
         open_rows = [item["id"] for item in items if item["status"] in task_rules.OPEN]
         if open_rows:
             raise ValueError(f"Cannot close with open rows: {', '.join(open_rows)}")
+        import delivery
+        delivery.final(root, path, args.session, text)
         checkpoint, error = task_checkpoint.load_checkpoint(text)
         if error is not None:
             raise ValueError(f"fix the checkpoint before close: {error}")
@@ -570,11 +572,17 @@ def _parser():
     registrars = {"scope": scope_cards.add_arguments, "goal": goals.add_arguments, "request": request_inbox.add_arguments, "control": task_controls.add_arguments,
                   "revise": task_revisions.add_arguments, "report": result_outbox.add_arguments}
     for command in ("init", "bind", "set", "add", "show", "release", "checkpoint", "adopt", "close", "upgrade",
-                     "downgrade", "goal", "request", "control", "revise", "report", "scope", *evidence_commands, *blocker_commands):
+                     "downgrade", "delivery", "goal", "request", "control", "revise", "report", "scope", *evidence_commands, *blocker_commands):
         sub = actions.add_parser(command)
         sub.add_argument("--root", required=True)
         sub.add_argument("--file", required=command not in ("goal", "request", "control", "revise", "report", "scope"))
         sub.add_argument("--session", default=session_default)
+        if command == "delivery":
+            group = sub.add_mutually_exclusive_group()
+            group.add_argument("--input", help="Original requirements, implementation and acceptance check map")
+            group.add_argument("--review", help="Independent verdict on the exact delivery packet")
+            sub.add_argument("--approval", help="Captured approval request ID for a material change")
+            sub.add_argument("--reason")
         if command in evidence_commands:
             task_evidence_cli.add_arguments(command, sub)
         if command in blocker_commands:
@@ -734,7 +742,7 @@ def _cmd_set(args, root, path):
         items, start, end = _parse(text)
         version, width = _format(text)
         if args.status in ("verifying", "scheduled") and version != "v2":
-            raise ValueError("verifying and scheduled require a v2 ledger; run fsa-task upgrade")
+            raise ValueError(f"{args.status} requires a v2 ledger; run fsa-task upgrade")
         blk = None
         if version == "v2":
             import task_blockers
@@ -766,6 +774,9 @@ def _cmd_set(args, root, path):
                     for identifier in reopened:
                         (block["deliverables"].get(identifier) or {}).pop("completed", None)
                     changed = task_evidence.splice_block(changed, task_evidence.render_block(block))
+            if args.status == "done" and block.get("delivery") and all(i["status"] == "done" for i in items):
+                import delivery
+                delivery.final(root, path, args.session, changed)
             if blk is not None:
                 changed = task_blockers.splice_block(changed, task_blockers.render_block(blk))
             if len(changed.encode()) > MAX_BYTES:
@@ -787,6 +798,9 @@ def _dispatch(args, root, path):
                 "close": lambda: _cmd_close(args, root, path), "upgrade": lambda: task_format._cmd_upgrade(args, root, path),
                 "downgrade": lambda: task_format._cmd_downgrade(args, root, path), "add": lambda: _cmd_add(args, root, path),
                 "set": lambda: _cmd_set(args, root, path)}
+    if args.command == "delivery":
+        import delivery
+        return delivery.command(args, root, path)
     if args.command in ("accept", "baseline", "check", "verify"):
         import task_evidence
         import task_evidence_cli
@@ -847,7 +861,7 @@ def main(argv=None):
             raise ValueError(result["error"])
         print(json.dumps(result, ensure_ascii=False))
         return 0
-    except (OSError, ValueError, TypeError, RuntimeError) as error:
+    except (OSError, ValueError, TypeError, RuntimeError, KeyError, AttributeError) as error:
         parser.error(str(error))
 
 
