@@ -73,7 +73,9 @@ about half the window, write a checkpoint with `scripts/tasks.py checkpoint`
 (state, decisions, evidence paths, next step) and continue from a fresh session rather
 than carrying a 200k+ token history into every step. Past that point the prompt
 hook adds a context-budget note to every prompt; a new topic then starts in a fresh
-session, never on top of the old history. A failing or timing-out
+session, never on top of the old history. In T3, use the hook's same-thread queue instructions
+for a fresh provider session. Keep the chat visible. On `# HANDOFF RESUME`, read the checkpoint
+and continue the authorized request without repeating the handoff. A failing or timing-out
 check is measured before it is rerun: read the retained state, logs and timings
 (for SQL, the plan with `EXPLAIN ANALYZE`), then form one hypothesis; rerun once
 at most without new evidence. Run at most two parallel workers.

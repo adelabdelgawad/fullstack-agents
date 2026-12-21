@@ -310,6 +310,9 @@ class ContextHandoffHookTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.dir = Path(self.tmp.name)
         self.path = self.dir / "s.jsonl"
+        thread = os.environ.pop("T3CODE_THREAD_ID", None)
+        if thread:
+            self.addCleanup(os.environ.__setitem__, "T3CODE_THREAD_ID", thread)
         self.hook = {"session_id": "s1", "transcript_path": str(self.path)}
         usage._CACHE.clear()
 
@@ -368,6 +371,26 @@ class ContextHandoffHookTests(unittest.TestCase):
         usage._CACHE.clear()
         write_lines(self.path, [assistant("m2", read=205_000)])
         self.assertIsNotNone(self.notice())
+
+    def test_t3_notices_preserve_thread_and_adoption(self):
+        os.environ["T3CODE_THREAD_ID"] = "current"
+        self.addCleanup(os.environ.pop, "T3CODE_THREAD_ID")
+        write_lines(self.path, [assistant("m1", read=210_000)])
+        plan = usage.plan_handoff_line(120000, "fsa-task adopt X")
+        self.assertIn("fsa-task adopt X", plan)
+        for line in (self.notice(), plan):
+            for term in ("t3_thread_send", 'mode="queue"', "freshContext=true", "# HANDOFF RESUME"):
+                self.assertIn(term, line)
+            self.assertNotIn("ExitPlanMode", line)
+            self.assertNotIn("Yes, clear context", line)
+        self.assertIsNone(self.notice())
+
+    def test_t3_respects_manual_handoff(self):
+        from unittest.mock import patch
+        with patch.dict(os.environ, T3CODE_THREAD_ID="current", FSA_AUTO_HANDOFF="off"):
+            line = usage.handoff_line(220000, 200000)
+            self.assertIn("explicit approval", line)
+            self.assertNotIn("t3_thread_send", line)
 
     def test_notice_hands_over_through_plan_mode_with_the_adopt_command(self):
         tasks, root = self.dir / "tasks", self.dir / "repo"

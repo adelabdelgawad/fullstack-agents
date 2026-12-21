@@ -151,6 +151,12 @@ def budget_note(transcript):
     if not usage or not usage[1] or usage[0] < usage[1] * BUDGET_SHARE:
         return ""
     used, window = usage[0] // 1000, usage[1] // 1000
+    if os.environ.get("T3CODE_THREAD_ID"):
+        shared_lib()
+        from usage import t3_handoff
+        return (f"Context budget: {used}k of {window}k tokens. If this starts a new deliverable or topic, " +
+                t3_handoff("Save state with scripts/tasks.py checkpoint or an absolute checkpoint file.") +
+                " For an ongoing deliverable continue in place with bounded reads.")
     return (f"Context budget: this session already carries {used}k of {window}k tokens, and every tool call re-sends "
             "all of it. If this prompt starts a new deliverable or topic, write a checkpoint with scripts/tasks.py "
             "checkpoint and ask the user to continue in a fresh session before doing the work. If it continues the "

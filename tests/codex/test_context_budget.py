@@ -14,17 +14,17 @@ BUNDLE = REPO / "plugins/fullstack-agents-codex"
 def clean_env():
     """Hook env without the invoking session's role or thread identity."""
     return {key: value for key, value in os.environ.items()
-            if key not in ("FSA_ROLE", "CODEX_THREAD_ID", "CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID")}
+            if key not in ("FSA_ROLE", "T3CODE_THREAD_ID", "CODEX_THREAD_ID", "CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID")}
 
 
-def prompt_hook(prompt, used, window=258400):
+def prompt_hook(prompt, used, window=258400, **env):
     """Context the Codex prompt hook adds for a rollout whose last model call carried `used` tokens."""
     with tempfile.TemporaryDirectory(prefix="fsa-budget-") as scratch:
         transcript = Path(scratch) / "rollout.jsonl"
         usage = {"last_token_usage": {"input_tokens": used}, "model_context_window": window}
         transcript.write_text(json.dumps({"type": "event_msg", "payload": {"type": "token_count", "info": usage}})
                               + "\n" + json.dumps({"type": "response_item", "payload": {"type": "message"}}) + "\n")
-        result = subprocess.run([sys.executable, str(HOOK), "prompt"], env=clean_env(), capture_output=True, text=True,
+        result = subprocess.run([sys.executable, str(HOOK), "prompt"], env={**clean_env(), **env}, capture_output=True, text=True,
                                 check=False, input=json.dumps({"prompt": prompt, "transcript_path": str(transcript)}))
     if result.returncode:
         raise AssertionError(result.stderr)
@@ -32,6 +32,12 @@ def prompt_hook(prompt, used, window=258400):
 
 
 class ContextBudgetTests(unittest.TestCase):
+    def test_t3_budget_queues_in_place(self):
+        note = prompt_hook("next topic", 244832, T3CODE_THREAD_ID="current")
+        for term in ("t3_thread_send", 'mode="queue"', "freshContext=true", "currentThreadId"):
+            self.assertIn(term, note)
+        self.assertNotIn("ask the user", note)
+
     def test_large_context_is_flagged_even_on_short_prompts(self):
         note = prompt_hook("go ahead", 244832)
         self.assertIn("244k of 258k", note)

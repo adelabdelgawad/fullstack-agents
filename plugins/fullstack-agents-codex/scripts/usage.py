@@ -280,7 +280,25 @@ def plan_handoff_at():
         return PLAN_HANDOFF_TOKENS
 
 
+def t3_handoff(checkpoint, adopt=None):
+    """Keep the visible T3 timeline while rotating the provider session."""
+    first = f" Make `{adopt}` the first step in the queued message." if adopt else ""
+    if os.environ.get("FSA_AUTO_HANDOFF") == "off":
+        return f"In T3 automatic handoff is disabled. {checkpoint} Leave the chat intact and wait for explicit approval before queueing a handoff."
+    return (f"In T3, wait for background work to finish and resolve outstanding approvals. {checkpoint} "
+            "Use t3_thread_list to verify currentThreadId matches T3CODE_THREAD_ID. If IDs differ or this is a worker, do not send. Otherwise "
+            "queue exactly one t3_thread_send to that same threadId with mode=\"queue\" and freshContext=true. "
+            "Start message with # HANDOFF RESUME and include the request, constraints, approved plan, progress, "
+            "absolute checkpoint and evidence paths, and next step." + first +
+            " After confirmed queueing, end this turn without waiting. On resume read the checkpoint and continue. "
+            "If unavailable or unconfirmed, stay in this chat and report the checkpoint. Never clear the chat, "
+            "restart, open another thread or use plan mode for this handoff.")
+
+
 def plan_handoff_line(context, adopt):
+    if os.environ.get("T3CODE_THREAD_ID"):
+        return (f"PLAN-HANDOFF: execution has started at {context:,} tokens. Only after plan approval, " +
+                t3_handoff("Save the fixed plan with `fsa-task checkpoint`.", adopt))
     return (f"PLAN-HANDOFF: the plan is fixed and execution has started at {context:,} tokens of context. Execution does "
             "not need the investigation history. At the next safe point (no background agent, shell or worker run still "
             "going: a clear stops them), unless the user still has to approve the plan, "
@@ -293,6 +311,11 @@ def handoff_line(context, at, adopt=None, repeat=False):
     first = f" The plan's first step is `{adopt}`." if adopt else ""
     again = (" REPEATED: the handover is still not done. Start no new background agent, shell or worker run until it "
              "is; let the running ones finish (or stop them), then hand over at once." if repeat else "")
+    if os.environ.get("T3CODE_THREAD_ID"):
+        checkpoint = ("Write $FSA_CTO_DIR/CHECKPOINT.md via Bash." if os.environ.get("FSA_CTO") == "1" else
+                      "Write `fsa-task checkpoint` for a bound ledger or save a checkpoint at an absolute path.")
+        return (f"HANDOFF: context is at {context:,} tokens (checkpoint size {at:,}). " +
+                t3_handoff(checkpoint, adopt) + again)
     return (f"HANDOFF: context is at {context:,} tokens (checkpoint size {at:,}). At the next safe point (no background "
             "agent, shell or worker run still going: a clear stops them), write the checkpoint (`fsa-task checkpoint` "
             "when a task ledger is bound, otherwise a file with an absolute path), then hand over: load EnterPlanMode "

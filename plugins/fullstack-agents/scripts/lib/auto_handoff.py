@@ -48,6 +48,8 @@ def is_handover(plan):
 
 def armed(hook, state_dir, env):
     """The herdr or tmux pane to approve in, or None; each handover ExitPlanMode call arms once."""
+    if env.get("T3CODE_THREAD_ID"):
+        return None
     pane = env.get("HERDR_PANE_ID") or env.get("TMUX_PANE")
     sid, call = hook.get("session_id"), hook.get("tool_use_id")
     if not pane or not sid or hook.get("agent_id") or env.get("FSA_AUTO_HANDOFF", "on") == "off":

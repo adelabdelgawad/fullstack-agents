@@ -210,6 +210,11 @@ session: report it, and set `FSA_ACCEPT_PLUGIN_CHANGE=1` only for deliberate plu
 
 ## Context and cost budget
 
+In T3 (`T3CODE_THREAD_ID` set), follow the same-thread queue instructions in the handoff notice.
+This replaces the plan-mode handoff and context clearing below for both HANDOFF and PLAN-HANDOFF.
+On `# HANDOFF RESUME`, run the supplied ledger adoption command if present, read the checkpoint and
+continue the authorized work. Preserve pending decisions and never queue a duplicate continuation.
+
 Every tool call re-reads the whole context, so the call count and the context size, not the
 reply length, set the cost: batch independent commands into one call, never re-read what is in
 context, and keep large output in files read by the failing lines. On a full-path task, run the

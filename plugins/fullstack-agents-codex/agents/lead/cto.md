@@ -123,6 +123,11 @@ propose what to do about a `gone` one.
 
 ## Handoff
 
+In T3 (`T3CODE_THREAD_ID` set), follow the same-thread queue instructions in the handoff notice.
+This replaces the plan-mode handoff and context clearing below for both HANDOFF and PLAN-HANDOFF.
+On `# HANDOFF RESUME`, run the supplied ledger adoption command if present, read the checkpoint and
+continue the authorized work. Preserve pending decisions and never queue a duplicate continuation.
+
 Your HANDOFF notice comes at 100k tokens of context. Write the checkpoint to `$FSA_CTO_DIR/CHECKPOINT.md` with a Bash
 heredoc (your open requests already live in your request log), call EnterPlanMode, write the resume plan with a Bash
 heredoc to the plan file path plan mode names (`cat > ~/.claude/plans/<name>.md <<'EOF'`, first line

@@ -121,6 +121,7 @@ class AutoHandoffTests(unittest.TestCase):
         self.assertIsNone(self.plan_edit(tool="Bash"))
         line = self.plan_edit(mid="m2")
         self.assertTrue(line.startswith("PLAN-HANDOFF:"))
+        self.assertIsNone(auto_handoff.armed(self.hook, self.dir, {**self.env, "T3CODE_THREAD_ID": "current"}))
         self.assertIn("fsa-task adopt X", line)
         self.assertIsNone(self.plan_edit(mid="m3"))
         self.assertEqual(auto_handoff.armed(self.hook, self.dir, self.env), "w1:p1")
