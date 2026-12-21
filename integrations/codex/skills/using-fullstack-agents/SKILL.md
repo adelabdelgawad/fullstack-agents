@@ -36,6 +36,7 @@ steps. Do not assume Claude hooks or tools are active.
 | Shared operational surface | team-coordination |
 | Work spanning two hosts of one repository | cross-host-coordination |
 | Browser call audio / WebRTC media | webrtc-media |
+| Web extraction, Moli, Playwright or UI acceptance | browser-automation |
 | Production database row changes | production-data-change |
 | Past sessions: find, cost, recurring prompts | session-review |
 | Workspace disk cleanup | workspace-hygiene |

@@ -3,6 +3,7 @@
   "skills": [
     "fullstack-agents-backend-migration-from-frontend",
     "fullstack-agents-batch-error-resolution",
+    "fullstack-agents-browser-automation",
     "fullstack-agents-celery",
     "fullstack-agents-codebase-scanning",
     "fullstack-agents-constitution",
@@ -84,7 +85,7 @@
     }
   ],
   "source_hashes": {
-    ".claude-plugin/plugin.json": "3c7111bc7f906127d3c212365a006b9b5404ee8ca331fdddd2b6266cc9b5057f",
+    ".claude-plugin/plugin.json": "3177cb77a1f69571ecdbaf28bf57a9f14a49a51ccf6f277c136c3df8a714d5c0",
     "README.md": "dc82241641183a996a0041fdb30fdda248f14dae956d35ca29a12b1f6f750361",
     "agents/lead/bounded-extractor.md": "610bd8956a5df0204e6b8257dea773cfe30d0416407e58554c39a7f4593c1f56",
     "agents/lead/cto.md": "c93dd543ed013a984af06336ec47d77dd0b7849a5e9060ea3554588b30a71cd8",
@@ -268,6 +269,8 @@
     "settings.json": "cad36623c35ee4cb39d21eadfa3309a7fbed943717e4f45147651c896cec4e02",
     "skills/backend-migration-from-frontend/SKILL.md": "5ddd7a277ac43b73d936a212a025a129b3895834f3797619efc6c47f91059770",
     "skills/batch-error-resolution/SKILL.md": "d26265f8225ff765416472306cd46be9b217451e2bb97b6bcb42192c6780fe2d",
+    "skills/browser-automation/SKILL.md": "16aa6d5079beada2e48b277a5ef089cdfa48b7efee7561b27e6c2ed6ddd551d3",
+    "skills/browser-automation/scripts/read_page.py": "44f0d036a650df06421f34ba070ad0acff7cb5134324fae52d48069b9d557675",
     "skills/celery/SKILL.md": "b65d20ad57f0f1a1d08f08384c4c68f81a0961425f44412c273c3996efa4e8e8",
     "skills/celery/examples.md": "d99ac52bc785275adaf480625cca23d0a1e8860c6bf9aa4981dfd071b88de5ab",
     "skills/celery/references/configuration-pattern.md": "543865e10ed118a2c6a1a894eac7b7a4e5f49f105172a6769035da17b31c349b",
@@ -370,7 +373,7 @@
     "skills/tasks-management/scripts/helper.py": "201f2f9a885f122ac32a10abbe7aac2483060b2cde82ef6dc988873c41ce1ab1",
     "skills/team-coordination/SKILL.md": "d2842e8f7ea016f279b84138e3c0db44776271a139ecb69e71b58df045354f01",
     "skills/team-coordination/references/release-verification.md": "7336b9e0bcd17eb405772eb34f4ffa7d5803779677ded9baeb0e2a587241370c",
-    "skills/using-fullstack-agents/SKILL.md": "b58783945900368efec38a84511148cbea7767c51ab34368bef40a5fc05b9ccc",
+    "skills/using-fullstack-agents/SKILL.md": "529b09638dbfc96a7d30742b8ba71359f5a9c186c29344e0e3a9c2a76311e3c8",
     "skills/using-fullstack-agents/references/skill-guide.md": "964b7f782dfb91ed6dd54ac59de3b1901f35229e3ce7a77be7ce2a5382b51f96",
     "skills/webrtc-media/SKILL.md": "ada728d9a285efb72e08f06b16f80681c1ccbc694dd169b67649281684592545",
     "skills/websocket/SKILL.md": "40dbfada7dc9f3e3d3a0bbecc140402953f731b5266e992201a1fdfaae0fb80c",

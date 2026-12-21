@@ -38,6 +38,7 @@ Python/Rust idioms. Resolve an unspecified new service's language first.
 | Shared operations | team-coordination |
 | Work spanning two hosts of one repository (app host and GPU/ASR host) | cross-host-coordination |
 | Browser call audio: microphone, noise suppression, echo, dropouts, TURN/ICE, WebRTC stats | webrtc-media |
+| Web extraction, Moli, Playwright or UI acceptance | browser-automation |
 | Changing rows in a production database (load, backfill, correction, delete) | production-data-change |
 | Past sessions: find one, its cost, recurring prompts | session-review |
 | Disk cleanup: worktrees, branches, build caches | workspace-hygiene |
