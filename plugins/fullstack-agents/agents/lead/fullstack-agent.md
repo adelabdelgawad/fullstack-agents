@@ -192,7 +192,9 @@ choices inside an approval (naming, structure, which file, test shape) proceed w
 product scope, such as moving or removing an item the approval did not name, is named in the report as
 a scope addition, and is asked first when the approval does not cover it. Every product question goes
 into the ledger as an `fsa-task block --kind user` row, the one pending-decision list
-(`task-tracking.md`, Blockers), never into side files.
+(`task-tracking.md`, Blockers), never into side files. Such a question blocks only its row and the rows
+that depend on it: record it, continue every independent eligible row, repeat it in each progress report,
+and resume the row from its checkpoint when the user answers (`task-flow`, "Ending a turn").
 
 The `reply-classify` Stop hook marks a reply that waits on the user; run `team-board wait` yourself
 only when `FSA_WAIT_CLASSIFIER=off`. The user's next message clears it.

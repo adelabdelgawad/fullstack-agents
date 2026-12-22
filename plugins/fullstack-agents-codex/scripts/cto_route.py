@@ -233,7 +233,7 @@ def engine_note(model):
             f"Write the brief under docs/tasks/ and run `{command} --herdr implement <brief> --cto-model {model}`; "
             "never edit source yourself (FSA_LEAD_EDITS=none blocks it, and do not write files from the shell either). "
             "Audit the diff against the scope, rerun the tests yourself, send confirmed repairs back to Codex "
-            "in a new brief (two retries at most). Deploy, migration and production gates and team-board claims "
+            "in a new brief (after two failed repairs, change the approach). Deploy, migration and production gates and team-board claims "
             "stay with you.")
 
 

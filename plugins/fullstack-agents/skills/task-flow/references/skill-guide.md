@@ -17,7 +17,7 @@ Everything above **Project bindings** is project-independent; the bindings come 
 | 2. Plan | Orchestrator (saved plan first; no extra user approval for authorized work) | ≤ 40 lines: outcome, files with `file:line`, minimum test set, verification commands, deploy class, risks |
 | 3. Implement | Codex by default | Source changes, repairs and first drafts |
 | 4. Audit | Orchestrator (Opus) | Review the diff against the brief and architecture docs. Check accessibility on UI diffs. Read the saved test logs and cite evidence for each `ACCEPTANCE:` item. Use `diff-reviewer` for extra evidence when warranted. |
-| 5. Loop | Orchestrator | Re-brief with raw output; two retries, then hand the failure to the user |
+| 5. Loop | Orchestrator | Re-brief with raw output; after two failed repairs of one approach, find the root cause and change the approach; record a blocker only when progress is genuinely prevented |
 
 Opus owns the plan, briefs, review, verification and conclusion. Start with one grep.
 Send delegated triage scans to Codex (`codex-task.sh investigate`). Use

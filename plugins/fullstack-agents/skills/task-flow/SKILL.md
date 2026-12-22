@@ -84,8 +84,9 @@ full path is everything below, including the ledger and team-board lifecycle.
    unit with `FSA_MAX_ALLOWED_PATHS` raised to the file count, never several 8-path units.
    Mark every acceptance item with evidence. Worker findings stay
    hypotheses until verified; confirmed repairs go back in bounded briefs.
-5. Loop: pass raw failing lines, not entire logs. Two retries maximum, then
-   report unresolved issues. Skipped surfaces never count as green.
+5. Loop: pass raw failing lines, not entire logs. No fixed retry limit: after two failed repairs of
+   one approach, establish the root cause and change the approach inside the approved scope. Record a
+   blocker only when progress is genuinely prevented. Skipped surfaces never count as green.
 
 ## Briefs and scans
 
@@ -195,3 +196,12 @@ briefly and continue. End the turn only when the ledger is done or with a final 
 `Blocked: <cause>`; `Waiting on: you` names a real decision, never the next step of authorized work. The plugin's `stop-guard` hook enforces this from the session ledger (three
 continuations per unchanged ledger; `FSA_STOP_GUARD=off` disables it). Mark finished or abandoned
 tasks in the ledger so it never holds a turn open on stale rows.
+
+A question for the user blocks only its row and the rows that depend on it, never the session.
+Record it with `fsa-task block --kind user` (question, options, recommendation, why the user must
+decide, the rows it blocks), keep the checkpoint of the affected row, and take the next independent
+row at once. List every open question in each progress report under pending decisions. When the
+user answers, resolve the blocker, update the row and resume it from its checkpoint; authorized work
+needs no second approval. `Waiting on: you` ends a turn only when no independent eligible row
+remains. Approval gates stay: a new assignment, an unapproved plan, a scope change, a user hold and
+a destructive action outside the approved scope block the work they cover.

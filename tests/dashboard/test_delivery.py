@@ -111,6 +111,8 @@ class Delivery(unittest.TestCase):
                   "classify", "--id", "R1", "--as", "supplementary")
         self.stops("Task complete")
         self.stops('| **"Done" claims** | The stop hook checks them. |', blocked=False)
+        self.stops("Progress:\n- Completed tasks: 3 / 64\n- Current task: DA-1001", blocked=False)
+        self.stops("Completed tasks: 64 of 64\nAll tasks are complete")
 
     def test_codex_handoff_and_modified_response(self):
         with (self.root / "scenario.py").open("a") as stream:

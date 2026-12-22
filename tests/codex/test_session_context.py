@@ -148,7 +148,7 @@ class RuleHomeTests(unittest.TestCase):
                         self.assertRegex(sentence, r"development mode|Default mode|[Bb]are-metal")
 
     def test_retry_limit_lives_only_in_task_flow(self):
-        self.assertIn("Two retries maximum", self.FLOW)
+        self.assertIn("No fixed retry limit", self.FLOW)
         for text in (self.LEAD, self.DOCTRINE, self.POLICY):
             self.assertNotIn("Two retries", text)
 
