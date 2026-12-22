@@ -31,7 +31,8 @@ esac
 
 # Only gate inside a governed project — editing scripts in unrelated repos
 # (including this plugin's own source) must not be blocked.
-is_fullstack_project || exit 0
+# A crate nested deeper than the project check looks still governs its own Rust files, and only those.
+is_fullstack_project || { [ "$lane" = rust ] && project_has_lane rust; } || exit 0
 
 # Requirement 2 (checked together with 1 below): a lane-relevant skill was consulted.
 case "$lane" in

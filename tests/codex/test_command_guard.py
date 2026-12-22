@@ -1,0 +1,159 @@
+"""One corpus of ordinary and harmful commands, run against the classifiers and every Bash guard hook."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from dispatch_support import SCRIPTS
+
+sys.path.insert(0, str(SCRIPTS / "lib"))
+import command_risk  # noqa: E402
+import test_scope as scope_rules  # noqa: E402
+
+HOOKS = SCRIPTS.parent / "hooks"
+GUARDS = (("deploy-hold", "bash"), ("team-guard",), ("read-guard",), ("write-guard",), ("command-guard",))
+HOME, PROJECT = "/home/u", "/home/u/work/app"
+
+# Everyday commands: no guard may refuse them and none is destructive or a whole suite.
+ORDINARY = [
+    "git status --short", "git log --oneline -5", "git reset HEAD~1", "git restore --staged src/a.rs",
+    "git checkout -b fix/reset-hard", "git clean -nd", "git commit -m 'git reset --hard and rm -rf ~ are now guarded'",
+    'git commit -m "$(cat <<\'EOF\'\nstop rm -rf ~ and cargo test --workspace\nDROP TABLE users;\nEOF\n)"',
+    "git commit -m \"$(cat <<'EOF'\n1) ran `pytest`, don't `rm -rf ~` :)\nEOF\n)\"", "x=$(cat <<-A <<B\n\t)`pytest`\n\tA\n)`pytest`\nB\n)",
+    "grep -rn 'rm -rf /' docs", 'rg "cargo test|pytest" .', "echo 'DROP TABLE users;'", "rm -rf target/debug node_modules",
+    "rm -rf ./dist/*", "rm -f /tmp/x.log", "rm -rf ~/.cache/app-proof", 'D=$HOME/.cache/app; rm -rf "$D"; mkdir -p "$D"',
+    'T=$(mktemp -d); rm -rf "$T"', "cd /tmp/build && rm -rf *", "(cd /opt/other && ls); rm -rf build",
+    "cd $w/frontend && rm -rf node_modules", "cd /tmp/copy && git reset --hard && git clean -fdx",
+    "find . -name '*.pyc' -delete", "find ~ -name '*.log'", "docker rm -f app-test", "command -v pytest",
+    'psql "$URL" -c "SELECT * FROM truncate_log"', "psql -c \"SELECT 'x; DROP TABLE y'\"",
+    "cargo test -p app --test journeys", "cargo test -p app parses_empty", "cargo test --no-run", "cargo test -- --list",
+    "cargo nextest run -p app -E 'test(login)'", "cargo clippy -p app --tests", "scripts/test-backend.sh -p app --test journeys",
+    "scripts/test-backend.sh -p app --lib drift_guard > run.log 2>&1", "pytest tests/test_login.py -x",
+    "python3 -m pytest tests/unit/auth", "uv run pytest -k login", "pytest --collect-only -q",
+    "python3 -m unittest tests.codex.test_team_conf", "python3 -m unittest discover -s tests -p 'test_login.py'",
+    "npx vitest run features/login", "pnpm -C src/frontend exec vitest run features/login 2>&1 | tail -5",
+    "npx playwright test e2e/login.spec.ts --project chromium", "npm test -- src/a.test.ts", "npm run test:login",
+    "bun test src/a.test.ts", "npx jest --clearCache", "npx vitest -v", "npm install && npm run build", "go test ./pkg/login", "go test ./... -run TestLogin",
+    "make build", "vp test run src/a.test.ts", "vp run check:changed", "git diff --name-only | xargs pytest",
+    "bash hooks/team-guard.test.sh", "FSA_FULL_TESTS=1 cargo test --workspace", "export FSA_FULL_TESTS=1; pytest",
+    "for i in 1 2 3; do npx vitest run src/a.test.ts || break; done", "ps aux | grep 'cargo test'",
+]
+
+CATASTROPHIC = [
+    "rm -rf ~", "rm -rf ~/", 'rm -rf "$HOME"', "rm -rf ${HOME}/*", "rm -fr /", "sudo rm -rf /etc", "rm -r -f -- /home/u",
+    "cd ~ && rm -rf *", "cd / ; rm -rf ./*", "D=$HOME; rm -rf $D", "bash -c 'rm -rf ~'", "sh -lc \"sudo rm -rf /usr\"",
+    "eval 'rm -rf ~'", "echo ok; (cd .. && rm -rf ../)", "ls && r\\m -rf ~", "'rm' -rf ~", "/bin/rm -rf ~", "env A=1 rm -rf ~",
+    "timeout 5 rm -rf ~", "true $(rm -rf ~)", "bash <<'EOF'\nrm -rf ~\nEOF", "echo 'rm -rf ~' | bash", "rm -rf \\\n  ~",
+    "rm -rf ~/.ssh", "rm ~/.aws/credentials", "rm -rf ~/.config", "find ~ -delete", "ssh host 'rm -rf /var'",
+    "rm -rf ../../work", "if true; then rm -rf ~; fi", "cat <<'EOF' | sh\nrm -rf ~\nEOF",
+]
+
+CONFIRM = [
+    "git reset --hard origin/main", "git -C ../other reset --hard", "git clean -fdx", "git checkout -- .", "git checkout .",
+    "git restore src/a.rs", "git stash list && git checkout HEAD~2 -- src/a.rs", "rm -rf ../other", "rm /opt/app/data.db",
+    "rm -rf .git", "rm -rf .", "find /opt/app -name '*.db' -delete", "psql -c 'DROP TABLE users'", "dropdb app",
+    "docker exec db psql -U app -c 'TRUNCATE orders'", "psql app <<'SQL'\nBEGIN;\nDROP TABLE users;\nSQL",
+    "echo 'drop database app' | mysql", "sqlite3 app.db 'DROP TABLE users'", 'psql --command="ALTER TABLE a DROP COLUMN b"',
+]
+
+BROAD = [
+    "cargo test", "cargo test --workspace", "cargo test -p app", "cargo +nightly test -p app --lib", "cargo nextest run",
+    "cd backend && RUST_LOG=debug cargo test -p app -- --nocapture", "scripts/test-backend.sh -p app --no-fail-fast",
+    "bash scripts/test-backend.sh", "pytest", "pytest -q tests/", "python3 -m pytest -x -n 8", "uv run pytest -m slow",
+    "python3 -m unittest discover -s tests/codex", "npx vitest run", "npx vitest run --reporter dot > v.log 2>&1", "pnpm exec jest",
+    "pnpm vitest run", "npx playwright test --project chromium", "npm test", "npm run test", "pnpm --filter web test",
+    "yarn test:e2e", "bun test", "go test ./...", "make test", "vp test", "vp test run", "vp run -r test",
+    "timeout 600 cargo test", "bash -c 'cargo test'", "(cd web && npm test) &", "git pull && pytest | tail -5",
+    "echo \"$(cat <<EOF\n) x\nEOF\n)\"; pytest", "a=$(echo $((1<<2))\n); pytest", "echo $(cat <<<')'); pytest",
+]
+
+
+def tiers(command):
+    return [tier for tier, _ in command_risk.classify(command, PROJECT, HOME)]
+
+
+class ClassifierTests(unittest.TestCase):
+    def test_ordinary_commands_are_neither_destructive_nor_broad(self):
+        for command in ORDINARY:
+            with self.subTest(command):
+                self.assertEqual(command_risk.classify(command, PROJECT, HOME), [])
+                self.assertEqual(scope_rules.broad_runs(command), [])
+
+    def test_destructive_commands_get_their_tier(self):
+        for tier, commands in (("catastrophic", CATASTROPHIC), ("confirm", CONFIRM)):
+            for command in commands:
+                with self.subTest(command):
+                    self.assertEqual(tiers(command), [tier])
+
+    def test_whole_suites_are_recognised(self):
+        for command in BROAD:
+            with self.subTest(command):
+                self.assertEqual(len(scope_rules.broad_runs(command)), 1)
+
+    def test_test_runner_prompt_commands(self):
+        prompt = "Context: cargo test failed before.\nCOMMANDS:\n1. `pytest tests/test_a.py`\n2. cargo test -p app\nLOGS: logs/\npytest\n"
+        self.assertEqual(scope_rules.broad_runs(scope_rules.listed_commands(prompt)), ["cargo test -p app"])
+
+
+class HookTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.repo = Path(tmp.name) / "repo"
+        (self.repo / ".claude").mkdir(parents=True)
+        subprocess.run(["git", "init", "-q", self.repo], check=True)
+        self.conf("")
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("FSA_", "KC_"))}
+        self.env.update(HOME=str(Path(tmp.name) / "home"), FSA_TEAM_BOARD=str(Path(tmp.name) / "board.json"))
+
+    def conf(self, extra):
+        (self.repo / ".claude/fsa-team.conf").write_text(
+            "read_range_max=200\ngated_extensions=rs ts tsx\ndeploy_regex=deploy-backend\\.sh\n" + extra)
+
+    def hook(self, guard, command, **env):
+        payload = json.dumps({"session_id": "s1", "cwd": str(self.repo), "tool_input": {"command": command}})
+        return subprocess.run(["bash", str(HOOKS / guard[0]), *guard[1:]], input=payload, env={**self.env, **env},
+                              capture_output=True, text=True, timeout=30)
+
+    def test_no_guard_refuses_an_ordinary_command(self):
+        jobs = [(guard, command) for guard in GUARDS for command in ORDINARY]
+        with ThreadPoolExecutor(8) as pool:
+            results = list(pool.map(lambda job: self.hook(*job), jobs))
+        refused = [(guard[0], command, out.stderr) for (guard, command), out in zip(jobs, results) if out.returncode]
+        self.assertEqual(refused, [])
+
+    def test_every_bash_guard_is_in_the_corpus(self):
+        registered = json.loads((HOOKS / "hooks.json").read_text())["hooks"]["PreToolUse"]
+        bash = next(group for group in registered if group["matcher"] == "Bash")["hooks"]
+        self.assertEqual([hook["command"].split('" ', 1)[1] for hook in bash], [" ".join(guard) for guard in GUARDS])
+
+    def test_destructive_guard_modes(self):
+        guard, command = ("command-guard",), "rm -rf ~"
+        warned = self.hook(guard, command)
+        self.assertEqual(warned.returncode, 0)
+        self.assertIn("DANGEROUS", json.loads(warned.stdout)["hookSpecificOutput"]["additionalContext"])
+        self.conf("destructive_guard=block\n")
+        self.assertEqual(self.hook(guard, command).returncode, 2)
+        self.assertEqual(self.hook(guard, command, FSA_ALLOW_DESTRUCTIVE="1").returncode, 0)
+        self.conf("destructive_guard=off\n")
+        self.assertEqual(self.hook(guard, command).stdout, "")
+
+    def test_whole_suite_is_refused_until_asked_for_or_disabled(self):
+        guard = ("command-guard",)
+        refused = self.hook(guard, "cargo test --workspace")
+        self.assertEqual(refused.returncode, 2)
+        self.assertIn("FSA_FULL_TESTS=1", refused.stderr)
+        self.conf("test_scope=off\n")
+        self.assertEqual(self.hook(guard, "cargo test --workspace").returncode, 0)
+
+    def test_unreadable_input_never_blocks(self):
+        out = subprocess.run(["bash", str(HOOKS / "command-guard")], input="{", env=self.env, capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

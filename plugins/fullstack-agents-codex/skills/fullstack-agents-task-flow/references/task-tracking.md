@@ -404,6 +404,8 @@ stop guard holds the current owner's turn while a request is unclassified. The l
   `fsa-task request --root <root> classify --id R3 --as supplementary|queued|correction|status|pause|cancel|approval|answer|other|ambiguous [--rows A,B] [--note "..."]`.
   `queued` means new independent work: it creates a per-session Issue and requires `--note` to state your understanding
   of the user's prompt. Fixes and amendments of the running task are `supplementary` or `correction`.
+  A read-only follow-up (a question, a lookup, more research) is `answer`: `supplementary` counts as work, so the stop guard
+  then checks a reply that reads as a completion claim against it.
   A supplementary or queued request never replaces the current objective. `ambiguous` keeps it open: report the uncertainty to
   the user instead of guessing. Link it to rows with `request link`, close it with `request done` (`--dropped --reason` when it
   will not be done).

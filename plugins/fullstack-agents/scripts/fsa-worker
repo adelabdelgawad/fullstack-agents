@@ -17,6 +17,7 @@ sys.path.insert(0, str(LIB))
 import claude_cli  # noqa: E402
 import runs_dir  # noqa: E402
 import slash_commands  # noqa: E402
+import test_scope  # noqa: E402
 import worker_cards  # noqa: E402
 
 
@@ -139,6 +140,12 @@ def terminate(signum, frame):
 
 def main():
     args = arguments()
+    scope = args.prompt_file.read_text()
+    # A worker loads project settings only, so the plugin's Bash hooks never see its commands.
+    refusal = test_scope.refusal(test_scope.listed_commands(scope), worker_cards.repository(args.cwd))
+    if refusal:
+        print(refusal, file=sys.stderr)
+        return 2
     sid = str(uuid.uuid4())
     run = time.strftime("worker-%Y%m%d%H%M%S-", time.gmtime()) + uuid.uuid4().hex[:6]
     registry = runs_dir.runs_dir(Path(worker_cards.repository(args.cwd))).resolve()
@@ -146,7 +153,6 @@ def main():
     prompt, runner, log, result, meta, status = (
         registry / f"{run}.{suffix}" for suffix in
         ("prompt.md", "runner.sh", "log", "result.md", "result.json", "exit"))
-    scope = args.prompt_file.read_text()
     prompt.write_text(scope)
     log.touch()
     name = args.name or worker_cards.default_name(args.role, run)

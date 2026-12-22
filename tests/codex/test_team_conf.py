@@ -41,6 +41,12 @@ class TeamConfTests(unittest.TestCase):
         self.write("edit_budget=lots\nread_range_max=200\n")
         self.assertEqual(self.get_many("read_range_max", "edit_budget"), [("ok", "200"), ("invalid", "")])
 
+    def test_guard_setting_survives_a_missing_or_invalid_value(self):
+        self.assertEqual(team_conf.setting(self.repo, "destructive_guard", "warn"), "warn")
+        self.write("destructive_guard=blok\ntest_scope=off\n")
+        self.assertEqual(team_conf.setting(self.repo, "destructive_guard", "warn"), "warn")
+        self.assertIs(team_conf.setting(self.repo, "test_scope", True), False)
+
     def test_conf_load_in_parallel_hook_processes(self):
         self.write("edit_budget=5\ncarve_outs=services/*\n")
         lib = SCRIPTS.parent / "hooks" / "lib.sh"

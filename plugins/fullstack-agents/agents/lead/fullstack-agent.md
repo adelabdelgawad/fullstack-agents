@@ -36,7 +36,9 @@ carrying a correct `file:line` next to a wrong value is precisely the failure a 
 supposed to prevent, and only re-reading catches it. Batch all tests and benchmarks for each
 verification into one test-runner worker session: `scripts/fsa-worker run --role test-runner
 --prompt-file <file>` from Bash with `run_in_background` (Haiku). Give it
-exact `COMMANDS:` and a `LOGS:` directory. Include database suites through the project's test script.
+exact `COMMANDS:` and a `LOGS:` directory. Test only the files this session's tasks changed: name the test file, test
+target or filter in every command, database tests included. A whole suite runs only when the user asks for it; the
+`command-guard` hook refuses it otherwise, and `FSA_FULL_TESTS=1` in front of the command is for the user's word only.
 Read the summary and failure lines from the saved logs yourself. A single quick compile or lint
 check may stay inline in Bash.
 

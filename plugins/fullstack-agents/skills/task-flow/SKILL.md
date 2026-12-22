@@ -14,7 +14,7 @@ Batch tests and benchmarks into one test-runner worker session per verification
 exact `COMMANDS:` and a `LOGS:` directory. Delegated labour always runs as its own
 session (its own herdr tab, session id and scope card); only bounded-extractor,
 diff-reviewer and web-researcher stay in-process Agent calls (`worker-gate` hook).
-Include database suites through the project's test script. Read the summary and failure
+Include database tests through the project's test script. Read the summary and failure
 lines from the saved logs yourself. A single quick compile or lint check may stay inline
 in Bash. The project's `CLAUDE.md` supplies bindings and wins over defaults.
 
@@ -77,7 +77,9 @@ full path is everything below, including the ledger and team-board lifecycle.
    integrated state before any test, not again merely because work changed hands;
    long test runs split into target groups (none counts as passed unless it finished);
    then only the affected test targets, every touched crate/package in one invocation
-   (a whole-crate/package suite only on the user's request). Dispatch independent units
+   and each naming a test file, target or filter for this session's tasks (a whole
+   suite only on the user's request, with `FSA_FULL_TESTS=1`; `command-guard` refuses
+   it otherwise). Dispatch independent units
    while long test runs execute. A mechanical change repeated across many files is one
    unit with `FSA_MAX_ALLOWED_PATHS` raised to the file count, never several 8-path units.
    Mark every acceptance item with evidence. Worker findings stay

@@ -17,6 +17,7 @@ import procinfo
 import task_tracking
 import task_rules
 import task_brief
+import test_scope
 
 EVID_START = "<!-- fsa:evidence:start -->"
 EVID_END = "<!-- fsa:evidence:end -->"
@@ -574,6 +575,9 @@ def cmd_check_run(args, root, path):
         check = spec["checks"].get(args.check)
         if check is None or check["method"] != "command":
             raise ValueError(f"{args.check} is not a command check")
+        refusal = test_scope.refusal(check["command"], root)
+        if refusal:
+            raise ValueError(refusal)
         log_path = Path(args.log).expanduser() if args.log else _default_log_path(root, path, args.id, args.check)
         log_path = log_path if log_path.is_absolute() else root / log_path
         _validate_log_path(root, spec, log_path)

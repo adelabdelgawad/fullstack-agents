@@ -278,7 +278,9 @@ def has_work(root, session):
 
 
 def claims_completion(message):
-    text = re.sub(r"[*#_\x60]", "", message or "").strip()
+    # A quoted span mentions a word ("Done" claims are checked); it never claims the work is finished.
+    text = re.sub(r"\"[^\"\n]*\"|“[^”\n]*”", "", message or "")
+    text = re.sub(r"[*#_\x60]", "", text).strip()
     return bool(re.search(
         r"(?im)\bm\d+\s*[-–]\s*m\d+ (?:implemented and committed|complete[d]?)\b|"
         r"^(?:I(?: have|['’]ve)? (?:completed|finished)\b|all .*? (?:are |were )?(?:complete[d]?|done)$)|"

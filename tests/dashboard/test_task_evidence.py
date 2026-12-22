@@ -336,6 +336,11 @@ class TaskEvidenceTests(unittest.TestCase):
                        self.call("check", "attribute", "--id", "D1", "--check", "C1", "--baseline", "B1",
                                  "--reason", "flaky", fails=True))
 
+    def test_check_run_refuses_a_whole_suite(self):
+        self.accept("D1", self.basic_spec(checks={"C1": {"method": "command", "command": "make test", "cwd": ".",
+                                                          "expect": {"none": "silent"}}}))
+        self.assertIn("whole test suite", self.run_check("D1", "C1", fails=True))
+
     def test_exit_zero_with_unmet_expectations_is_inconclusive(self):
         self.accept("D1", self.basic_spec(checks={"C1": {"method": "command", "command": "true", "cwd": ".",
                                                           "expect": {"patterns": ["NEVER_PRESENT"]}}}))

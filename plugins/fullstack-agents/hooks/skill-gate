@@ -93,7 +93,9 @@ kind="" root="" paths=""
 
 # A code edit outside a governed project is never gated (e.g. this plugin's own scripts).
 if [ "$kind" = "code" ]; then
-    (cd "$root" && is_fullstack_project) || exit 0
+    # A nested crate (e.g. native/<name>/Cargo.toml) governs Rust files only.
+    case "${paths%$'\n'}" in *.rs) rust_file=1 ;; *) rust_file=0 ;; esac
+    (cd "$root" && { is_fullstack_project || { [ "$rust_file" = 1 ] && project_has_lane rust; }; }) || exit 0
 fi
 
 required="$(printf '%s\n' "$paths" | "$py" "$map" --root "$root" 2>/dev/null)"

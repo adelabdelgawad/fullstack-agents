@@ -88,5 +88,21 @@ ALLOWED_PATHS:
 [ "$(run_gate Write "$proj/.codex-briefs/c.md" "$guide
 $brief")" = 2 ] && ok "a real brief after a fenced example is still gated" || bad "a real brief after a fenced example is still gated"
 
+# A crate nested below the project check (native/<name>/Cargo.toml) governs its Rust files and nothing else.
+nested="$(mktemp -d)"; trap 'rm -rf "$proj" "$nested"' EXIT
+mkdir -p "$nested/native/monitor/src" "$nested/apps/web"
+echo '[package]' > "$nested/native/monitor/Cargo.toml"
+echo '{"dependencies":{"react":"19"}}' > "$nested/package.json"
+git -C "$nested" init -q
+: > "$transcript"
+nested_gate() { # gate file
+    python3 -c 'import json,sys; print(json.dumps({"tool_name":"Write","transcript_path":sys.argv[2],"tool_input":{"file_path":sys.argv[1],"content":"x"}}))' "$nested/$2" "$transcript" \
+        | (cd "$nested" && bash "$here/$1" >/dev/null 2>&1); echo $?
+}
+for g in pre-edit-gate skill-gate; do
+    [ "$(nested_gate "$g" native/monitor/src/main.rs)" = 2 ] && ok "$g gates Rust in a nested crate" || bad "$g gates Rust in a nested crate"
+    [ "$(nested_gate "$g" apps/web/app.tsx)" = 0 ] && ok "$g leaves TypeScript beside a nested crate alone" || bad "$g leaves TypeScript beside a nested crate alone"
+done
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

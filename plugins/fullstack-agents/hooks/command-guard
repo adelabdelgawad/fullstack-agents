@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# PreToolUse(Bash): refuses whole-suite test runs (test_scope=off disables) and warns about destructive commands
+# (destructive_guard=warn|block|off, default warn). Rules: scripts/lib/{command_guard,test_scope,command_risk}.py.
+set -uo pipefail
+source "$(dirname "$0")/lib.sh"
+py=$(find_python) || exit 0
+exec "$py" -I "$(dirname "$0")/../scripts/lib/command_guard.py"

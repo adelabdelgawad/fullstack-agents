@@ -62,6 +62,12 @@ def _nonempty(key, value):
     return value
 
 
+def _guard_mode(key, value):
+    if value not in ("warn", "block", "off"):
+        raise ConfError(key, "must be 'warn', 'block' or 'off'")
+    return value
+
+
 # Known keys and the typed value each converts to; unknown keys are warned about, not fatal.
 SCHEMA = {
     "runs_dir": _path,
@@ -81,6 +87,8 @@ SCHEMA = {
     "runs_keep_failed_days": _posint,
     "runs_keep_last": _posint,
     "generated_globs": _list,
+    "destructive_guard": _guard_mode,
+    "test_scope": _onoff,
 }
 
 
@@ -121,6 +129,16 @@ def get(repo, key):
     if key not in raw or key not in SCHEMA:
         return None
     return SCHEMA[key](key, raw[key])
+
+
+def setting(repo, key, default):
+    """`get` for a guard that must keep working: the default when the key is absent or its value invalid."""
+    try:
+        value = get(repo, key)
+    except ConfError as error:
+        print(f"invalid fsa-team.conf: {error}; using the default", file=sys.stderr)
+        return default
+    return default if value is None else value
 
 
 def _print_value(value):

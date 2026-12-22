@@ -107,6 +107,10 @@ class Delivery(unittest.TestCase):
         self.call(sys.executable, CLAUDE / "fsa-task", "request", "--root", self.root,
                   "classify", "--id", "R1", "--as", "queued", "--note", REQUEST)
         self.stops("Task complete")
+        self.call(sys.executable, CLAUDE / "fsa-task", "request", "--root", self.root,
+                  "classify", "--id", "R1", "--as", "supplementary")
+        self.stops("Task complete")
+        self.stops('| **"Done" claims** | The stop hook checks them. |', blocked=False)
 
     def test_codex_handoff_and_modified_response(self):
         with (self.root / "scenario.py").open("a") as stream:

@@ -23,4 +23,5 @@ then exactly one Markdown table:
 | # | Command | Exit | Passed | Failed | Failing tests | First error line (verbatim) | Log |
 
 Then stop. No prose, no causes, no suggestions, no fixes. Do not edit any file except the logs you write. If a command cannot start
-(missing tool, refused by a hook), put the refusal text in the table and continue with the next command.
+(missing tool, refused by a hook), put the refusal text in the table and continue with the next command. Never widen a command to more
+tests than it names, and never add `FSA_FULL_TESTS=1` yourself.

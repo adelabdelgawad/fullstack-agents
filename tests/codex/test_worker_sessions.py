@@ -89,7 +89,7 @@ exit "${ENGINE_EXIT:-0}"
     def worker(self, *extra, role="test-runner"):
         return subprocess.run([SCRIPTS / "fsa-worker", "run", "--role", role,
                                "--prompt-file", self.prompt, *extra], cwd=self.case.root,
-                              env=self.case.env, text=True, capture_output=True, timeout=30)
+                              env=self.case.env, stdin=subprocess.DEVNULL, text=True, capture_output=True, timeout=30)
 
     def card(self):
         path, = self.scopes.glob("*.json")
@@ -127,6 +127,15 @@ exit "${ENGINE_EXIT:-0}"
         for role in ("unknown", "fullstack-agent", "cto"):
             self.assertEqual(2, self.worker(role=role).returncode)
         self.assertEqual(2, self.worker("--name", "bad/name").returncode)
+
+    def test_refuses_a_whole_suite_before_starting(self):
+        write(self.prompt, "COMMANDS:\n1. `cargo test -p app`\nLOGS: logs/\n")
+        result = self.worker("--headless")
+        self.assertEqual(2, result.returncode)
+        self.assertIn("cargo test -p app", result.stderr)
+        self.assertFalse((self.case.home / "worker.calls").exists())
+        write(self.prompt, "COMMANDS:\n1. FSA_FULL_TESTS=1 cargo test -p app\nLOGS: logs/\n")
+        self.assertEqual(0, self.worker("--headless").returncode)
 
     def test_engine_failure(self):
         self.case.env["ENGINE_EXIT"] = "17"

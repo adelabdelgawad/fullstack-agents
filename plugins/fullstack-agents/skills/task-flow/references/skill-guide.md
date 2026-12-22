@@ -23,7 +23,7 @@ Opus owns the plan, briefs, review, verification and conclusion. Start with one 
 Send delegated triage scans to Codex (`codex-task.sh investigate`). Use
 `fullstack-agents:bounded-extractor` if Codex is unavailable.
 Batch tests and benchmarks into one test-runner worker session per verification
-(`scripts/fsa-worker run --role test-runner`, Haiku), exact `COMMANDS:` and a `LOGS:` directory. Include database suites
+(`scripts/fsa-worker run --role test-runner`, Haiku), exact `COMMANDS:` and a `LOGS:` directory. Include database tests
 through the project's test script. Opus reads the summary and failure lines from the saved logs.
 A single quick compile or lint check may stay inline in Bash.
 
@@ -262,6 +262,9 @@ back as a repair, not into a test run. Split a test run expected to exceed ~8 mi
 `fsa-task check` with its own log, run one after another; a group that timed out or never ran blocks completion.
 Verification then runs only the affected test targets, every touched crate/package in one invocation
 (one compile, one test-database lock wait); a whole-crate/package suite runs only on the user's request.
+Affected means the tests of the files this session's tasks changed: every command names a test file, a test target or a
+filter. The `command-guard` hook, `fsa-worker` and `fsa-task check run` refuse a whole suite; `FSA_FULL_TESTS=1` in front of
+the command lets it through and is used only when the user asked for the full suite.
 
 Prepare a long or shared test run before you start it:
 
@@ -418,7 +421,13 @@ live source tree (**dev mode**) is only for working on the plugin itself. There 
 dispatch with `STATUS=PLUGIN_CHANGED` until `FSA_ACCEPT_PLUGIN_CHANGE=1` is set deliberately. Each dispatch runs from a copy of
 the dispatcher and helpers in its run directory, so no plugin edit can alter a run already in flight.
 
-Two protections need no project binding. The plugin's `run-owner-gate` hook refuses a lead edit to a path that a live or
+Two Bash rules (`command-guard` hook) are on without a binding. `test_scope=off` stops refusing whole test suites.
+`destructive_guard=warn|block|off` (default `warn`) covers commands that destroy data: deleting the home directory, credentials
+or system paths, deleting outside the project, `git reset --hard`, `git clean -f`, `DROP`/`TRUNCATE`. `warn` lets the command run
+and tells the session; `block` refuses it until the user sets `FSA_ALLOW_DESTRUCTIVE=1`. A path the shell computes at run time
+(a loop variable, a command's output) is not judged.
+
+Two more protections need no project binding. The plugin's `run-owner-gate` hook refuses a lead edit to a path that a live or
 uncertain implementer run owns (any registry directory, this repository only; `FSA_SKIP_RUN_GATE=1` on the user's word).
 Shared project rules may live in `AGENTS.md`: Codex and opencode read it, the Claude implementer receives it appended to its
 system prompt unless `CLAUDE.md` has an `@AGENTS.md` import line, and a Claude lead is told to read it at session start.
