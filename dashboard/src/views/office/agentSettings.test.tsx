@@ -24,7 +24,7 @@ const reply = (scope: "default" | "session", settings: AgentConfigReply["setting
   builtin,
   engines: ["claude", "codex", "grok"],
   implementer_choices: ["codex", "claude"],
-  implementer_models: { codex: "gpt-6.1-sol", claude: "claude-sonnet-5-5" },
+  implementer_models: { codex: "gpt-6.1-sol", claude: "claude-sonnet-5-6" },
   subagent_models: ["haiku", "sonnet", "opus", "fable"],
 });
 const render = (r: AgentConfigReply) =>
@@ -60,7 +60,7 @@ describe("agent settings form", () => {
   it("shows the current engine's saved implement model", () => {
     const r = reply("session", { implementer: "codex", models: { codex_implement: "gpt-6-sol" } });
     expect(implementerModel(r, r.settings || {}, "codex")).toBe("gpt-6-sol");
-    expect(implementerModel(r, r.settings || {}, "claude")).toBe("claude-sonnet-5-5");
+    expect(implementerModel(r, r.settings || {}, "claude")).toBe("claude-sonnet-5-6");
   });
 
   it("names a session still on Grok and leaves both options unchecked", () => {

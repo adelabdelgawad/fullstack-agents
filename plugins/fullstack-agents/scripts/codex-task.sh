@@ -152,7 +152,7 @@ case "$engine:$mode" in
                      model=${FSA_GROK_MODEL_INVESTIGATE:-xai/grok-4.7}; sandbox=read-only ;;
   grok:plan)         echo "plan runs belong to Claude, the orchestrator; Grok only investigates or implements" >&2; exit 2 ;;
   grok:implement)    model=${FSA_GROK_MODEL_IMPLEMENT:-xai/grok-4.7};   sandbox=workspace-write ;;
-  claude:implement)  model=${FSA_CLAUDE_MODEL_IMPLEMENT:-claude-sonnet-5-5}; sandbox=workspace-write ;;
+  claude:implement)  model=${FSA_CLAUDE_MODEL_IMPLEMENT:-claude-sonnet-5-6}; sandbox=workspace-write ;;
   claude:investigate|claude:plan)
                      echo "Claude only implements. The lead owns plans. Send triage scans to Codex investigate (FSA_IMPLEMENTER=codex)." >&2; exit 2 ;;
   *) echo "FSA_IMPLEMENTER must be claude|grok|codex and mode investigate|plan|implement" >&2; exit 2 ;;

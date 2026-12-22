@@ -263,6 +263,15 @@ back as a repair, not into a test run. Split a test run expected to exceed ~8 mi
 Verification then runs only the affected test targets, every touched crate/package in one invocation
 (one compile, one test-database lock wait); a whole-crate/package suite runs only on the user's request.
 
+Prepare a long or shared test run before you start it:
+
+- An isolated copy is a full export of the commit plus only your patch (private index, `git checkout-index -a
+  --prefix=<copy>/`), never a selection of folders: tests also read files outside their own package.
+- Take the test settings the suite needs (keys, encodings, ids) from the project's example file or the code that
+  parses them, and prove the setup with one test before running a whole group.
+- Compile before you queue for a shared lock, and start the time limit only once the lock is held (wait for it in a
+  separate step when the project's script takes the lock itself). A run that ended while waiting is not a result.
+
 Close the audit by marking each `ACCEPTANCE:` item met or not met, citing its evidence: the log
 line, the command output or the diff line. One item not met means the unit is not done.
 

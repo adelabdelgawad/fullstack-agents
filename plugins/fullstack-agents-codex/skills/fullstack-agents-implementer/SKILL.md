@@ -1,6 +1,6 @@
 ---
 name: fullstack-agents-implementer
-description: "Show or switch this session's implementer - claude (claude-sonnet-5-5) or codex (gpt-6.3-astra)"
+description: "Show or switch this session's implementer - claude (claude-sonnet-5-6) or codex (gpt-6.3-astra)"
 ---
 
 ## Codex runtime binding

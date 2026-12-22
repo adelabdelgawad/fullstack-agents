@@ -14,7 +14,8 @@ Reusable engineering conventions, optional; a repository enables this profile wi
   prove it by removing the production line. `cargo check` validates neither SQL in string literals
   nor DB rows paired with Rust constants. Never hand-write `CREATE TABLE` for a migrated table in
   a test fixture. Build fixtures from real production design rows, not shapes written beside the
-  implementation.
+  implementation. Test an isolated copy only as a full export plus your patch, prove its settings with one
+  test first, and never count a run that timed out waiting for a shared lock.
 - Evidence: before reporting a count or root cause, state what a row means, its null cases and
   the observation that would falsify the cause; name individual items behind a surprising count.
   Measure performance before and after; never report a perf fix from the diff alone. Render and

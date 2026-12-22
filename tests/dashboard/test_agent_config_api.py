@@ -184,7 +184,7 @@ class AgentConfigApiTests(unittest.TestCase):
     def test_implementer_switch_runs_the_shared_preset(self):
         reply = json.loads(self.call("GET", "/api/agent-config")[1])
         self.assertEqual(reply["implementer_choices"], ["codex", "claude"])
-        self.assertEqual(reply["implementer_models"], {"codex": "gpt-6.3-astra", "claude": "claude-sonnet-5-5"})
+        self.assertEqual(reply["implementer_models"], {"codex": "gpt-6.3-astra", "claude": "claude-sonnet-5-6"})
         self.call("POST", "/api/agent-config", {"sid": KNOWN, "settings": {"subagents": {"test-runner": "haiku"}}})
         status, raw = self.call("POST", "/api/agent-config", {"sid": KNOWN, "implementer": "codex"})
         self.assertEqual(status, 200, raw)

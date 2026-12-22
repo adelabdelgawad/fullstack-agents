@@ -16,7 +16,7 @@ and print the script's output verbatim. With no argument it only shows the curre
 python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/lib/agent_config.py" implementer ${ARGUMENTS}
 ```
 
-Valid arguments: `claude` (implement model `claude-sonnet-5-5`) or `codex` (implement model `gpt-6.3-astra`).
+Valid arguments: `claude` (implement model `claude-sonnet-5-6`) or `codex` (implement model `gpt-6.3-astra`).
 Any other argument is refused by the script; do not retry with another value.
 
 The switch writes the session's agent settings (`~/.claude/fullstack-agents/agents/session-<sid>.json`), the

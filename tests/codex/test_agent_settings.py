@@ -64,7 +64,7 @@ class StoreTests(unittest.TestCase):
                          {"implementer": "codex", "models": {"codex_plan": "gpt-x", "codex_implement": "gpt-6.3-astra"},
                           "grok_scan": True})
         cfg = agent_config.set_implementer("s1", "claude")
-        self.assertEqual((cfg["implementer"], cfg["models"]["claude_implement"]), ("claude", "claude-sonnet-5-5"))
+        self.assertEqual((cfg["implementer"], cfg["models"]["claude_implement"]), ("claude", "claude-sonnet-5-6"))
         self.assertEqual(agent_config.load("s1"), cfg)
         self.assertEqual(agent_config.set_implementer("fresh", "codex")["implementer"], "codex")
         for bad in ("grok", "gpt", "", None, ["codex"]):
@@ -95,7 +95,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(run.stdout.splitlines(), ["session: s9", "implementer: codex", "implement model: gpt-6.3-astra"])
         self.assertEqual(agent_config.load("s9")["models"]["codex_implement"], "gpt-6.3-astra")
         self.assertEqual(cli("--session", "s8", "claude").stdout.splitlines()[1:],
-                         ["implementer: claude", "implement model: claude-sonnet-5-5"])
+                         ["implementer: claude", "implement model: claude-sonnet-5-6"])
         self.assertEqual(cli("grok").returncode, 1)
         env["CLAUDE_CODE_SESSION_ID"] = ""
         self.assertEqual(cli("codex").returncode, 2)

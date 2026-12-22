@@ -29,7 +29,7 @@ def resolve(key, choices=None):
 
 def defaults(choices):
     codex = next(m for m in choices if m.startswith("codex/"))
-    opus, sonnet = "claude/claude-opus-5-5", "claude/claude-sonnet-5-5"
+    opus, sonnet = "claude/claude-opus-5-6", "claude/claude-sonnet-5-6"
     return {task: {"primary": primary, "reviewer": reviewer} for task, primary, reviewer in (
         ("architecture", opus, codex), ("implementation", codex, opus), ("debugging", codex, opus),
         ("investigation", sonnet, ""), ("decision", codex, opus), ("review", opus, ""))}

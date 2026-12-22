@@ -24,7 +24,7 @@ ENGINES = ("claude", "codex", "grok")
 SUBAGENT_MODELS = ("haiku", "sonnet", "opus", "fable")
 # Config key -> (dispatcher env var, built-in default shown in the Office as a placeholder).
 MODELS = {
-    "claude_implement": ("FSA_CLAUDE_MODEL_IMPLEMENT", "claude-sonnet-5-5"),
+    "claude_implement": ("FSA_CLAUDE_MODEL_IMPLEMENT", "claude-sonnet-5-6"),
     "codex_investigate": ("FSA_CODEX_MODEL_INVESTIGATE", "gpt-5.6-luna"),
     "codex_plan": ("FSA_CODEX_MODEL_PLAN", "gpt-5.6-sol"),
     "codex_implement": ("FSA_CODEX_MODEL_IMPLEMENT", "gpt-5.6-sol"),
@@ -36,8 +36,8 @@ BUILTIN = {"implementer": "codex", "models": {k: v[1] for k, v in MODELS.items()
            "subagents": dict(SUBAGENTS)}
 # Models offered in the Office per engine. Codex's own visible models (its model cache) replace the Codex list.
 MODEL_CHOICES = {
-    "claude": ["claude-sonnet-5", "claude-sonnet-5-5", "claude-opus-5", "claude-opus-5-5", "claude-haiku-5-5",
-               "claude-fable-5-1"],
+    "claude": ["claude-sonnet-5", "claude-sonnet-5-5", "claude-sonnet-5-6", "claude-opus-5", "claude-opus-5-5",
+               "claude-opus-5-6", "claude-haiku-5-5", "claude-fable-5-1"],
     "codex": ["gpt-6.3-astra", "gpt-6.1-sol", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"],
     "grok": ["xai/grok-4.7", "xai/grok-4.6", "xai/grok-4.5", "xai/grok-4.3"],
 }
@@ -45,7 +45,7 @@ MODEL_CHOICES = {
 # implement model it sets. The one place this mapping lives, in the order the Office offers them. ENGINES keeps
 # grok for the dispatcher (an IMPLEMENTER: grok brief line, FSA_IMPLEMENTER, a session saved by an earlier release);
 # the Office and the switch offer only these two.
-IMPLEMENTER_PRESETS = {"codex": ("codex_implement", "gpt-6.3-astra"), "claude": ("claude_implement", "claude-sonnet-5-5")}
+IMPLEMENTER_PRESETS = {"codex": ("codex_implement", "gpt-6.3-astra"), "claude": ("claude_implement", "claude-sonnet-5-6")}
 MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/:\[\]-]{0,79}$")
 SID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 

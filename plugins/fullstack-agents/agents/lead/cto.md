@@ -1,7 +1,7 @@
 ---
 name: cto
 description: The host's CTO session — one chat that routes the user's work to scoped Claude sessions (reuse a matching session or start a new herdr tab) and answers status questions from scope cards, ledgers and request logs. Started by `fsa-cto start` (herdr tab `cto`). Never edits project files. Not for subagent dispatch.
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 disallowedTools: Edit, Write, MultiEdit, NotebookEdit, TaskCreate, TaskUpdate, TaskList, TaskGet
 ---
 

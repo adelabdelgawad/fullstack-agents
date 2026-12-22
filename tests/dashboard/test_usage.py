@@ -51,6 +51,12 @@ class UsageTests(unittest.TestCase):
         self.assertEqual(u["context"], 10 + 1000 + 50_000)
         self.assertAlmostEqual(u["cost"], 2 * (10 * 4 + 100 * 20 + 1000 * 5 + 50_000 * 0.2) / 1e6)
 
+    def test_sonnet_5_5_and_5_6_price_cache_reads_below_sonnet_5(self):
+        for model, rate in (("claude-sonnet-5-6", 0.1), ("claude-sonnet-5-5", 0.1), ("claude-sonnet-5", 0.2)):
+            path = self.dir / f"{model}.jsonl"
+            write_lines(path, [assistant("m1", model=model, inp=0, out=0, write=0, read=1_000_000)])
+            self.assertAlmostEqual(usage.transcript_usage(path)["cost"], rate)
+
     def test_incremental_scan_reads_only_appended_lines(self):
         path = self.dir / "s.jsonl"
         write_lines(path, [assistant("m1")])
