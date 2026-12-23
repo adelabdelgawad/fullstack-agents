@@ -103,7 +103,7 @@ def main():
         os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "fsa-flow")
     parser.add_argument("--check", action="append", help="Lead-reported verification text, not proof")
     parser.add_argument("--summary", help="Lead-reported result summary")
-    parser.add_argument("--auditor-model", default=os.environ.get("FSA_CLAUDE_AUDIT_MODEL") or "opus")
+    parser.add_argument("--auditor-model", default=os.environ.get("FSA_CLAUDE_AUDIT_MODEL"))
     args = parser.parse_args()
     if not args.session:
         parser.error("--session or CODEX_THREAD_ID is required")
@@ -115,6 +115,10 @@ def main():
             bind_tasks(args.session, cwd, args.tasks)
         except (OSError, ValueError, TypeError, KeyError) as error:
             parser.error(f"task registration failed: {error}")
+    if os.environ.get("T3CODE_THREAD_ID") and not args.auditor_model:
+        from t3_routing import MODELS, effective
+        args.auditor_model = MODELS[effective(cwd)["audit"][0]][1]
+    args.auditor_model = args.auditor_model or "opus"
     tracked = load_tasks(args.session, cwd)
     if args.phase == "complete":
         refusal = stop_guard.phase_complete_refusal(tracked, args.session)

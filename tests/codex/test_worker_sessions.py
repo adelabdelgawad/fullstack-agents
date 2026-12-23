@@ -97,6 +97,13 @@ exit "${ENGINE_EXIT:-0}"
         self.assertEqual(("worker", "done"), (card["role"], card["state"]))
         return card
 
+    def test_t3_test_worker(self):
+        self.case.env["T3CODE_THREAD_ID"] = "t3-test"
+        result = self.worker("--headless")
+        self.assertEqual(0, result.returncode, result.stderr)
+        runner = (self.runs / (self.card()["run"] + ".runner.sh")).read_text()
+        self.assertIn("--model claude-haiku-5-5 --effort medium", runner)
+
     def test_headless(self):
         result = self.worker("--headless")
         self.assertEqual(0, result.returncode, result.stderr)

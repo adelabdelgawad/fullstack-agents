@@ -1,0 +1,143 @@
+"""Shared defaults for authorized FSA delegations on a T3 host."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import shlex
+import sys
+import tempfile
+
+MODELS = {
+    "astra": ("codex", "gpt-6.3-astra"),
+    "sonnet": ("claudeAgent", "claude-sonnet-5-6"),
+    "haiku": ("claudeAgent", "claude-haiku-5-5"),
+    "opus": ("claudeAgent", "claude-opus-5-6"),
+}
+DEFAULTS = dict(research="astra", plan="sonnet", code="astra", design="sonnet",
+                test="haiku", review="opus", audit="opus", operate="astra")
+ROLES = dict(research="research", plan="general", code="implementation", design="design",
+             test="test", review="review", audit="review", operate="general")
+SCOPES = ("default", "project", "session")
+
+
+def locations(cwd):
+    def key(value):
+        return hashlib.sha256(str(value).encode()).hexdigest()
+    home = Path(os.environ.get("T3CODE_HOME") or Path.home() / ".t3").resolve()
+    base = Path.home() / ".fullstack-agents" / "t3-routing" / key(home)
+    result = {"default": base / "default", "project": base / "projects" / key(Path(cwd).resolve())}
+    if thread := os.environ.get("T3CODE_THREAD_ID"):
+        result["session"] = base / "threads" / key(thread)
+    return result
+
+
+def effective(cwd, through="session"):
+    rows = {task: (model, "FSA") for task, model in DEFAULTS.items()}
+    for scope, folder in locations(cwd).items():
+        if folder.is_dir():
+            for task in rows:
+                path = folder / task
+                if path.is_file():
+                    model = path.read_text().strip()
+                    if model not in MODELS:
+                        raise ValueError(f"Invalid {scope} route for {task}")
+                    rows[task] = (model, scope)
+        if scope == through:
+            break
+    return rows
+
+
+def change(cwd, scope, task, model):
+    folder = locations(cwd).get(scope)
+    if not folder or model not in (*MODELS, None) or task not in DEFAULTS:
+        raise ValueError("Invalid scope, task or model, or missing T3 thread")
+    if model is None:
+        (folder / task).unlink(missing_ok=True)
+        return
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode="w", dir=folder, delete=False) as tmp:
+        tmp.write(model)
+    os.replace(tmp.name, folder / task)
+
+
+def target(task, model):
+    provider, slug = MODELS[model]
+    option = "reasoningEffort" if provider == "codex" else "effort"
+    return {"role": ROLES[task], "interactionMode": "plan" if task == "plan" else "default",
+            "target": {"providerInstanceId": provider, "model": slug, "options": {option: "medium"}}}
+
+
+def local_model(cwd, task, provider):
+    actual, slug = MODELS[effective(cwd)[task][0]]
+    if provider != actual:
+        raise ValueError(f"{task} requires {actual}/{slug}. Use T3 delegation for this route.")
+    return slug
+
+
+def status(rows):
+    lines = ["| Task | Provider | Model | Effort | Source |", "|---|---|---|---|---|"]
+    for task, (model, source) in rows.items():
+        provider, slug = MODELS[model]
+        lines.append(f"| {task.title()} | {'Codex' if provider == 'codex' else 'Claude'} | {slug} | Medium | {source} |")
+    return "\n".join(lines)
+
+
+def note(payload):
+    if not os.environ.get("T3CODE_THREAD_ID") and not os.environ.get("T3CODE_HOME"):
+        return ""
+    if payload.get("agent_id") or os.environ.get("FSA_IMPLEMENTER_RUN"):
+        return ""
+    script = shlex.quote(str(Path(__file__).resolve()))
+    prompt = (payload.get("prompt") or "").strip()
+    if prompt.lower().split()[:1] in (["/fsa"], ["fsa"]):
+        return (f"FSA routing command. Use python3 {script} in the project root with validated arguments only: "
+                "status [default|project|session], set SCOPE TASK MODEL, reset [SCOPE [TASK]], models. "
+                "Scopes: default/project/session. Models: astra/sonnet/haiku/opus. For /fsa alone show help. "
+                "Only write on an explicit set/reset request. Return the resulting Markdown table.")
+    if not os.environ.get("T3CODE_THREAD_ID"):
+        return (f"In T3 keep the selected lead. For authorized delegation use python3 {script} target TASK "
+                "from the project root for research, plan, code, design, test, review, audit or operate.")
+    rows = effective(payload.get("cwd") or os.getcwd())
+    groups = [",".join(t for t, (m, _) in rows.items() if m == model) + "=" + slug
+              for model, (_, slug) in MODELS.items() if any(m == model for m, _ in rows.values())]
+    return ("FSA Assisted defaults for authorized delegation only. Keep the selected lead. Explicit request overrides win. "
+            + " ".join(groups) + ". All medium. For T3 delegate_task use python3 " + script +
+            " target TASK from the project root for role, mode and target. Check availability, never silently substitute.")
+
+
+def cli(args, cwd):
+    match args:
+        case ["target", task] if task in DEFAULTS:
+            return json.dumps(target(task, effective(cwd)[task][0]))
+        case ["models"]:
+            return "\n".join(f"{key}: {slug}" for key, (_, slug) in MODELS.items())
+        case ["status", scope] if scope in SCOPES:
+            rows = effective(cwd, scope)
+            if scope == "session":
+                rows = {k: v for k, v in rows.items() if v[1] == scope}
+                if not rows:
+                    return "No session overrides."
+            return status(rows)
+        case ["status"]:
+            pass
+        case ["set", scope, task, model]:
+            change(cwd, scope, task, model)
+        case ["reset", *rest] if len(rest) <= 2:
+            scope = rest[0] if rest else "session"
+            for task in ([rest[1]] if len(rest) == 2 else DEFAULTS):
+                change(cwd, scope, task, None)
+        case _:
+            raise ValueError("Use status [scope], models, set scope task model, reset [scope [task]], or target task")
+    return status(effective(cwd))
+
+
+if __name__ == "__main__":
+    try:
+        if sys.argv[1:] == ["hook"]:
+            text = note(json.load(sys.stdin))
+            if text:
+                print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": text}}))
+        else:
+            print(cli(sys.argv[1:], os.getcwd()))
+    except (OSError, ValueError) as error:
+        sys.exit(str(error))

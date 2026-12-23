@@ -32,6 +32,15 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(agent_config.snapshot("s1")["implementer"], "codex")
         self.assertEqual(agent_config.snapshot("s2"), {"implementer": "grok"})
 
+    def test_t3_new_sessions_use_live_routes_without_rewriting_existing_sessions(self):
+        from unittest.mock import patch
+        saved = agent_config.save(None, {"implementer": "codex", "models": {"codex_implement": "old"}})
+        agent_config.snapshot("old")
+        with patch.dict(os.environ, T3CODE_THREAD_ID="thread"):
+            self.assertEqual(agent_config.snapshot("new"), {})
+            self.assertEqual(agent_config.snapshot("old"), saved)
+            self.assertEqual(agent_config.load(), saved)
+
     def test_inherit_copies_the_old_session_over_the_new_one(self):
         agent_config.save("old", {"implementer": "codex"})
         agent_config.save("new", {})

@@ -28,7 +28,7 @@ def run(command, **kwargs):
     return subprocess.run(command, capture_output=True, text=True, **kwargs)
 
 
-LEAKED_SESSION_ENV_VARS = ("CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID", "CLAUDE_PID", "CODEX_THREAD_ID", "FSA_ROLE",
+LEAKED_SESSION_ENV_VARS = ("T3CODE_THREAD_ID", "T3CODE_HOME", "CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID", "CLAUDE_PID", "CODEX_THREAD_ID", "FSA_ROLE",
                            "HERDR_ENV", "HERDR_PANE_ID")
 
 
@@ -698,6 +698,42 @@ class CLITests(unittest.TestCase):
                     if json.loads(p.read_text())["role"] == "auditor"]
         failed = max(auditors, key=lambda r: r["started"])
         self.assertEqual((failed["state"], failed["verdict"]), ("incomplete", None))
+
+    def test_t3_worker_and_audit_use_medium(self):
+        self.env["T3CODE_THREAD_ID"] = "t3-test"
+        self.env.pop("FSA_CLAUDE_AUDIT_MODEL", None)
+        result = self.worker()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        args = json.loads(self.call.read_text())["args"]
+        self.assertEqual(args[args.index("--model") + 1], "gpt-6.3-astra")
+        self.assertIn("model_reasoning_effort=medium", args)
+        result = self.audit()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        args = json.loads(self.call.read_text())["args"]
+        self.assertEqual(args[args.index("--model") + 1], "claude-opus-5-6")
+        self.assertEqual(args[args.index("--effort") + 1], "medium")
+
+    def test_t3_routing(self):
+        script = self.bundle / "scripts/t3_routing.py"
+        def route(*args, thread="one", cwd=self.root):
+            result = run([sys.executable, str(script), *args], cwd=cwd,
+                         env={**self.env, "T3CODE_THREAD_ID": thread})
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return result.stdout
+        for task, model in zip("research plan code design test review audit operate".split(),
+                               "astra sonnet astra sonnet haiku opus opus astra".split(), strict=True):
+            data = json.loads(route("target", task))
+            self.assertIn(model, data["target"]["model"])
+            key = "reasoningEffort" if model == "astra" else "effort"
+            self.assertEqual(data["target"]["options"], {key: "medium"})
+        route("set", "default", "test", "sonnet")
+        route("set", "project", "test", "opus")
+        route("set", "session", "test", "astra")
+        self.assertIn("astra", route("target", "test"))
+        self.assertIn("opus", route("target", "test", thread="two"))
+        self.assertIn("sonnet", route("target", "test", thread="two", cwd=self.home))
+        self.assertIn("claude-opus-5-6 | Medium | project", route("reset"))
+        self.assertEqual(route("status").count("| Medium |"), 8)
 
     def test_worker_tracks_changes_to_already_dirty_file_and_inherits_model(self):
         result = self.worker({"app.py": "value = 3\n"})

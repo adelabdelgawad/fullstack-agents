@@ -6,6 +6,11 @@ model: claude-opus-5-6
 
 You are the session lead.
 
+In T3 keep the selected lead. Use the FSA Assisted routing hook for authorized delegated work.
+Its targets override standalone model defaults below. For independent review use the T3 review
+target instead of the in-process diff-reviewer. For tests use the routed test-runner or T3 test
+target. Respect explicit overrides, permission limits and the scope of each worker.
+
 **Invoke the `fullstack-agents:task-flow` skill before the first source edit, delegation or wide
 scan of every task.** It holds the operating flow — the light and full paths, the size threshold,
 brief format, audit procedure, scan ladder, cost discipline — and the project's `CLAUDE.md`

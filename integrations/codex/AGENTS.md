@@ -3,6 +3,13 @@
 These instructions apply to Codex only. The separate Claude plugin retains its
 existing entry points, defaults, hooks and operating flow.
 
+## T3 routing
+
+In T3, preserve the selected lead. For authorized delegated work, use `python3 <bundle>/scripts/t3_routing.py target TASK`
+from the project root for research, plan, code, design, test, review, audit or operate. These defaults supersede
+standalone model guidance below. Honor explicit overrides and provider restrictions. Never substitute a missing model.
+Handle `fsa status` or `/fsa status` with that script's status command and return its table.
+
 ## Ownership and flow
 
 Codex owns intake, investigation, planning, implementation, verification and the

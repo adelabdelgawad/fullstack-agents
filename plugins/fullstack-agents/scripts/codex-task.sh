@@ -141,6 +141,28 @@ if [ "${3:-}" = --cto-model ]; then
     *) exit 2 ;;
   esac
 fi
+if [ -n "${T3CODE_THREAD_ID:-}" ] && [ "$engine" = codex ]; then
+  case "$mode" in
+    implement) task=code; selected=${FSA_CODEX_MODEL_IMPLEMENT:-} ;;
+    investigate) task=research; selected=${FSA_CODEX_MODEL_INVESTIGATE:-} ;;
+    plan) task=plan; selected=${FSA_CODEX_MODEL_PLAN:-} ;;
+    *) exit 2 ;;
+  esac
+  if [ -z "$selected" ]; then
+    route_script=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/t3_routing.py
+    route=$(cd "${FSA_CODEX_ROOT:-$(git rev-parse --show-toplevel)}" && python3 -I "$route_script" target "$task")
+    if [ "$(jq -r .target.providerInstanceId <<<"$route")" != codex ]; then
+      echo "Use T3 delegation for $task: $route" >&2
+      exit 2
+    fi
+    selected=$(jq -er .target.model <<<"$route")
+    case "$mode" in
+      implement) FSA_CODEX_MODEL_IMPLEMENT=$selected ;;
+      investigate) FSA_CODEX_MODEL_INVESTIGATE=$selected ;;
+      plan) FSA_CODEX_MODEL_PLAN=$selected ;;
+    esac
+  fi
+fi
 # Grok reasoning effort: the brief's EFFORT: line, then FSA_GROK_VARIANT; empty keeps the model default.
 variant=$(sed -nE 's/^EFFORT:[[:space:]]*([a-z]+).*/\1/p' "$brief" | head -1)
 variant=${variant:-${FSA_GROK_VARIANT:-}}
@@ -398,6 +420,7 @@ elif [ "$engine" = "claude" ]; then
     '{skipDangerousModePermissionPrompt:true,
       hooks:{PreToolUse:[{matcher:"Edit|Write|MultiEdit|NotebookEdit|Bash",hooks:[{type:"command",command:$c}]}]}}')
   args=(--model "$model" --session-id "$engine_sid" --setting-sources project,local --settings "$fence" --strict-mcp-config --permission-mode dontAsk)
+  if [ -n "${T3CODE_THREAD_ID:-}" ]; then args+=(--effort medium); fi
   if [ "$interactive" = 0 ]; then
     args=(-p "${args[@]}" --output-format stream-json --verbose --json-schema "$(cat "$schema")")
   fi
@@ -440,6 +463,7 @@ else
   add_dirs=""
   # Implementer runs drop Codex plugins (the Codex-led edition's lead doctrine); project rules still load.
   codex_docs=""; [ "$project_docs" = CLAUDE.md ] && codex_docs=" -c 'project_doc_fallback_filenames=[\"CLAUDE.md\"]'"
+  if [ -n "${T3CODE_THREAD_ID:-}" ]; then codex_docs+=" -c model_reasoning_effort=medium"; fi
   if [ "$sandbox" = "workspace-write" ]; then
     extra=()
     if [ -n "${FSA_CODEX_ADD_DIRS+x}" ]; then

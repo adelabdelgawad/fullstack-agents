@@ -128,7 +128,7 @@ def write(path, content):
 
 
 LIB_ENTRIES = {
-    "task_tracking", "task_format", "task_evidence", "task_evidence_cli", "task_brief",
+    "t3_routing", "task_tracking", "task_format", "task_evidence", "task_evidence_cli", "task_brief",
     "task_blockers", "prompt_history", "coordination_log", "request_inbox", "goals",
     "task_controls", "task_revisions", "result_outbox", "deploy_hold", "liveness",
     "task_rules", "task_ownership", "task_checkpoint", "task_recovery", "stop_guard",

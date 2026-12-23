@@ -201,6 +201,11 @@ def main():
             notes = [note for note in (budget_note(payload.get("transcript_path")),) if note]
             if len(prompt.split()) >= 6:
                 notes.insert(0, ROUTING)
+            shared_lib()
+            import t3_routing
+            routing = t3_routing.note(payload)
+            if routing:
+                notes.append(routing)
             if notes:
                 context("UserPromptSubmit", "\n\n".join(notes))
         elif mode == "post":

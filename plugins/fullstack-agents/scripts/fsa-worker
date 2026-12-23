@@ -45,6 +45,13 @@ def arguments():
         config = slash_commands._frontmatter(path, ("tools", "model"))
         args.body = path.read_text().partition("\n---\n")[2].strip()
     args.tools = [tool.strip() for tool in config["tools"].split(",")]
+    task = {"test-runner": "test", "diff-reviewer": "review"}.get(args.role)
+    if task and not args.model and os.environ.get("T3CODE_THREAD_ID"):
+        from t3_routing import local_model
+        try:
+            args.model = local_model(args.cwd, task, "claudeAgent")
+        except ValueError as error:
+            parser.error(str(error))
     args.model = args.model or config.get("model", "")
     if args.model == "inherit":
         args.model = ""
@@ -58,6 +65,8 @@ def runner_text(args, sid, run, prompt, log, interactive):
         command.append("-p")
     if args.model:
         command.extend(["--model", args.model])
+    if os.environ.get("T3CODE_THREAD_ID"):
+        command.extend(["--effort", "medium"])
     command.extend(["--session-id", sid, "--setting-sources", "project,local",
                     "--strict-mcp-config", "--permission-mode", "dontAsk"])
     if not interactive:

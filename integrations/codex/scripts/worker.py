@@ -10,7 +10,7 @@ import tempfile
 import tomllib
 from pathlib import Path
 
-from handoff import BUNDLE, git, repo_path
+from handoff import BUNDLE, git, repo_path, routed_model
 from phase import start_run, publish_run, child_thread, configured_model
 
 
@@ -125,7 +125,11 @@ def worker(args):
                "workspace-write" if args.mode == "implement" else "read-only",
                "--output-schema", str(BUNDLE / "schemas/worker.schema.json"),
                "--output-last-message", str(output), "--json"]
-    if args.mode == "investigate" and not args.model:
+    if os.environ.get("T3CODE_THREAD_ID"):
+        task = "research" if args.mode == "investigate" else "code"
+        args.model = args.model or routed_model(root, task, "codex")
+        command += ["-c", "model_reasoning_effort=medium"]
+    elif args.mode == "investigate" and not args.model:
         role = tomllib.loads((BUNDLE / "roles/fullstack-agents-bounded-extractor.toml").read_text())
         args.model = role["model"]
         command += ["-c", f"model_reasoning_effort={role['model_reasoning_effort']}"]

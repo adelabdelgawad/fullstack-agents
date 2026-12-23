@@ -168,7 +168,15 @@ def snapshot(sid):
     """Give a new session its own copy of the CTO default; an existing session file is never replaced."""
     if path_of(sid).exists():
         return load(sid)
-    return save(sid, load() or {})
+    cfg = load() or {}
+    if os.environ.get("T3CODE_THREAD_ID"):
+        # Leave these routes live. Copying Office defaults would hide later T3 project and session changes.
+        cfg.pop("implementer", None)
+        for key in ("codex_implement", "codex_investigate", "codex_plan"):
+            cfg.get("models", {}).pop(key, None)
+        for key in ("diff-reviewer", "test-runner"):
+            cfg.get("subagents", {}).pop(key, None)
+    return save(sid, cfg)
 
 
 def inherit(sid, from_sid):

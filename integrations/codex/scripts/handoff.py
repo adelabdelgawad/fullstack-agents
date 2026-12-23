@@ -14,6 +14,13 @@ from pathlib import Path
 BUNDLE = Path(__file__).resolve().parents[1]
 
 
+def routed_model(root, task, provider):
+    if not (BUNDLE / "scripts/t3_routing.py").exists():
+        sys.path.insert(0, str(BUNDLE.parents[1] / "plugins/fullstack-agents/scripts/lib"))
+    from t3_routing import local_model
+    return local_model(root, task, provider)
+
+
 def claude_argv():
     """The bundle ships claude_cli beside this script; the source tree keeps it in the shared lib."""
     here = Path(__file__).resolve().parent
@@ -137,6 +144,8 @@ def validate_result(result, root, files):
 def audit(args):
     session = os.environ.get("CODEX_THREAD_ID")
     root = args.root.resolve()
+    t3 = bool(os.environ.get("T3CODE_THREAD_ID"))
+    args.model = args.model or (routed_model(root, "audit", "claudeAgent") if t3 else "opus")
     files = list(dict.fromkeys(repo_path(root, name) for name in args.files))
     if not 1 <= len(files) <= args.max_files:
         raise ValueError(f"audit needs one to {args.max_files} explicit files")
@@ -176,7 +185,7 @@ def audit(args):
         "root": str(root), "base": base, "files": files, "hashes": hashes,
         "plan": hashlib.sha256(args.plan.read_bytes()).hexdigest(),
         "context": args.context, "model": args.model, "system": SYSTEM,
-        "schema": schema_text, "delivery": args.delivery,
+        "effort": "medium" if t3 else None, "schema": schema_text, "delivery": args.delivery,
     }, sort_keys=True).encode()).hexdigest()
     if args.previous:
         prior = json.loads(args.previous.read_text())
@@ -201,6 +210,8 @@ def audit(args):
                "--tools", "", "--system-prompt", SYSTEM, "--no-session-persistence",
                "--output-format", "json", "--json-schema", json.dumps(schema),
                "--max-budget-usd", str(args.budget)]
+    if t3:
+        command.extend(["--effort", "medium"])
     registration = start_run(session, run, root, "auditor", "claude", args.model, str(args.plan))
     try:
         command = claude_argv() + command
@@ -259,7 +270,7 @@ def main():
     parser.add_argument("--context", action="append", default=[], help="path:start:end, max 120 lines")
     parser.add_argument("--previous", type=Path)
     parser.add_argument("--runs-dir", type=Path)
-    parser.add_argument("--model", default=os.environ.get("FSA_CLAUDE_AUDIT_MODEL", "opus"))
+    parser.add_argument("--model", default=os.environ.get("FSA_CLAUDE_AUDIT_MODEL"))
     parser.add_argument("--budget", type=float, default=2.0, help="Claude dollar ceiling for this bounded audit")
     parser.add_argument("--max-chars", type=int, default=32000)
     parser.add_argument("--max-files", type=int, default=8)
