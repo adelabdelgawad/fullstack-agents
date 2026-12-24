@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Dispatch one implementer unit (Codex by default). Print only the manifest.
+# In T3 the /fsa routing table (lib/t3_routing.py) alone sets engine and model. Elsewhere:
 # Engine: the brief's IMPLEMENTER: line, then the session's agent settings (Office; lib/agent_config.py), then
 # FSA_IMPLEMENTER=claude|grok|codex, then codex. The session settings also override the FSA_*_MODEL_* environment.
 set -euo pipefail
@@ -141,27 +142,38 @@ if [ "${3:-}" = --cto-model ]; then
     *) exit 2 ;;
   esac
 fi
-if [ -n "${T3CODE_THREAD_ID:-}" ] && [ "$engine" = codex ]; then
+# In T3 the /fsa routing table is the only engine and model source; anything that disagrees with it is refused.
+if [ -n "${T3CODE_THREAD_ID:-}" ]; then
   case "$mode" in
-    implement) task=code; selected=${FSA_CODEX_MODEL_IMPLEMENT:-} ;;
-    investigate) task=research; selected=${FSA_CODEX_MODEL_INVESTIGATE:-} ;;
-    plan) task=plan; selected=${FSA_CODEX_MODEL_PLAN:-} ;;
-    *) exit 2 ;;
+    implement) task=code ;;
+    investigate) task=research ;;
+    plan) task=plan ;;
+    *) echo "mode must be investigate|plan|implement" >&2; exit 2 ;;
   esac
-  if [ -z "$selected" ]; then
-    route_script=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/t3_routing.py
-    route=$(cd "${FSA_CODEX_ROOT:-$(git rev-parse --show-toplevel)}" && python3 -I "$route_script" target "$task")
-    if [ "$(jq -r .target.providerInstanceId <<<"$route")" != codex ]; then
-      echo "Use T3 delegation for $task: $route" >&2
-      exit 2
-    fi
-    selected=$(jq -er .target.model <<<"$route")
-    case "$mode" in
-      implement) FSA_CODEX_MODEL_IMPLEMENT=$selected ;;
-      investigate) FSA_CODEX_MODEL_INVESTIGATE=$selected ;;
-      plan) FSA_CODEX_MODEL_PLAN=$selected ;;
-    esac
+  route_script=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/t3_routing.py
+  route=$(cd "${FSA_CODEX_ROOT:-$(git rev-parse --show-toplevel)}" && python3 -I "$route_script" target "$task") || exit 2
+  routed_model=$(jq -er .target.model <<<"$route")
+  case "$(jq -r .target.providerInstanceId <<<"$route")" in
+    codex) routed=codex ;;
+    claudeAgent) routed=claude ;;
+    *) echo "unsupported provider in the $task route: $route" >&2; exit 2 ;;
+  esac
+  if { [ "$engine_source" = brief ] && [ "$engine" != "$routed" ]; } ||
+     { [ "$engine_source" = cto ] && [ "$4" != "$routed/$routed_model" ]; }; then
+    echo "The routing table sends $task to $routed/$routed_model, but this run asks for ${4:-$engine}. Change the table (/fsa set session $task <model>) or drop the override." >&2
+    exit 2
   fi
+  if [ "$routed" = claude ] && [ "$mode" != implement ]; then
+    echo "Use T3 delegation for $task: $route" >&2
+    exit 2
+  fi
+  engine=$routed; engine_source=route
+  case "$engine:$mode" in
+    claude:implement) FSA_CLAUDE_MODEL_IMPLEMENT=$routed_model ;;
+    codex:implement) FSA_CODEX_MODEL_IMPLEMENT=$routed_model ;;
+    codex:investigate) FSA_CODEX_MODEL_INVESTIGATE=$routed_model ;;
+    codex:plan) FSA_CODEX_MODEL_PLAN=$routed_model ;;
+  esac
 fi
 # Grok reasoning effort: the brief's EFFORT: line, then FSA_GROK_VARIANT; empty keeps the model default.
 variant=$(sed -nE 's/^EFFORT:[[:space:]]*([a-z]+).*/\1/p' "$brief" | head -1)

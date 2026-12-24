@@ -90,6 +90,7 @@ class StoreTests(unittest.TestCase):
     def test_implementer_cli_shows_and_switches_the_current_session(self):
         script = SCRIPTS / "lib" / "agent_config.py"
         env = {**os.environ, "FSA_SESSION_PIN": "", "CLAUDE_CODE_SESSION_ID": "s9"}
+        env.pop("T3CODE_THREAD_ID", None)
 
         def cli(*args):
             return subprocess.run([sys.executable, "-I", str(script), "implementer", *args], capture_output=True,
@@ -156,6 +157,49 @@ class DispatchTests(unittest.TestCase):
     def test_without_session_settings_the_environment_still_applies(self):
         meta = self.dispatch({}, FSA_IMPLEMENTER="codex")
         self.assertEqual((meta["engine"], meta["requested"]["engine_source"]), ("codex", "env"))
+
+    def route(self, *args):
+        return subprocess.run([sys.executable, "-I", str(SCRIPTS / "lib/t3_routing.py"), *args], cwd=self.case.root,
+                              env={**self.case.env, "T3CODE_THREAD_ID": "t1"}, capture_output=True, text=True, check=True)
+
+    def test_t3_table_beats_session_settings_and_environment(self):
+        saved = {"implementer": "codex", "models": {"codex_implement": "gpt-session"}}
+        env = {"T3CODE_THREAD_ID": "t1", "FSA_IMPLEMENTER": "codex", "FSA_CODEX_MODEL_IMPLEMENT": "gpt-env",
+               "FSA_CLAUDE_MODEL_IMPLEMENT": "claude-env"}
+        for alias, engine, model in (("sonnet", "claude", "claude-sonnet-5-6"), ("astra", "codex", "gpt-6.3-astra")):
+            self.route("set", "project", "code", alias)
+            meta = self.dispatch(saved, **env)
+            self.assertEqual((meta["engine"], meta["model"], meta["requested"]["engine_source"]), (engine, model, "route"))
+
+    def test_t3_refuses_a_brief_or_flag_that_disagrees_with_the_table(self):
+        self.route("set", "project", "code", "sonnet")
+        t3 = {"T3CODE_THREAD_ID": "t1"}
+        cto = subprocess.run([str(SCRIPTS / "fsa-cto-model"), "implement", "codex/gpt-6.3-astra", str(self.case.brief)],
+                             cwd=self.case.root, env={**self.case.env, **t3}, capture_output=True, text=True, timeout=90)
+        self.case.brief.write_text("IMPLEMENTER: codex\n" + self.case.brief.read_text())
+        for result in (cto, self.case.dispatch(env=t3)):
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn("routing table sends code to claude/claude-sonnet-5-6", result.stderr)
+        self.assertEqual(self.case.call_log(), [])
+
+    def test_t3_scan_routed_to_claude_goes_to_delegation(self):
+        self.route("set", "project", "research", "sonnet")
+        result = self.case.dispatch(env={"T3CODE_THREAD_ID": "t1", "FSA_IMPLEMENTER": "codex",
+                                         "FSA_CODEX_MODEL_INVESTIGATE": "gpt-env"}, mode="investigate")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("Use T3 delegation for research", result.stderr)
+
+    def test_t3_implementer_command_reads_and_sets_the_table(self):
+        self.route("set", "project", "code", "sonnet")
+        def cli(*args):
+            return subprocess.run([sys.executable, "-I", str(SCRIPTS / "lib/agent_config.py"), "implementer", *args],
+                                  cwd=self.case.root, env={**self.case.env, "T3CODE_THREAD_ID": "t1"},
+                                  capture_output=True, text=True, timeout=30)
+        self.assertEqual(cli().stdout.splitlines(), ["implementer: claude", "implement model: claude-sonnet-5-6",
+                                                     "source: routing table (project)"])
+        self.assertIn("source: routing table (session)", cli("codex").stdout)
+        self.assertIn("gpt-6.3-astra", self.route("target", "code").stdout)
+        self.assertEqual(cli("grok").returncode, 1)
 
 
 if __name__ == "__main__":

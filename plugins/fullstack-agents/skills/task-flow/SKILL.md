@@ -7,7 +7,8 @@ description: Lead operating flow — light or full path, direct edit or delegati
 
 Codex handles implementation, repairs, triage scans and first drafts by default.
 Select Claude Sonnet with `FSA_IMPLEMENTER=claude` or `/fullstack-agents:implementer claude`.
-`IMPLEMENTER:` in a brief wins over `FSA_IMPLEMENTER`. Opus leads, writes plans and briefs,
+`IMPLEMENTER:` in a brief wins over `FSA_IMPLEMENTER`. In T3 the `/fsa` routing table is the only
+engine and model source, and a brief line or flag that disagrees with it is refused. Opus leads, writes plans and briefs,
 reads diffs and logs, reviews the work and draws the conclusion.
 Batch tests and benchmarks into one test-runner worker session per verification
 (`scripts/fsa-worker run --role test-runner --prompt-file <file>`, Bash `run_in_background`),

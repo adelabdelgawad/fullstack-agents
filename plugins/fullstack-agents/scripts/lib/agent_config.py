@@ -16,6 +16,7 @@ CLI (hooks and the dispatcher):
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -235,7 +236,33 @@ def describe_implementer(sid, cfg):
     return lines
 
 
+def routed_implementer(args):
+    """In T3 the implementer is the routing table's Code row; a switch sets this thread's override."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import t3_routing
+    root = os.environ.get("FSA_CODEX_ROOT") or subprocess.run(
+        ["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip() or os.getcwd()
+    if args:
+        engine = args[0].strip().lower()
+        if engine not in IMPLEMENTER_PRESETS:
+            raise ValueError("implementer must be one of " + ", ".join(IMPLEMENTER_PRESETS))
+        slug = IMPLEMENTER_PRESETS[engine][1]
+        alias = next(name for name, (_, model) in t3_routing.MODELS.items() if model == slug)
+        t3_routing.change(root, "session", "code", alias)
+    alias, source = t3_routing.effective(root)["code"]
+    provider, slug = t3_routing.MODELS[alias]
+    return [f"implementer: {'codex' if provider == 'codex' else 'claude'}", f"implement model: {slug}",
+            f"source: routing table ({source})"]
+
+
 def implementer_cli(args):
+    if os.environ.get("T3CODE_THREAD_ID") and args[:1] != ["--session"] and len(args) <= 1:
+        try:
+            print("\n".join(routed_implementer(args)))
+        except (OSError, ValueError) as exc:
+            print(f"agent_config: {exc}", file=sys.stderr)
+            return 1
+        return 0
     sid = None
     if args[:1] == ["--session"] and len(args) >= 2:
         sid, args = args[1], args[2:]

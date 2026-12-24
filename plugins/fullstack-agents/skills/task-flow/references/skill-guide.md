@@ -436,7 +436,7 @@ A binding the project leaves unset means that route is unavailable, not that a d
 | Binding | Value |
 |---|---|
 | Orchestrator | `fullstack-agents:fullstack-agent` as session lead (activated by the plugin) |
-| Implementer | *(`scripts/codex-task.sh` runs Codex by default. The brief's `IMPLEMENTER:` takes precedence over session settings, then `FSA_IMPLEMENTER`. Select Claude Sonnet with `FSA_IMPLEMENTER=claude` or `/fullstack-agents:implementer claude`. A new session copies the CTO default. Session settings also carry engine models and the Grok scan switch. The Office edits only the implementer and subagent models.)* |
+| Implementer | *(In T3 the `/fsa` routing table alone sets engine and model. Elsewhere `scripts/codex-task.sh` runs Codex by default. The brief's `IMPLEMENTER:` takes precedence over session settings, then `FSA_IMPLEMENTER`. Select Claude Sonnet with `FSA_IMPLEMENTER=claude` or `/fullstack-agents:implementer claude`. A new session copies the CTO default. Session settings also carry engine models and the Grok scan switch. The Office edits only the implementer and subagent models.)* |
 | Wide read-only scan | *(Use `codex-task.sh investigate` (Codex) by default. If Codex is unavailable, use `fullstack-agents:bounded-extractor`. Use Grok only with `FSA_IMPLEMENTER=grok FSA_GROK_INVESTIGATE=1`. Each scan needs a `FILES:` block and a `REPORT:` line.)* |
 | Bounded extraction | `fullstack-agents:bounded-extractor` — narrowed file list, mechanical only |
 | Read guard | *(hook refusing unranged dumps of gated files)* |

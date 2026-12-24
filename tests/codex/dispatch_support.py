@@ -108,7 +108,7 @@ class DispatchCase:
         for name in ("claude", "codex", "opencode"):
             write(self.base / "bin" / name, "#!" + sys.executable + "\n" + FAKE, 0o755)
         self.calls = self.base / "calls.jsonl"
-        env = {k: v for k, v in os.environ.items() if not k.startswith(("FSA_", "CLAUDE_CODE_SESSION"))
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("FSA_", "CLAUDE_CODE_SESSION", "T3CODE_"))
                and k not in ("HERDR_ENV", "HERDR_PANE_ID")}
         self.env = {**env, "HOME": str(self.home), "PATH": f"{self.base / 'bin'}{os.pathsep}{env['PATH']}",
                     "FSA_TEST_CALL": str(self.calls), "FSA_CODEX_ROOT": str(self.root),
