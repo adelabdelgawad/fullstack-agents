@@ -6,19 +6,18 @@ Real-world examples for Docker Compose configurations.
 
 ```yaml
 # docker-compose.yml
-version: '3.8'
-
 services:
   # =============================================================================
   # DATABASE
   # =============================================================================
   postgres:
-    image: postgres:16-alpine
+    image: postgres:${POSTGRES_VERSION:?set in .env}-alpine
     container_name: myapp_postgres
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
+      PGDATA: /var/lib/postgresql/data/pgdata
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
@@ -35,7 +34,7 @@ services:
   # CACHE
   # =============================================================================
   redis:
-    image: redis:7-alpine
+    image: redis:${REDIS_VERSION:?set in .env}-alpine
     container_name: myapp_redis
     command: redis-server --requirepass ${REDIS_PASSWORD} --maxclients 10000
     healthcheck:
@@ -54,6 +53,9 @@ services:
     build:
       context: ./src/backend
       dockerfile: ../../fullstack-agents-docker/backend/Dockerfile
+      args:
+        - PYTHON_VERSION=${PYTHON_VERSION:?set in .env}
+        - UV_VERSION=${UV_VERSION:?set in .env}
     container_name: myapp_backend
     env_file:
       - docker/env/.env.backend
@@ -78,6 +80,8 @@ services:
     build:
       context: ./src/frontend
       dockerfile: ../../fullstack-agents-docker/frontend/Dockerfile
+      args:
+        - NODE_VERSION=${NODE_VERSION:?set in .env}
     container_name: myapp_frontend
     env_file:
       - docker/env/.env.frontend
@@ -96,7 +100,7 @@ services:
   # REVERSE PROXY
   # =============================================================================
   nginx:
-    image: nginx:alpine
+    image: nginx:${NGINX_VERSION:?set in .env}-alpine
     container_name: myapp_nginx
     ports:
       - "80:80"
@@ -128,6 +132,9 @@ services:
     build:
       context: ./src/backend
       dockerfile: ../../fullstack-agents-docker/backend/Dockerfile
+      args:
+        - PYTHON_VERSION=${PYTHON_VERSION:?set in .env}
+        - UV_VERSION=${UV_VERSION:?set in .env}
     container_name: myapp_backend_1
     env_file:
       - docker/env/.env.backend
@@ -140,6 +147,9 @@ services:
     build:
       context: ./src/backend
       dockerfile: ../../fullstack-agents-docker/backend/Dockerfile
+      args:
+        - PYTHON_VERSION=${PYTHON_VERSION:?set in .env}
+        - UV_VERSION=${UV_VERSION:?set in .env}
     container_name: myapp_backend_2
     env_file:
       - docker/env/.env.backend
@@ -152,6 +162,9 @@ services:
     build:
       context: ./src/backend
       dockerfile: ../../fullstack-agents-docker/backend/Dockerfile
+      args:
+        - PYTHON_VERSION=${PYTHON_VERSION:?set in .env}
+        - UV_VERSION=${UV_VERSION:?set in .env}
     container_name: myapp_backend_3
     env_file:
       - docker/env/.env.backend
@@ -191,6 +204,9 @@ services:
     build:
       context: ./src/backend
       dockerfile: ../../fullstack-agents-docker/backend/Dockerfile
+      args:
+        - PYTHON_VERSION=${PYTHON_VERSION:?set in .env}
+        - UV_VERSION=${UV_VERSION:?set in .env}
     env_file:
       - docker/env/.env.backend
 
@@ -234,13 +250,17 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 
 ```dockerfile
 # docker/backend/Dockerfile
-FROM python:3.13-slim AS base
+ARG PYTHON_VERSION
+ARG UV_VERSION
+FROM ghcr.io/astral-sh/uv:${UV_VERSION} AS uv
+
+FROM python:${PYTHON_VERSION}-slim AS base
 WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 
 # Install UV package manager
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
+COPY --from=uv /uv /bin/uv
 
 # Development stage
 FROM base AS development
@@ -265,7 +285,7 @@ CMD ["uv", "run", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", 
 # docker-compose.monitoring.yml
 services:
   prometheus:
-    image: prom/prometheus:latest
+    image: prom/prometheus:${PROMETHEUS_VERSION:?set in .env}
     container_name: myapp_prometheus
     volumes:
       - ./docker/monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
@@ -279,7 +299,7 @@ services:
     restart: unless-stopped
 
   grafana:
-    image: grafana/grafana:latest
+    image: grafana/grafana:${GRAFANA_VERSION:?set in .env}
     container_name: myapp_grafana
     environment:
       - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD}
@@ -324,7 +344,7 @@ scrape_configs:
 ```yaml
 services:
   minio:
-    image: minio/minio:latest
+    image: minio/minio:${MINIO_VERSION:?set in .env}
     container_name: myapp_minio
     command: server /data --console-address ":9001"
     environment:
@@ -350,7 +370,17 @@ networks:
 ## Example 7: Environment Variable Management
 
 ```bash
-# .env (root - shared secrets)
+# .env (root - image versions and shared secrets)
+# Versions: take them from the project or the registry
+POSTGRES_VERSION=
+REDIS_VERSION=
+NGINX_VERSION=
+PYTHON_VERSION=
+UV_VERSION=
+NODE_VERSION=
+PROMETHEUS_VERSION=
+GRAFANA_VERSION=
+MINIO_VERSION=
 POSTGRES_USER=myapp
 POSTGRES_PASSWORD=secure_password_123
 POSTGRES_DB=myapp_db

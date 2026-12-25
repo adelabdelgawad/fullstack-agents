@@ -216,17 +216,16 @@ def security_audit():
 
 def generate_template():
     """Generate a basic docker-compose.yml template."""
-    template = '''version: '3.8'
-
-services:
+    template = '''services:
   # Database
   postgres:
-    image: postgres:16-alpine
+    image: postgres:${POSTGRES_VERSION:?set in .env}-alpine
     container_name: ${PROJECT_NAME}_postgres
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
+      PGDATA: /var/lib/postgresql/data/pgdata
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -240,7 +239,7 @@ services:
 
   # Cache
   redis:
-    image: redis:7-alpine
+    image: redis:${REDIS_VERSION:?set in .env}-alpine
     container_name: ${PROJECT_NAME}_redis
     command: redis-server --requirepass ${REDIS_PASSWORD}
     healthcheck:
@@ -257,6 +256,9 @@ services:
     build:
       context: ./src/backend
       dockerfile: ../../docker/backend/Dockerfile
+      args:
+        - PYTHON_VERSION=${PYTHON_VERSION:?set in .env}
+        - UV_VERSION=${UV_VERSION:?set in .env}
     container_name: ${PROJECT_NAME}_backend
     env_file:
       - docker/env/.env.backend
@@ -279,6 +281,8 @@ services:
     build:
       context: ./src/frontend
       dockerfile: ../../docker/frontend/Dockerfile
+      args:
+        - NODE_VERSION=${NODE_VERSION:?set in .env}
     container_name: ${PROJECT_NAME}_frontend
     env_file:
       - docker/env/.env.frontend
@@ -290,7 +294,7 @@ services:
 
   # Reverse Proxy
   nginx:
-    image: nginx:alpine
+    image: nginx:${NGINX_VERSION:?set in .env}-alpine
     container_name: ${PROJECT_NAME}_nginx
     ports:
       - "80:80"
@@ -323,7 +327,7 @@ networks:
     
     print("✓ Generated docker-compose.yml")
     print("  Remember to create:")
-    print("    - .env (root environment variables)")
+    print("    - .env (root environment variables and the image versions)")
     print("    - docker/env/.env.backend")
     print("    - docker/env/.env.frontend")
     print("    - docker/nginx/nginx.conf")

@@ -1,6 +1,6 @@
 ---
 name: fullstack-agents-rust-axum-api
-description: "Rust Axum 0.8 handlers, routers, extractors, middleware, error mapping, JWT auth, WebSocket and graceful shutdown."
+description: "Rust Axum handlers, routers, extractors, middleware, error mapping, JWT auth, WebSocket and graceful shutdown."
 ---
 
 ## Codex runtime binding
@@ -16,7 +16,7 @@ explicitly; do not assume historical hooks or dashboards are running.
 
 The complete adapted rules are in [references/engineering-guide.md](references/engineering-guide.md). Before acting, read its relevant requirements/checklist sections and only the examples you need. Start with the section index below and read at most 200 lines per call. Load the complete guide only when the task spans all of it. Paths inside that guide remain relative to this skill directory, beside `SKILL.md`. Project patterns and the constitution win over template defaults.
 
-- Line 7: Path Syntax — Axum 0.8 CRITICAL
+- Line 7: Path Syntax — CRITICAL since Axum 0.8
 - Line 19: Extractor Ordering
 - Line 43: Error Mapping (IntoResponse)
 - Line 73: Middleware

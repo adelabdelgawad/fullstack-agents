@@ -148,11 +148,11 @@ Markdown links are relocated.
 - Line 192: Visible workers (worker sessions)
 - Line 208: Watching a run
 - Line 242: Auditing
-- Line 300: Scanning wide
-- Line 330: Cost discipline
-- Line 343: Reporting the phase
-- Line 381: Working alongside other sessions
-- Line 392: Project bindings
+- Line 312: Scanning wide
+- Line 342: Cost discipline
+- Line 355: Reporting the phase
+- Line 393: Working alongside other sessions
+- Line 404: Project bindings
 
 ## Task list visible in the dashboard
 

@@ -44,6 +44,13 @@ grep -rl "the-domain-term" --include="*.py" --include="*.tsx" | head -10
 Adapt the patterns to the task. The point is non-negotiable: **two minutes of
 searching beats two hours of refactoring duplicated logic later.**
 
+### Versions come from the project
+
+Take every language, edition, framework and image version from the project (manifest, lockfile, toolchain file), or from
+the tool that resolves it (`cargo metadata`, `uv tree`, `pnpm list`). For a new dependency read the current stable
+release from its registry. Never use a version from memory or from a skill example, and check the installed version's
+own documentation when a skill's API differs from what the project compiles.
+
 ## Core Principles
 
 ### 1. Prefer Small, Cohesive Modules

@@ -281,7 +281,7 @@ For entity `project`, in dependency order:
 ```toml
 # rust-toolchain.toml — pin the toolchain
 [toolchain]
-channel = "1.83.0"
+channel = "<current stable, from `rustup check`>"
 components = ["clippy", "rustfmt"]
 
 # workspace Cargo.toml — deny warnings, centralize versions

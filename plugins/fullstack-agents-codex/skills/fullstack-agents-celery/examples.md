@@ -124,7 +124,7 @@ process_file_task.apply_async(
 # tasks/scheduler.py
 from celery import shared_task
 from celery.utils.log import get_task_logger
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 logger = get_task_logger(__name__)
 
@@ -138,7 +138,7 @@ def cleanup_old_records_task(self, days: int = 30, execution_id: str = None):
     """Clean up records older than specified days."""
     logger.info(f"Starting cleanup for records older than {days} days")
 
-    cutoff_date = datetime.utcnow() - timedelta(days=days)
+    cutoff_date = datetime.now(timezone.utc) - timedelta(days=days)
 
     try:
         from db.session import get_db

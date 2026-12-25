@@ -29,6 +29,39 @@ resolve_ruff() {
     fi
 }
 
+# The edition the owning Cargo.toml declares, workspace inheritance included. Reads the manifests directly: cargo
+# rejects a half-written workspace, and its rustup proxy can download a toolchain.
+rust_edition() {
+    local py
+    py=$(find_python) || return 0
+    "$py" -I -c '
+import sys, tomllib
+from pathlib import Path
+manifests = [m for d in Path(sys.argv[1]).resolve().parents if (m := d / "Cargo.toml").is_file()]
+tables = [tomllib.loads(m.read_text(encoding="utf-8")) for m in manifests]
+owner = next(i for i, t in enumerate(tables) if "package" in t)
+edition = tables[owner]["package"].get("edition", "2015")
+if isinstance(edition, dict):
+    edition = next(t["workspace"] for t in tables[owner:] if "workspace" in t)["package"]["edition"]
+print(edition)
+' "$1" 2>/dev/null
+}
+
+# Formats this file alone: given a path, rustfmt would also rewrite the child modules it declares.
+format_rust() {
+    local file edition formatted
+    export RUSTUP_AUTO_INSTALL=0
+    file=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
+    cd "$(dirname "$file")" || return 0
+    edition=$(rust_edition "$file")
+    [ -n "$edition" ] || return 0
+    formatted=$(mktemp) || return 0
+    if rustfmt --edition "$edition" <"$file" >"$formatted" 2>/dev/null && [ -s "$formatted" ] && ! cmp -s "$formatted" "$file"; then
+        cat "$formatted" >"$file"
+    fi
+    rm -f "$formatted"
+}
+
 file_path=$(json_get_field "tool_input.file_path" "$input")
 [ -n "$file_path" ] || exit 0
 
@@ -47,11 +80,11 @@ case "$file_path" in
         fi
         ;;
     *.rs)
-        # Auto-format edited Rust files (never block here). Run
+        # Auto-format the edited Rust file in its crate's own edition (never block here). Run
         # `cargo fmt --check` + `cargo clippy -D warnings` manually before shipping.
         # FSA_SKIP_RUSTFMT=1 opts out where the tree is not rustfmt-clean.
         if [ "${FSA_SKIP_RUSTFMT:-0}" != "1" ] && command -v rustfmt >/dev/null 2>&1; then
-            rustfmt --edition 2021 --emit files "$file_path" 2>/dev/null || true
+            format_rust "$file_path"
         fi
         ;;
 esac

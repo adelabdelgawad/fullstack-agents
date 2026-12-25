@@ -18,7 +18,7 @@ The complete adapted rules are in [references/engineering-guide.md](references/e
 
 - Line 3: Objective
 - Line 9: Required Workflow Before Any Implementation
-- Line 47: Core Principles
-- Line 155: Rationalization Prevention
-- Line 173: Definition of Done (per change)
-- Line 186: Expected Outcomes
+- Line 54: Core Principles
+- Line 162: Rationalization Prevention
+- Line 180: Definition of Done (per change)
+- Line 193: Expected Outcomes

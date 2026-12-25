@@ -229,6 +229,5 @@ async def delete_user(
 
 3. **Dependency updates**
    Update these packages with known vulnerabilities:
-   - `requests` 2.25.0 → 2.31.0
-   - `pyjwt` 1.7.1 → 2.8.0
+   - `<package>` <installed version> → <fixed version, from the advisory>
 ```

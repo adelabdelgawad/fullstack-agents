@@ -154,7 +154,7 @@ def generate_service(name: str):
     template = f'''from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Optional, Tuple, List
 from uuid import uuid4
-from datetime import datetime
+from datetime import datetime, timezone
 
 from models.{snake} import {pascal}
 from api.repositories.{snake}_repository import {pascal}Repository
@@ -184,7 +184,7 @@ class {pascal}Service:
         item = {pascal}(
             id=str(uuid4()),
             **data.model_dump(),
-            created_at=datetime.utcnow(),
+            created_at=datetime.now(timezone.utc),
         )
         return await self.repository.create(item)
     
@@ -198,7 +198,7 @@ class {pascal}Service:
         for field, value in update_data.items():
             setattr(item, field, value)
         
-        item.updated_at = datetime.utcnow()
+        item.updated_at = datetime.now(timezone.utc)
         return await self.repository.update(item)
     
     async def delete(self, id: str) -> bool:
@@ -292,7 +292,7 @@ def generate_schema(name: str):
     
     os.makedirs('api/schemas', exist_ok=True)
     
-    template = f'''from pydantic import BaseModel, Field
+    template = f'''from pydantic import BaseModel, ConfigDict, Field
 from typing import Optional, List
 from datetime import datetime
 
@@ -319,8 +319,7 @@ class {pascal}Response({pascal}Base):
     created_at: datetime
     updated_at: Optional[datetime] = None
     
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class {pascal}sResponse(BaseModel):
@@ -344,7 +343,7 @@ def generate_model(name: str):
     os.makedirs('models', exist_ok=True)
     
     template = f'''from sqlalchemy import Column, String, DateTime
-from datetime import datetime
+from datetime import datetime, timezone
 
 from db.base import Base
 
@@ -355,8 +354,8 @@ class {pascal}(Base):
     id = Column(String, primary_key=True)
     name = Column(String(100), nullable=False)
     # Add more columns here
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, onupdate=datetime.utcnow)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(DateTime(timezone=True), onupdate=lambda: datetime.now(timezone.utc))
     
     def __repr__(self):
         return f"<{pascal} {{self.id}}>"

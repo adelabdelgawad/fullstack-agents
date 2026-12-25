@@ -96,9 +96,11 @@ docker/
 ```yaml
 # Database with connection pooling
 postgres:
-  image: postgres:15-alpine
+  image: postgres:${POSTGRES_VERSION:?set in .env}-alpine
   env_file:
     - docker/env/.env.postgres
+  environment:
+    - PGDATA=/var/lib/postgresql/data/pgdata
   volumes:
     - ~/workspace/docker/project/postgres:/var/lib/postgresql/data
   healthcheck:
@@ -108,7 +110,7 @@ postgres:
     retries: 5
 
 pgbouncer:
-  image: edoburu/pgbouncer:latest
+  image: edoburu/pgbouncer:${PGBOUNCER_VERSION:?set in .env}
   environment:
     - DATABASE_URL=postgres://${DB_USER}:${DB_PASSWORD}@postgres:5432/${DB_NAME}
     - POOL_MODE=transaction
@@ -123,7 +125,7 @@ pgbouncer:
 
 ```yaml
 redis:
-  image: redis:7-alpine
+  image: redis:${REDIS_VERSION:?set in .env}-alpine
   command: >
     sh -c 'redis-server
     --maxmemory 2gb
@@ -143,6 +145,9 @@ backend-1:
   build:
     context: ./src/backend
     dockerfile: ../../docker/backend/Dockerfile
+    args:
+      - PYTHON_VERSION=${PYTHON_VERSION:?set in .env}
+      - UV_VERSION=${UV_VERSION:?set in .env}
   environment:
     - INSTANCE_ID=backend-1
   env_file:
@@ -168,6 +173,9 @@ celery_worker:
   build:
     context: ./src/backend
     dockerfile: ../../docker/backend/Dockerfile
+    args:
+      - PYTHON_VERSION=${PYTHON_VERSION:?set in .env}
+      - UV_VERSION=${UV_VERSION:?set in .env}
   command: celery -A celery_app worker --loglevel=info --concurrency=4 -Q celery,file_queue
   env_file:
     - docker/env/.env.backend
@@ -182,7 +190,7 @@ celery_worker:
 
 ```yaml
 nginx:
-  image: nginx:alpine
+  image: nginx:${NGINX_VERSION:?set in .env}-alpine
   volumes:
     - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
     - ./docker/nginx/ssl:/etc/nginx/ssl:ro
@@ -228,8 +236,12 @@ networks:
 
 ```dockerfile
 # Stage 1: Builder
-FROM python:3.13-slim AS builder
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+ARG PYTHON_VERSION
+ARG UV_VERSION
+FROM ghcr.io/astral-sh/uv:${UV_VERSION} AS uv
+
+FROM python:${PYTHON_VERSION}-slim AS builder
+COPY --from=uv /uv /uvx /bin/
 WORKDIR /app
 RUN apt-get update && apt-get install -y gcc g++ libpq-dev
 COPY pyproject.toml uv.lock ./
@@ -240,7 +252,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev
 
 # Stage 2: Runtime
-FROM python:3.13-slim
+FROM python:${PYTHON_VERSION}-slim
 ENV PATH="/app/.venv/bin:$PATH"
 RUN apt-get update && apt-get install -y libpq5 curl
 COPY --from=builder /app/.venv /app/.venv

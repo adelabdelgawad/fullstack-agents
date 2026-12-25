@@ -28,7 +28,7 @@ let user = sqlx::query_as!(UserRow,
 - `fetch_optional` for lookups that may miss — NEVER `fetch_one` (turns a
   missing row into an error you must untangle).
 - `fetch_one` only when absence is a bug (e.g. RETURNING after INSERT).
-- SQLx 0.9 note: runtime `query()` requires `&'static str` or an
+- Since SQLx 0.9, runtime `query()` requires `&'static str` or an
   `AssertSqlSafe` wrapper — user input must NEVER be interpolated into SQL
   text; it goes in `$n` bind parameters.
 

@@ -47,4 +47,4 @@ Markdown links are relocated.
 - Line 89: Core Principles
 - Line 289: Generation Order
 - Line 300: Quick Reference
-- Line 325: References
+- Line 327: References

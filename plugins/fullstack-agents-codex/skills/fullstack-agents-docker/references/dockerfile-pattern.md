@@ -7,16 +7,20 @@ Multi-stage build patterns for production-ready containers.
 ```dockerfile
 # ==============================================================================
 # Production-Ready Dockerfile for FastAPI Backend
-# Base: Python 3.13 Debian Slim with UV Package Manager
+# Base: Python Debian Slim with UV Package Manager
 # ==============================================================================
 
 # ==============================================================================
 # STAGE 1: Builder - Install dependencies using uv
 # ==============================================================================
-FROM python:3.13-slim AS builder
+ARG PYTHON_VERSION
+ARG UV_VERSION
+FROM ghcr.io/astral-sh/uv:${UV_VERSION} AS uv
+
+FROM python:${PYTHON_VERSION}-slim AS builder
 
 # Install uv package manager
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+COPY --from=uv /uv /uvx /bin/
 
 # Set working directory
 WORKDIR /app
@@ -50,7 +54,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # ==============================================================================
 # STAGE 2: Runtime - Minimal production image
 # ==============================================================================
-FROM python:3.13-slim
+FROM python:${PYTHON_VERSION}-slim
 
 # Production environment variables
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -98,17 +102,18 @@ CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
 # ==============================================================================
 # STAGE 1: Dependencies
 # ==============================================================================
-FROM node:20-alpine AS deps
+ARG NODE_VERSION
+FROM node:${NODE_VERSION}-alpine AS deps
 WORKDIR /app
 
 # Install dependencies
 COPY package.json package-lock.json* ./
-RUN npm ci --only=production
+RUN npm ci
 
 # ==============================================================================
 # STAGE 2: Builder
 # ==============================================================================
-FROM node:20-alpine AS builder
+FROM node:${NODE_VERSION}-alpine AS builder
 WORKDIR /app
 
 # Build arguments for environment variables
@@ -131,7 +136,7 @@ RUN npm run build
 # ==============================================================================
 # STAGE 3: Runner
 # ==============================================================================
-FROM node:20-alpine AS runner
+FROM node:${NODE_VERSION}-alpine AS runner
 WORKDIR /app
 
 # Production environment
@@ -169,7 +174,8 @@ CMD ["node", "server.js"]
 # ==============================================================================
 
 # Build stage
-FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+ARG DOTNET_VERSION
+FROM mcr.microsoft.com/dotnet/sdk:${DOTNET_VERSION} AS build
 WORKDIR /src
 
 # Copy project files
@@ -181,7 +187,7 @@ COPY . .
 RUN dotnet publish -c Release -o /app/publish
 
 # Runtime stage
-FROM mcr.microsoft.com/dotnet/aspnet:8.0
+FROM mcr.microsoft.com/dotnet/aspnet:${DOTNET_VERSION}
 WORKDIR /app
 
 # Copy published app

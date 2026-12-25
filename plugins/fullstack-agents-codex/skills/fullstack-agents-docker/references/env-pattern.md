@@ -32,6 +32,18 @@ Service-Specific .env Files (docker/env/)
 # Copy to .env and update with secure values
 # Generate secrets: openssl rand -hex 32
 
+# Image versions: take them from the project or the registry
+POSTGRES_VERSION=
+PGBOUNCER_VERSION=
+REDIS_VERSION=
+NGINX_VERSION=
+PYTHON_VERSION=
+UV_VERSION=
+NODE_VERSION=
+PROMETHEUS_VERSION=
+GRAFANA_VERSION=
+MINIO_VERSION=
+
 # Database
 POSTGRES_DB=appdb
 POSTGRES_USER=appuser

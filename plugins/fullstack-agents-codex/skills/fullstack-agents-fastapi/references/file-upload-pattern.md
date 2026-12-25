@@ -330,6 +330,7 @@ class S3FileService:
 
 from datetime import datetime
 from typing import Optional
+from pydantic import ConfigDict
 from api.schemas._base import CamelModel
 
 
@@ -356,8 +357,7 @@ class FileResponse(FileBase):
     description: Optional[str] = None
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 ```
 
 ## File Model

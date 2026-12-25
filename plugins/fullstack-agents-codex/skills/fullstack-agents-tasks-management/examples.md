@@ -64,7 +64,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.interval import IntervalTrigger
 from apscheduler.triggers.cron import CronTrigger
 from sqlalchemy.ext.asyncio import AsyncSession
-from datetime import datetime
+from datetime import datetime, timezone
 from uuid import uuid4
 
 class SchedulerService:
@@ -138,7 +138,7 @@ class SchedulerService:
             id=execution_id,
             job_id=job_id,
             status="running",
-            started_at=datetime.utcnow()
+            started_at=datetime.now(timezone.utc)
         )
         self.db.add(execution)
         await self.db.commit()
@@ -153,7 +153,7 @@ class SchedulerService:
             execution.status = "failed"
             execution.error_message = str(e)
 
-        execution.completed_at = datetime.utcnow()
+        execution.completed_at = datetime.now(timezone.utc)
         await self.db.commit()
 ```
 
@@ -264,7 +264,7 @@ async def get_job_executions(
 from sqlalchemy import Column, String, Boolean, DateTime, JSON, ForeignKey
 from sqlalchemy.orm import relationship
 from db.base import Base
-from datetime import datetime
+from datetime import datetime, timezone
 
 class ScheduledJob(Base):
     __tablename__ = "scheduled_jobs"
@@ -276,10 +276,10 @@ class ScheduledJob(Base):
     trigger_args = Column(JSON, nullable=False)
     kwargs = Column(JSON, default={})
     is_enabled = Column(Boolean, default=True)
-    last_run_at = Column(DateTime)
-    next_run_at = Column(DateTime)
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    last_run_at = Column(DateTime(timezone=True))
+    next_run_at = Column(DateTime(timezone=True))
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
     executions = relationship("ScheduledJobExecution", back_populates="job")
 
@@ -289,8 +289,8 @@ class ScheduledJobExecution(Base):
     id = Column(String, primary_key=True)
     job_id = Column(String, ForeignKey("scheduled_jobs.id"), nullable=False)
     status = Column(String, nullable=False)  # pending, running, success, failed
-    started_at = Column(DateTime)
-    completed_at = Column(DateTime)
+    started_at = Column(DateTime(timezone=True))
+    completed_at = Column(DateTime(timezone=True))
     error_message = Column(String)
     result = Column(JSON)
 

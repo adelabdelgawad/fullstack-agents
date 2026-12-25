@@ -75,10 +75,12 @@ services:
 
 ```yaml
 postgres:
-  image: postgres:15-alpine
+  image: postgres:${POSTGRES_VERSION:?set in .env}-alpine
   container_name: project_postgres
   env_file:
     - docker/env/.env.postgres
+  environment:
+    - PGDATA=/var/lib/postgresql/data/pgdata
   volumes:
     - ~/workspace/docker/project/postgres:/var/lib/postgresql/data
   ports:
@@ -94,7 +96,7 @@ postgres:
 
 # Connection pooler for horizontal scaling
 pgbouncer:
-  image: edoburu/pgbouncer:latest
+  image: edoburu/pgbouncer:${PGBOUNCER_VERSION:?set in .env}
   container_name: project_pgbouncer
   environment:
     - DATABASE_URL=postgres://${PGBOUNCER_DB_USER}:${PGBOUNCER_DB_PASSWORD}@postgres:5432/${PGBOUNCER_DB_NAME}
@@ -123,7 +125,7 @@ pgbouncer:
 
 ```yaml
 redis:
-  image: redis:7-alpine
+  image: redis:${REDIS_VERSION:?set in .env}-alpine
   container_name: project_redis
   env_file:
     - docker/env/.env.redis
@@ -159,6 +161,9 @@ backend-1:
   build:
     context: ./src/backend
     dockerfile: ../../docker/backend/Dockerfile
+    args:
+      - PYTHON_VERSION=${PYTHON_VERSION:?set in .env}
+      - UV_VERSION=${UV_VERSION:?set in .env}
   container_name: project_backend_1
   environment:
     - INSTANCE_ID=backend-1
@@ -208,6 +213,9 @@ celery_worker:
   build:
     context: ./src/backend
     dockerfile: ../../docker/backend/Dockerfile
+    args:
+      - PYTHON_VERSION=${PYTHON_VERSION:?set in .env}
+      - UV_VERSION=${UV_VERSION:?set in .env}
   container_name: project_celery_worker
   command: celery -A celery_app worker --loglevel=info --concurrency=4 -Q celery,file_queue,ad_queue
   env_file:
@@ -239,6 +247,7 @@ frontend:
     context: ./src/frontend
     dockerfile: ../../docker/frontend/Dockerfile
     args:
+      - NODE_VERSION=${NODE_VERSION:?set in .env}
       - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://backend-1:8000}
       - NEXT_PUBLIC_API_BASE_PATH=${NEXT_PUBLIC_API_BASE_PATH:-/api/v1}
   container_name: project_frontend
@@ -264,7 +273,7 @@ frontend:
 
 ```yaml
 nginx:
-  image: nginx:alpine
+  image: nginx:${NGINX_VERSION:?set in .env}-alpine
   container_name: project_nginx
   volumes:
     - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
@@ -289,7 +298,7 @@ nginx:
 
 ```yaml
 minio:
-  image: minio/minio:latest
+  image: minio/minio:${MINIO_VERSION:?set in .env}
   container_name: project_minio
   command: server /data --console-address ":9001"
   env_file:
@@ -311,7 +320,7 @@ minio:
 
 ```yaml
 prometheus:
-  image: prom/prometheus:v2.48.0
+  image: prom/prometheus:${PROMETHEUS_VERSION:?set in .env}
   container_name: project_prometheus
   command:
     - '--config.file=/etc/prometheus/prometheus.yml'
@@ -330,7 +339,7 @@ prometheus:
   restart: unless-stopped
 
 grafana:
-  image: grafana/grafana:10.2.2
+  image: grafana/grafana:${GRAFANA_VERSION:?set in .env}
   container_name: project_grafana
   environment:
     - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}

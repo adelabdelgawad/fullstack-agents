@@ -220,14 +220,14 @@ Track additional room information:
 
 ```python
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 
 
 @dataclass
 class Room:
     id: str
     name: str
-    created_at: datetime = field(default_factory=datetime.utcnow)
+    created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     connections: set[WebSocket] = field(default_factory=set)
     metadata: dict = field(default_factory=dict)
 

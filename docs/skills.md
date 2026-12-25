@@ -1,6 +1,6 @@
 # Skills Reference
 
-This document provides a complete reference for all 30 skill domains in the fullstack-agents plugin.
+This document provides a complete reference for the skills in the fullstack-agents plugin.
 
 ## Skills Overview
 
@@ -18,7 +18,7 @@ This document provides a complete reference for all 30 skill domains in the full
 | Skill | Purpose |
 |-------|---------|
 | Rust Clean Architecture | Workspace-per-layer DDD: domain/application/infrastructure/shared + apps/api/worker |
-| Rust Axum API | Axum 0.8 handlers, extractors, middleware, JWT auth, WebSocket |
+| Rust Axum API | Axum handlers, extractors, middleware, JWT auth, WebSocket |
 | Rust SQLx | Compile-time-verified queries, migrations, offline cache, SQLSTATE mapping |
 | Rust Correctness | Ownership, lifetimes, async Send/Sync hazards, panic-vs-Result |
 | Rust Testing | Layer-mapped test pyramid: fakes, #[sqlx::test], tower oneshot |
@@ -29,7 +29,7 @@ This document provides a complete reference for all 30 skill domains in the full
 
 | Skill | Purpose |
 |-------|---------|
-| Next.js | Frontend patterns with React 19 |
+| Next.js | Frontend patterns with React |
 | Data Table | TanStack Table with CRUD operations |
 | Fetch Architecture | Client/server fetch utilities |
 
@@ -144,7 +144,7 @@ class ItemRepository:
 
 ## Next.js Skill
 
-Provides patterns for Next.js 15+ with React 19.
+Provides App Router patterns for Next.js 15 and later.
 
 ### Architecture Pattern
 
@@ -489,8 +489,6 @@ Provides patterns for Docker container infrastructure.
 
 #### Development Compose
 ```yaml
-version: '3.8'
-
 services:
   backend:
     build: ./backend
@@ -504,26 +502,31 @@ services:
       - db
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        - NODE_VERSION=${NODE_VERSION:?set in .env}
     volumes:
       - ./frontend:/app
     ports:
       - "3000:3000"
 
   db:
-    image: postgres:15
+    image: postgres:${POSTGRES_VERSION:?set in .env}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     environment:
       - POSTGRES_DB=app
       - POSTGRES_USER=user
       - POSTGRES_PASSWORD=password
+      - PGDATA=/var/lib/postgresql/data/pgdata
 ```
 
 #### Multi-Stage Dockerfile
 ```dockerfile
 # Build stage
-FROM node:20-alpine AS builder
+ARG NODE_VERSION
+FROM node:${NODE_VERSION}-alpine AS builder
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
@@ -531,7 +534,7 @@ COPY . .
 RUN npm run build
 
 # Production stage
-FROM node:20-alpine AS runner
+FROM node:${NODE_VERSION}-alpine AS runner
 WORKDIR /app
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
@@ -562,8 +565,8 @@ apps/worker            advisory-lock singleton background jobs
 ```
 
 Key rules: the four-stage error model (DomainError → RepoError → AppError →
-wire error, internals never exposed), Axum 0.8 `{id}` path syntax (`:id`
-panics at runtime), `#[allow(...)]` forbidden, warnings are errors, and every
+wire error, internals never exposed), `{id}` path syntax (`:id`
+panics at runtime since Axum 0.8), `#[allow(...)]` forbidden, warnings are errors, and every
 frontend-exposed endpoint matches the FastAPI wire contract (camelCase JSON,
 `limit`/`skip` pagination, `total` in list envelopes).
 

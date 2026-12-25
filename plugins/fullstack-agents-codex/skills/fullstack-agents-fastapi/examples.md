@@ -106,7 +106,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, or_
 from typing import Optional, Tuple, List
 from uuid import uuid4
-from datetime import datetime
+from datetime import datetime, timezone
 
 from models.user import User
 from api.crud import users as users_crud
@@ -143,7 +143,7 @@ class UserService:
             email=data.email,
             role=data.role or "user",
             is_active=True,
-            created_at=datetime.utcnow(),
+            created_at=datetime.now(timezone.utc),
         )
         return await self.repository.create(user)
 
@@ -157,7 +157,7 @@ class UserService:
         for field, value in update_data.items():
             setattr(user, field, value)
 
-        user.updated_at = datetime.utcnow()
+        user.updated_at = datetime.now(timezone.utc)
         return await self.repository.update(user)
 
     async def delete(self, user_id: str) -> bool:
@@ -171,7 +171,7 @@ class UserService:
             return None
 
         user.is_active = is_active
-        user.updated_at = datetime.utcnow()
+        user.updated_at = datetime.now(timezone.utc)
         return await self.repository.update(user)
 ```
 
@@ -270,7 +270,7 @@ class UserRepository:
 
 ```python
 # api/schemas/user.py
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from typing import Optional, List
 from datetime import datetime
 
@@ -300,8 +300,7 @@ class UserResponse(UserBase):
     created_at: datetime
     updated_at: Optional[datetime] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class UsersResponse(BaseModel):
@@ -318,7 +317,7 @@ class UsersResponse(BaseModel):
 # models/user.py
 from sqlalchemy import Column, String, Boolean, DateTime, Text
 from sqlalchemy.orm import relationship
-from datetime import datetime
+from datetime import datetime, timezone
 
 from db.base import Base
 
@@ -331,8 +330,8 @@ class User(Base):
     email = Column(String(255), unique=True, nullable=False, index=True)
     role = Column(String(50), default="user")
     is_active = Column(Boolean, default=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, onupdate=datetime.utcnow)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(DateTime(timezone=True), onupdate=lambda: datetime.now(timezone.utc))
 
     # Relationships
     # profile = relationship("UserProfile", back_populates="user", uselist=False)

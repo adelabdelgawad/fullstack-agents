@@ -79,8 +79,8 @@ The plugin enforces its workflow with hooks — these behaviors are normal:
   a `[fullstack-agents] BLOCKED` message, invoke the listed skills and retry.
   Emergency override: set `FSA_SKIP_GATE=1`.
 - **After each edit to a `.py`/`.rs` file**, `ruff` lints Python (violations
-  block until fixed) and `rustfmt` auto-formats Rust. Run whole-project
-  `clippy`/`tsc` yourself before shipping.
+  block until fixed) and `rustfmt` auto-formats Rust in the crate's own edition. Run
+  whole-project `clippy`/`tsc` yourself before shipping.
 
 ## Project Constitution (optional, recommended)
 

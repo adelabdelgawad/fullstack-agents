@@ -1,15 +1,15 @@
 ---
 name: rust-axum-api
-description: Rust Axum 0.8 handlers, routers, extractors, middleware, error mapping, JWT auth, WebSocket and graceful shutdown.
+description: Rust Axum handlers, routers, extractors, middleware, error mapping, JWT auth, WebSocket and graceful shutdown.
 ---
 
-# Axum 0.8 API Patterns
+# Axum API Patterns
 
 The HTTP layer of a Rust service. Handlers are THIN: extract, call one use
 case, map the result. Business logic lives in `application` (see
 rust-clean-architecture).
 
-## Path Syntax — Axum 0.8 CRITICAL
+## Path Syntax — CRITICAL since Axum 0.8
 
 ```rust
 Router::new()
@@ -136,7 +136,7 @@ axum::serve(listener, app.into_make_service())
 
 | Pattern | Why |
 |---|---|
-| `:id` path syntax | Runtime panic in Axum 0.8 — use `{id}` |
+| `:id` path syntax | Runtime panic since Axum 0.8 — use `{id}` |
 | Body extractor not last | Compiles in some orders, breaks — keep `Json`/`Form` last |
 | `Extension` for app state | `State` + `FromRef` is type-checked at router build |
 | `unwrap`/`expect` in handlers | Propagate with `?` into `ApiFailure` |
