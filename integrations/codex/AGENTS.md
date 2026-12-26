@@ -8,6 +8,7 @@ existing entry points, defaults, hooks and operating flow.
 In T3, preserve the selected lead. For authorized delegated work, use `python3 <bundle>/scripts/t3_routing.py target TASK`
 from the project root for research, plan, code, design, test, review, audit or operate. These defaults supersede
 standalone model guidance below. Honor explicit overrides and provider restrictions. Never substitute a missing model.
+Validate native delegation with `checked-target TASK [alias [effort]]` using host capability JSON.
 Handle `fsa status` or `/fsa status` with that script's status command and return its table.
 
 ## Ownership and flow
@@ -43,8 +44,8 @@ supporting line ranges needed to assess it. Use `scripts/handoff.py` from this
 bundle. It returns structured issues with evidence and repair paths, plus a
 repair brief. Verify each finding against the source before repairing it.
 An unavailable auditor, malformed output, or exhausted budget is an incomplete
-audit, never a pass. Do not keep retrying: two repair rounds, then report the
-remaining issue and scope. Do not publish, deploy or commit without authorization.
+audit, never a pass. After two failed repairs, investigate the cause and change approach within scope.
+Continue other eligible work. Escalate genuine blockers only. Do not publish, deploy or commit without authorization.
 When the project binds bare-metal development, implementation is incomplete until
 authorized changes are integrated and committed to the bound development branch
 in that existing checkout, and affected native services are reloaded with the

@@ -412,6 +412,23 @@ def load_tasks(session_id, cwd):
         return {**info, "error": str(error)}
 
 
+def continuation_tasks(session_id, cwd):
+    """An old binding remains readable as history but must never direct a former owner."""
+    import task_ownership
+    ledger = load_tasks(session_id, cwd)
+    if ledger.get("file") and not ledger.get("error"):
+        try:
+            record, _ = _load_binding(session_id)
+            root = _root(record["root"])
+            path = _file(root, record["file"])
+            if str(path) != ledger["file"]:
+                raise ValueError("binding changed")
+            task_ownership.check_write(session_id, root, path)
+        except (ValueError, OSError, KeyError, TypeError, RuntimeError):
+            return {"error": "ledger ownership changed or cannot be verified", "unowned": True}
+    return ledger
+
+
 def _read_checkpoint_input(value):
     data = sys.stdin.read() if value == "-" else Path(value).read_text()
     try:
@@ -564,6 +581,10 @@ def _parser():
     recover = actions.add_parser("recover")
     recover.add_argument("--session", default=session_default)
     recover.add_argument("--cwd", required=True)
+    recover.add_argument("--compact", action="store_true")
+    wave = actions.add_parser("schedule")
+    wave.add_argument("--root", required=True)
+    wave.add_argument("--input", required=True)
     import task_evidence, task_evidence_cli, task_blockers, task_controls
     import task_revisions, result_outbox
     evidence_commands = task_evidence.COMMANDS
@@ -571,7 +592,7 @@ def _parser():
     import goals, scope_cards
     registrars = {"scope": scope_cards.add_arguments, "goal": goals.add_arguments, "request": request_inbox.add_arguments, "control": task_controls.add_arguments,
                   "revise": task_revisions.add_arguments, "report": result_outbox.add_arguments}
-    for command in ("init", "bind", "set", "add", "show", "release", "checkpoint", "adopt", "close", "upgrade",
+    for command in ("init", "bind", "set", "batch", "add", "show", "release", "checkpoint", "adopt", "close", "upgrade",
                      "downgrade", "delivery", "goal", "request", "control", "revise", "report", "scope", *evidence_commands, *blocker_commands):
         sub = actions.add_parser(command)
         sub.add_argument("--root", required=True)
@@ -591,12 +612,13 @@ def _parser():
             registrars[command](command, sub)
         if command == "init":
             sub.add_argument("--title", default="Tasks")
+            sub.add_argument("--schedule", help="Compute first wave from JSON file or stdin (-)")
             sub.add_argument("--format", choices=("v2", "legacy"), default="v2")
         if command in ("bind", "adopt"):
             sub.add_argument("--takeover", help="Expected current owner's session id (CAS takeover, only on the user's word)")
         if command == "adopt":
             sub.add_argument("--from", dest="from_session", required=True, help="Session to adopt the binding from")
-        if command == "checkpoint":
+        if command in ("checkpoint", "batch"):
             sub.add_argument("--input", required=True, help="Checkpoint JSON file path, or - for stdin")
         if command in ("init", "add"):
             sub.add_argument("--task", action="append", default=[], required=command == "add", help="ID|status|title|note (repeatable)")
@@ -617,6 +639,8 @@ def _parser():
 
 
 def _cmd_init(args, root, path):
+    import workflow
+    wave = workflow.schedule(root, _read_checkpoint_input(args.schedule)) if args.schedule else None
     _item("title", "pending", args.title, "")
     items = _task_specs(args.task)
     if args.format == "v2":
@@ -636,7 +660,10 @@ def _cmd_init(args, root, path):
             raise ValueError("Task file already exists; init never overwrites it")
         _file(root, path, existing=False)
         _atomic(path, text, exclusive=True)
-    return bind_tasks(args.session, root, path)
+    info = bind_tasks(args.session, root, path)
+    if wave is not None:
+        info["schedule"] = wave
+    return info
 
 
 def _validate_add(specs, items, version, parent_id):
@@ -792,6 +819,9 @@ def _cmd_set(args, root, path):
 def _dispatch(args, root, path):
     import task_ownership
     import task_format
+    if args.command == "batch":
+        import workflow
+        return workflow.batch(args, root, path, _read_checkpoint_input(args.input))
     commands = {"bind": lambda: bind_tasks(args.session, root, path, args.takeover),
                 "release": lambda: release_ownership(args.session, root, args.file),
                 "checkpoint": lambda: _cmd_checkpoint(args, root, path), "adopt": lambda: _cmd_adopt(args, root, path),
@@ -841,13 +871,17 @@ def main(argv=None):
     parser = _parser()
     args = parser.parse_args(argv)
     try:
+        if args.command == "schedule":
+            import workflow
+            print(json.dumps(workflow.schedule(_root(args.root), _read_checkpoint_input(args.input))))
+            return 0
         x, c = _session_vars(os.environ)
         if args.command not in ("show", "recover") and args.session is None and x and c:
             raise ValueError("cannot determine the session id (CODEX_THREAD_ID and CLAUDE_CODE_SESSION_ID both set and ambiguous); pass --session")
         if args.command == "recover":
             import task_recovery
             info = task_recovery.collect(args.session, args.cwd)
-            print(task_recovery.render(info))
+            print(task_recovery.compact(info) if args.compact else task_recovery.render(info))
             return 2 if "fatal" in info else 0
         root = _root(args.root)
         if args.command in ("init", "bind"):

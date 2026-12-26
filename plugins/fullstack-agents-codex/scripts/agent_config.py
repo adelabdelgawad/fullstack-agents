@@ -39,7 +39,7 @@ BUILTIN = {"implementer": "codex", "models": {k: v[1] for k, v in MODELS.items()
 MODEL_CHOICES = {
     "claude": ["claude-sonnet-5", "claude-sonnet-5-5", "claude-sonnet-5-6", "claude-opus-5", "claude-opus-5-5",
                "claude-opus-5-6", "claude-haiku-5-5", "claude-fable-5-1"],
-    "codex": ["gpt-6.3-astra", "gpt-6.1-sol", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"],
+    "codex": ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna", "gpt-6.1-sol", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"],
     "grok": ["xai/grok-4.7", "xai/grok-4.6", "xai/grok-4.5", "xai/grok-4.3"],
 }
 # The implementer switch (/fullstack-agents:implementer and the Office's Implementer control): engine -> the

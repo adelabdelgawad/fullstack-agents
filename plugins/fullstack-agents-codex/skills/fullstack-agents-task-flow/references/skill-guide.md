@@ -22,7 +22,7 @@ Everything above **Project bindings** is project-independent; the bindings come 
 the configured Codex model owns the plan, briefs, review, verification and conclusion. Start with one grep.
 Send delegated triage scans to Codex (`codex-task.sh investigate`). Use
 `fullstack-agents-bounded-extractor` if Codex is unavailable.
-Batch tests and benchmarks into one test-runner worker session per verification
+Run a short scoped batch directly. For longer checks use one test-runner per verification group
 (`scripts/fsa-worker run --role test-runner`, the configured Codex model), exact `COMMANDS:` and a `LOGS:` directory. Include database tests
 through the project's test script. the configured Codex model reads the summary and failure lines from the saved logs.
 A single quick compile or lint check may stay inline in Bash.
@@ -35,10 +35,10 @@ change that is more work than the change. So size decides the route:
 - **Direct edit** — the orchestrator edits source itself when the change is within the file
   budget, touches no risk path, and is straightforward: the cause and the edit sites are already
   known, the change follows an existing pattern, and its check is a focused build or test that
-  takes about a minute. On the light path, a single focused check may run inline. Tee it to a log.
+  is well understood. A short focused batch may run inline. Tee it to a log.
 - **Delegated** — anything over the budget, touching a risk path, or below the budget but still
   open-ended: a new module or abstraction, a cross-layer wire-contract change, edits whose sites
-  are not yet known, or a check that needs the test database or a long suite. The user asking for
+  are not yet known, or a security or telephony safety boundary. Test cost alone does not force code delegation. The user asking for
   delegation always delegates.
 
 The budget (`edit_budget`, recommended 5) counts only gated files **this session** edited
@@ -250,7 +250,7 @@ an enforced tool restriction. Evidence for the current tree state is not rerun s
 The implementer's completion report is not evidence. Read the git diff restricted to the paths the
 run reports as touched and review it for conformity: the brief's scope, the project's architecture
 documents and language lanes, the wire contract, and — on UI diffs — accessibility (labels, roles,
-keyboard reach, focus, contrast). Send the plan's tests and benchmarks to the the configured Codex model test-runner in one batch.
+keyboard reach, focus, contrast). Name one check owner per stable group. Use the selected test runner for long batches.
 Read the summary and failure lines from the saved logs yourself. A targeted run that skips a surface the
 diff touched is not a green result. The implementer does not run test suites (they are denied to the implementer); it runs only the brief's
 `BUILD:` compile or type check, so test output never inflates its context.

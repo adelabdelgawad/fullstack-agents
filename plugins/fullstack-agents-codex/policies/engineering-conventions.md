@@ -6,6 +6,10 @@ Reusable engineering conventions, optional; a repository enables this profile wi
 - Verify in minutes: define the smallest observation that proves the change and read it as soon
   as enough events exist. No soak periods.
 - Conventional commits with the `Co-Authored-By` trailer.
+- Assign one verification owner per stable set of inputs. Finish overlapping writers before
+  building. Run independent work while checks hold shared resource locks. Read the commissioned
+  logs once. Reuse only on an isolated, protected snapshot with identical check, source, test,
+  dependencies, toolchain, environment, schema, fixture state and intact evidence. Rerun on doubt.
 - Tests: compiling (`check`) is not testing: batch it once per workspace per task group. Do not
   edit failing tests you did not break. A rename leaves constrained fixture values (format-bound
   codes, fixed-width identifiers) and historical or retired test data unchanged; edit only the

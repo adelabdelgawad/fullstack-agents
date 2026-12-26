@@ -190,7 +190,14 @@ def main():
             launcher = launcher_hint() + ("\n" + resume if resume else "")
             profile = policy_addition(payload.get("cwd", os.getcwd()))
             if payload.get("source") in {"resume", "compact"}:
-                context("SessionStart", f"Fullstack Agents bundle: {BUNDLE}. Reuse cached profiles and loaded skill sections. Codex leads; Claude audits bounded diffs and returns repair scope. Resume fullstack-agents-task-flow; preserve existing authorization and run required checks." + launcher + profile)
+                shared_lib()
+                import task_recovery
+                from task_tracking import _binding_path
+                session_id = payload.get("session_id")
+                recovery = (task_recovery.resume(session_id, payload.get("cwd"), resume)
+                            if session_id and _binding_path(session_id).exists() else "")
+                launcher = launcher_hint() + ("\n" + recovery if recovery else "")
+                context("SessionStart", f"Fullstack Agents bundle: {BUNDLE}. Reuse cached profiles and loaded skill sections. Codex leads; Claude audits bounded diffs and returns repair scope. Resume fullstack-agents-task-flow only for owned work. Respect current holds and required checks." + launcher + profile)
             else:
                 context("SessionStart", f"Fullstack Agents bundle root: {BUNDLE}\n\n" + (BUNDLE / "AGENTS.md").read_text() + launcher + profile)
         elif mode == "prompt":

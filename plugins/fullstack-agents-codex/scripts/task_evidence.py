@@ -18,6 +18,7 @@ import task_tracking
 import task_rules
 import task_brief
 import test_scope
+import verification
 
 EVID_START = "<!-- fsa:evidence:start -->"
 EVID_END = "<!-- fsa:evidence:end -->"
@@ -529,7 +530,7 @@ def _resolve_cwd(root, cwd):
 def _default_log_path(root, path, deliverable_id, check_id):
     key = hashlib.sha256(f"{root}\0{path}".encode()).hexdigest()[:16]
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    return task_tracking._state_dir() / "evidence" / key / f"{deliverable_id}-{check_id}-{stamp}.log"
+    return task_tracking._state_dir() / "evidence" / key / f"{deliverable_id}-{check_id}-{stamp}-{secrets.token_hex(4)}.log"
 
 def _validate_log_path(root, spec, log_path):
     scope = spec["scope"]
@@ -578,12 +579,18 @@ def cmd_check_run(args, root, path):
         refusal = test_scope.refusal(check["command"], root)
         if refusal:
             raise ValueError(refusal)
+        manifest = getattr(args, "isolated_context", None)
+        fingerprint = verification.context(root, spec, manifest)
+        before = deliverable_state(root, spec, path)
+        if verification.reusable(root, spec, args.check, before, fingerprint, block["runs"], args.id):
+            log = spec["results"][args.check]["evidence"][0]["path"]
+            return {"file": str(path), "result": "pass", "reused": True, "log": log}
         log_path = Path(args.log).expanduser() if args.log else _default_log_path(root, path, args.id, args.check)
         log_path = log_path if log_path.is_absolute() else root / log_path
         _validate_log_path(root, spec, log_path)
         run_id = secrets.token_hex(16)
         run = {"deliverable": args.id, "check": args.check, "definition_digest": check["definition_digest"],
-               "state_before": deliverable_state(root, spec, path), "started_at": _now(), "open": True}
+               "state_before": before, "started_at": _now(), "open": True}
         block["runs"][run_id] = run
         logs = [task_rules.log_line(args.id, "check_start", check=args.check, run=run_id)]
         _write(path, text, items, start, end, block, logs)
@@ -596,8 +603,13 @@ def cmd_check_run(args, root, path):
         run = block["runs"].get(run_id)
         if run is None or not run["open"]:
             raise ValueError("Run vanished before finish; ledger changed unexpectedly")
+        if fingerprint and not verification.unchanged(root, block["deliverables"][args.id], manifest, fingerprint):
+            raw_result, reason = "fail", "protected inputs changed"
         logs = _apply_finish(root, path, block, items, args.id, args.check, run_id, run, raw_result,
                               [str(log_path)], reason, exit_code, "tool")
+        recorded = block["deliverables"][args.id]["results"][args.check]
+        if fingerprint and recorded["started_at"] == run["started_at"]:
+            recorded.update(protected_context=fingerprint, context_input=manifest)
         _write(path, text, items, start, end, block, logs)
     return {"file": str(path), "run": run_id, "result": block["deliverables"][args.id]["results"][args.check]["result"],
             "log": str(log_path)}
@@ -685,6 +697,9 @@ def _check_report(root, spec, check_id, current_state):
     if result["result"] not in GATE_OK:
         label = "attested, not executed by fsa-task" if result.get("executor") == "attested" else result["result"]
         return {"method": check["method"], "status": result["result"]}, f"{check_id}: {label}"
+    if "protected_context" in result and not verification.unchanged(
+            root, spec, result.get("context_input"), result["protected_context"]):
+        return {"method": check["method"], "status": "stale"}, f"{check_id}: protected inputs changed"
     if result["state_before"]["digest"] != result["state_after"]["digest"]:
         return {"method": check["method"], "status": "changed during verification"}, f"{check_id}: changed during verification"
     if current_state is not None and result["state_after"]["digest"] != current_state["digest"]:

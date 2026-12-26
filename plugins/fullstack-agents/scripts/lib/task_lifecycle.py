@@ -239,11 +239,7 @@ def _compact(session_id):
         if bound is None:
             return None
         root, path = bound
-        owner, state = task_ownership.current_owner(root, path)
-        if owner is None or owner["session_id"] == session_id:
-            return task_recovery.render(task_recovery.collect(session_id, str(root)))
-        return (f"Task ledger {path.relative_to(root)} is owned by session {owner['session_id'][:8]} "
-                f"({state}); no recovery loaded.")
+        return task_recovery.resume(session_id, str(root))
     finally:
         marker.unlink(missing_ok=True)
 

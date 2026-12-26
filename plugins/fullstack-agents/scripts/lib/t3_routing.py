@@ -8,6 +8,8 @@ import sys
 import tempfile
 
 MODELS = {
+    "sol": ("codex", "gpt-6.2-sol"),
+    "luna": ("codex", "gpt-6-luna"),
     "astra": ("codex", "gpt-6.3-astra"),
     "sonnet": ("claudeAgent", "claude-sonnet-5-6"),
     "haiku": ("claudeAgent", "claude-haiku-5-5"),
@@ -67,6 +69,30 @@ def target(task, model):
             "target": {"providerInstanceId": provider, "model": slug, "options": {option: "medium"}}}
 
 
+def checked_target(task, model, capabilities, effort="medium"):
+    """Validate against the host's orchestrator_capabilities response before delegation."""
+    request = target(task, model)
+    spec = request["target"]
+    option, = spec["options"]
+    spec["options"][option] = effort
+    for provider in capabilities["providers"]:
+        if provider["providerInstanceId"] != spec["providerInstanceId"]:
+            continue
+        parent = capabilities.get("inheritedProviderInstanceId")
+        cross = parent != provider["providerInstanceId"]
+        if (not parent or provider.get("canRunChildTask") is not True or
+                (cross and provider.get("canRunCrossProviderChildTask") is not True)):
+            raise ValueError(f"Child route disabled or unknown for {task}/{model}: {provider.get('constraints', [])}")
+        for entry in provider["models"]:
+            if entry["id"] != spec["model"]:
+                continue
+            offered = {item["id"]: item.get("values", []) for item in entry.get("options", [])}
+            if all(value in offered.get(key, []) for key, value in spec["options"].items()):
+                spec["driverKind"] = provider["driverKind"]
+                return request
+    raise ValueError(f"Requested route unavailable: {task}/{model} with {effort} effort")
+
+
 def local_model(cwd, task, provider):
     actual, slug = MODELS[effective(cwd)[task][0]]
     if provider != actual:
@@ -92,7 +118,7 @@ def note(payload):
     if prompt.lower().split()[:1] in (["/fsa"], ["fsa"]):
         return (f"FSA routing command. Use python3 {script} in the project root with validated arguments only: "
                 "status [default|project|session], set SCOPE TASK MODEL, reset [SCOPE [TASK]], models. "
-                "Scopes: default/project/session. Models: astra/sonnet/haiku/opus. For /fsa alone show help. "
+                "Scopes: default/project/session. Models: astra/sol/luna/sonnet/haiku/opus. For /fsa alone show help. "
                 "Only write on an explicit set/reset request. Return the resulting Markdown table.")
     if not os.environ.get("T3CODE_THREAD_ID"):
         return (f"In T3 keep the selected lead. For authorized delegation use python3 {script} target TASK "
@@ -102,11 +128,16 @@ def note(payload):
               for model, (_, slug) in MODELS.items() if any(m == model for m, _ in rows.values())]
     return ("FSA Assisted defaults for authorized delegation only. Keep the selected lead. Explicit request overrides win. "
             + " ".join(groups) + ". All medium. For T3 delegate_task use python3 " + script +
-            " target TASK from the project root for role, mode and target. Check availability, never silently substitute.")
+            " checked-target TASK [explicit alias [effort]] with orchestrator_capabilities JSON on stdin. Never silently substitute.")
 
 
 def cli(args, cwd):
     match args:
+        case ["checked-target", task, *override] if task in DEFAULTS and len(override) <= 2:
+            model = override[0] if override else effective(cwd)[task][0]
+            if model not in MODELS:
+                raise ValueError("Unrecognized model override")
+            return json.dumps(checked_target(task, model, json.load(sys.stdin), *override[1:]))
         case ["target", task] if task in DEFAULTS:
             return json.dumps(target(task, effective(cwd)[task][0]))
         case ["models"]:
@@ -139,5 +170,5 @@ if __name__ == "__main__":
                 print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": text}}))
         else:
             print(cli(sys.argv[1:], os.getcwd()))
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, KeyError, TypeError) as error:
         sys.exit(str(error))

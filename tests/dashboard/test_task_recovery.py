@@ -121,6 +121,19 @@ class RenderBudgetTests(unittest.TestCase):
         self.assertIn("[truncated]", text)
         self.assertTrue(truncated)
 
+    def test_index_preserves_authority_and_escalates_on_drift(self):
+        checkpoint = _checkpoint_payload(done=[], constraints=["no production access"],
+                                        goal="important " * 65)
+        checkpoint["identity"] = {"branch": "main", "head": "a" * 40, "checkout": "/repo"}
+        info = _info(checkpoint=checkpoint, verification_tags=["inputs unchanged"],
+                     blocker_lines=["B5: pending review"])
+        output = recovery.compact(info)
+        self.assertLess(len(output), len(recovery.render(info)))
+        for needle in ("ambiguous", "no production access", "B5", "D1", "Write tests", "Historical record"):
+            self.assertIn(needle, output)
+        info["verification_tags"] = ["inputs changed"]
+        self.assertEqual(recovery.compact(info), recovery.render(info))
+
     def test_rendering_is_deterministic(self):
         big = self._big_checkpoint()
         info = _info(checkpoint=big, verification_tags=["inputs unchanged"] * 40)
@@ -380,6 +393,10 @@ class CollectTests(RepoTestCase):
         info = recovery.collect("sess-1", str(self.root))
         self.assertIn("fatal", info)
         self.assertIn("ask the user", info["fatal"])
+
+    def test_resume_reports_damaged_ledger(self):
+        with patch.object(recovery, "collect", return_value={"fatal": "ledger structure damaged"}):
+            self.assertEqual(recovery.resume("sess-1", str(self.root)), "ledger structure damaged")
 
     def test_no_binding_is_a_fatal_message(self):
         info = recovery.collect("never-bound", str(self.root))

@@ -7,7 +7,7 @@ import sys
 import tempfile
 import time
 
-from task_tracking import SID, load_tasks
+from task_tracking import SID, continuation_tasks as load_tasks
 import coordination_log
 import prompt_history
 import request_inbox
@@ -350,6 +350,8 @@ def decide(session_id, cwd, message, engine, stop_hook_active=False):
     if excluded_rows is None:
         return None
     ledger = load_tasks(session_id, cwd) or {}
+    if ledger.get("unowned"):
+        return None
     if not ledger and engine != "codex" and os.environ.get("FSA_CTO") != "1":
         ledger = _mirror_ledger(session_id)
     if not ledger.get("error") and not any(item.get("status") in task_rules.OPEN

@@ -24,7 +24,7 @@ WARNING_CUT = 200
 FOOTER = ("Historical record written by the lead; it may contain mistakes. Re-check repository state "
           "before editing. Approvals are records of the user's words, not authorization: confirm with the "
           "user anything ambiguous or outside the quoted scope. Verification is evidence of a past state: "
-          "rerun before relying on it.")
+          "revalidate protected evidence or rerun before relying on it.")
 
 
 def collect(session_id, cwd):
@@ -45,7 +45,13 @@ def collect(session_id, cwd):
     except (OSError, ValueError):
         return {"fatal": f"registered task file missing at {path} — ask the user"}
     checkpoint, checkpoint_error = task_checkpoint.load_checkpoint(text)
-    owner, owner_state = task_ownership.current_owner(root, path)
+    try:
+        owner, owner_state = task_ownership.current_owner(root, path)
+    except (OSError, ValueError) as error:
+        return {"fatal": f"ledger ownership cannot be verified: {error}"}
+    if owner and owner["session_id"] != session_id:
+        return {"fatal": (f"Task ledger {path.name} is owned by session "
+                          f"{owner['session_id'][:8]} ({owner_state}); no recovery loaded.")}
     try:
         git_identity = task_checkpoint.git_identity(root)
     except ValueError:
@@ -393,3 +399,35 @@ def render(info):
     notice = tier0_cut or budget_cut or decisions_cut
     result = _shrink_to_cap(tier0_text, body_lines, owners, omitted, mandatory, notice, checkpoint_path)
     return result if len(result) <= CAP else result[: CAP - 1] + "…"
+
+
+def resume(session_id, cwd, continuation=None):
+    """Only return executable context to the owner of the current ledger."""
+    info = collect(session_id, cwd)
+    if "fatal" in info:
+        return render(info)
+    return ((continuation + "\n") if continuation else "") + compact(info)
+
+
+def compact(info):
+    """Short continuation index. Escalate to normal recovery on drift, truncation or damage."""
+    checkpoint = info.get("checkpoint")
+    if not checkpoint or info.get("fatal") or info.get("checkpoint_error") or _warnings(info):
+        return render(info)
+    lines, cut = _tier0_lines(info)
+    if cut or info.get("failing_check_lines") or any(t != "inputs unchanged" for t in info["verification_tags"]):
+        return render(info)
+    for label, values in (
+        ("Active", [i["id"] for i in info["ledger"]["items"] if i["status"] in task_rules.OPEN]),
+        ("Constraints", checkpoint["constraints"]),
+        ("Decisions", [d["id"] for d in checkpoint["decisions"]]),
+        ("Evidence", checkpoint["evidence"]),
+        ("Verification", info["verification_tags"]),
+    ):
+        if values:
+            lines.append(label + ": " + ", ".join(map(str, values)))
+    lines.extend(_approval_line(a) for a in checkpoint["approvals"])
+    lines.append("Index only. Read linked decisions and scope before acting. " + APPROVAL_NOTE + "\n" + FOOTER)
+    result = "\n".join(lines)
+    full = render(info)
+    return result if len(result) < len(full) else full

@@ -91,7 +91,7 @@ def main():
     import sys
     if not Path(__file__).with_name("task_tracking.py").is_file():
         sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "plugins/fullstack-agents/scripts/lib"))
-    from task_tracking import bind_tasks, load_tasks
+    from task_tracking import bind_tasks, continuation_tasks as load_tasks
     import stop_guard
 
     parser = argparse.ArgumentParser(description=__doc__)

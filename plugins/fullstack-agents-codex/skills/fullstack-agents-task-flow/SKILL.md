@@ -34,8 +34,8 @@ Read the bundle's `AGENTS.md` for runtime bindings and token discipline.
 4. **Validate.** Review the completed deliverable and use its affected checks.
    Run known local checks that finish in about a minute with short output directly,
    saving their output to a log; delegating them adds avoidable startup overhead.
-   Reuse workers' successful logs for unchanged code; the lead does not repeat
-   the same suite for ownership. Finish all writers before the final batch.
+   Reuse only protected matching evidence. On shared trees commission one integrated check after
+   affected writers finish. Read its log once. Never reuse a previous shared-tree run.
    Serialize checks sharing database names, fixture state or a native build target;
    parallelize only independent resources. Fix failures in one batch, verify once.
    Save logs and identify their source revision. Read-only
@@ -55,7 +55,7 @@ Read the bundle's `AGENTS.md` for runtime bindings and token discipline.
    location; reject unsupported findings with evidence. Fix confirmed issues
    only within their repair scope. A new required path must be surfaced before
    broadening the work. Revalidate and rerun the focused audit, including the
-   prior handoff as context using `--previous`. Two repair rounds maximum.
+   prior handoff as context using `--previous`. After two unsuccessful repairs, diagnose and change approach. Keep genuine blockers scoped.
 7. **Conclude.** Import the independent PASS with `delivery --review <handoff.json>` before final done. State what changed, checks run, audit verdict, and limitations.
    An incomplete Claude audit remains incomplete. Do not claim approval from a
    worker's summary or start a deploy merely because checks passed. Bare-metal
@@ -157,3 +157,36 @@ in the same turn; progress reports are commentary. Wait for workers in the turn 
 timeout), never with fixed sleeps. End the turn only when the ledger is done or with a final line
 `Waiting on: you - <decision>`, `Paused: <user instruction>` or `Blocked: <cause>`. The bundle's
 `Stop` hook enforces this (see `AGENTS.md`, "Turn ending and continuity").
+
+## Coordinating a change
+
+Use `scripts/tasks.py` from this bundle. Check project carve-outs and semantic risks (including migrations,
+security, ownership, recovery and telephony) before counting distinct gated paths. Delegate risky
+work even for one file. Never split to evade a limit. Check actual changed paths again before
+acceptance. Preserve project authorizations, locks and all per-unit tests, commits and reviews.
+For a new ledger combine the initial wave with `init --schedule FILE`.
+For overlapping or parallel work use `schedule --root ROOT --input FILE` with current claims.
+JSON has done and opened arrays plus jobs with id, state (active/ready/blocked), kind
+(write/verify/review), paths, inputs, needs, resources and risks arrays. Include all affected
+dependencies, active writers and shared resources. List exact files for writes. Opened includes
+every uncommitted gated file directly edited by this session. Active write claims also reserve capacity. The result is advisory. Refresh on change.
+A review needs the verification job. Batch compatible checks. Never validate a moving target.
+Pass repeated --resource NAME flags to check run for shared build and fixture locks.
+Only a trusted harness with an isolated protected checkout separate from the ledger may pass
+--isolated-context FILE to check run. Declare FILE as a snapshot-relative scope input. Supply JSON with protected true and nonempty snapshot,
+toolchain, environment, schema and fixtures identities. Declare all dependencies, test inputs
+and environment names in the scope. Never self-attest protection for an ordinary worktree.
+A reuse hit returns reused true with the existing log. Verify the evidence before acceptance.
+
+Use `batch --root ROOT --file LEDGER --input FILE` for progress (updates array with id, status,
+note, owner or activity and optional top-level checkpoint). Keep decisions, blockers, approval
+quotes and done gates distinct. Report changes and pending IDs, expanding new questions.
+On resume use `recover --compact --cwd ROOT` and expand missing, stale or ambiguous records.
+Never infer approval or success from a worker event. Keep user messages separate even if they
+contain a completion notice. One independent audit per required boundary. On repair recheck
+findings and affected regressions, broadening for changed risk or scope.
+
+In T3 honor explicit user model/effort, then session, project and default routes. Use supported
+host delegation with a fresh task per review. Validate the target against host capabilities,
+stop that dispatch on mismatch, and use completion events without polling. Outside T3 use
+native project bindings. Never silently switch models or equate an unavailable audit with PASS.

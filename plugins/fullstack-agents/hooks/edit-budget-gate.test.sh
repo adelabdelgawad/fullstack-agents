@@ -36,7 +36,9 @@ noenv() { unset LIM; }
 noenv; reset_tree
 echo "--- non-source is never gated (0) ---"
 check 0 docs/a.md        "markdown"
-check 0 migrations/1.sql "sql migration"
+check 2 migrations/1.sql "SQL migration is risky even outside gated extensions"
+check 2 src/tests-migrations/1.sql "SQL mirror"
+check 0 queries/read.sql "ordinary SQL"
 check 0 Cargo.toml       "manifest"
 
 echo "--- risk carve-outs always block (2) ---"

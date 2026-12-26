@@ -123,6 +123,95 @@ class TaskEvidenceTests(unittest.TestCase):
         git(["worktree", "add", "-qb", "feature", str(worktree)], self.root)
         return worktree
 
+    def test_protected_reuse_checks_manifest_log_and_reverted_inputs(self):
+        tree = self.linked_worktree()
+        self.accept("D1", self.basic_spec(scope={"worktree": str(tree), "inputs": ["README.md", "context.json"],
+                                                  "dependencies": ["lib/"], "env": ["FSA_TEST_FLAVOR"]}))
+        ctx = dict(snapshot="s1", protected=True, environment="linux", schema="empty",
+                   toolchain="python", fixtures="v1")
+
+        def check():
+            manifest = tree / "context.json"
+            if not manifest.exists() or manifest.read_text() != json.dumps(ctx):
+                manifest.write_text(json.dumps(ctx))
+            return self.call("check", "run", "--id", "D1", "--check", "C1",
+                             "--resource", "fixture", "--isolated-context", "context.json")
+
+        first = check()
+        self.assertTrue(check()["reused"])
+        Path(first["log"]).write_text("tampered")
+        self.assertNotIn("reused", check())
+        for name in ("toolchain", "environment", "schema", "fixtures", "snapshot"):
+            ctx[name] += "2"
+            (tree / "context.json").write_text(json.dumps(ctx))
+            self.assertFalse(self.verify("D1")["ok"])
+            self.assertNotIn("reused", check())
+            self.assertTrue(check()["reused"])
+        for name in ("src/app.py", "lib/helper.py", "README.md"):
+            path = tree / name
+            original = path.read_bytes()
+            path.write_bytes(b"drift")
+            path.write_bytes(original)
+            self.assertNotIn("reused", check())
+        with patch.dict(os.environ, FSA_TEST_FLAVOR="different"):
+            self.assertNotIn("reused", check())
+
+    def test_shared_tree_and_failed_check_are_never_reused(self):
+        ctx = self.write_json(dict(snapshot="s1", protected=True, environment="linux", schema="none",
+                                   toolchain="python", fixtures="v1"))
+        self.accept("D1", self.basic_spec(scope={"inputs": ["README.md"]}))
+        args = ("run", "--id", "D1", "--check", "C1", "--isolated-context", ctx)
+        self.assertIn("protected checkout", self.call("check", *args, fails=True))
+        tree = self.linked_worktree()
+        spec = self.basic_spec(scope={"worktree": str(tree), "inputs": ["README.md", "context.json"]})
+        (tree / "context.json").write_bytes(Path(ctx).read_bytes())
+        args = (*args[:-1], "context.json")
+        spec["checks"]["C1"]["command"] = "false"
+        self.accept("D1", spec, reason="test failure")
+        for _ in range(2):
+            result = self.call("check", *args)
+            self.assertNotIn("reused", result)
+            self.assertEqual(result["result"], "fail")
+
+    def test_batch_progress_is_atomic_idempotent_and_cannot_finish(self):
+        self.call("add", "--task", "D2|pending|Second|")
+        rows = [{"id": "D1", "status": "in_progress"}, {"id": "D2", "note": "next"}]
+        def update(changes, fails=False):
+            return self.call("batch", "--input", self.write_json({"updates": changes}), fails=fails)
+        original = self.path.read_bytes()
+        update(rows + [{"id": "D3"}], fails=True)
+        self.assertEqual(original, self.path.read_bytes())
+        self.assertTrue(update(rows)["changed"])
+        self.assertFalse(update(rows)["changed"])
+        update([{"id": "D1", "status": "done"}], fails=True)
+        self.call("block", "--kind", "user", "--rows", "D1", "--text", "Choose A or B", "--why", "Product scope")
+        blocked = self.path.read_bytes()
+        update(rows, fails=True)
+        self.assertEqual(blocked, self.path.read_bytes())
+
+    def test_codex_resume_after_takeover_omits_prior_authority(self):
+        from test_task_recovery import _checkpoint_payload
+        self.call("checkpoint", "--input", self.write_json(_checkpoint_payload()))
+        script = REPO / "plugins/fullstack-agents-codex/scripts/hook.py"
+        import stop_guard
+        self.call("block", "--rows", "D1", "--kind", "user", "--text", "Choose a plan", "--why", "Scope")
+        self.call("add", "--task", "D2|in_progress|Additional work|")
+        def resume(source="resume"):
+            data = dict(session_id="ev-session", cwd=str(self.root), source=source)
+            return subprocess.run([sys.executable, str(script), "start"], input=json.dumps(data), text=True,
+                                  capture_output=True, check=True).stdout
+        self.assertIn("Write tests", resume())
+        self.assertIn("Choose a plan", stop_guard.continuation_line("ev-session", str(self.root)))
+        tasks.bind_tasks("new-owner", self.root, self.path, "ev-session")
+        self.assertIsNone(stop_guard.continuation_line("ev-session", str(self.root)))
+        self.assertNotIn("Choose a plan", resume("startup"))
+        for engine in ("claude", "codex"):
+            self.assertIsNone(stop_guard.decide("ev-session", str(self.root), "progress", engine))
+        text = resume()
+        self.assertIn("no recovery loaded", text)
+        self.assertNotIn("yes do that", text)
+        self.assertNotIn("Write tests", text)
+
     def test_linked_worktree_checks_and_completion_use_worktree_files(self):
         worktree = self.linked_worktree()
         (worktree / "src/app.py").write_text("print('worktree-only')\n")

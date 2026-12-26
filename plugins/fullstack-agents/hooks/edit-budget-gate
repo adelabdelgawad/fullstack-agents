@@ -62,6 +62,7 @@ if [ "$mode" != record ] && [ "${FSA_LEAD_EDITS:-}" = none ]; then
   exit 2
 fi
 
+abs=$(realpath -m "$abs") || exit 2
 root=$(repo_root "$abs") || exit 0
 rel=${abs#"$root"/}
 
@@ -104,8 +105,6 @@ BLOCK
   exit 2
 }
 
-# Only gated-extension source counts; everything else is out of scope for this gate.
-gated "$rel" || exit 0
 
 # Carve-outs always refuse, regardless of budget: size never makes them safe to hand-edit.
 [ "$mode" = record ] || while IFS= read -r glob; do
@@ -114,6 +113,9 @@ gated "$rel" || exit 0
     $glob) refuse "Matches a configured carve-out ($glob) — always brief the implementer." ;;
   esac
 done <<<"$carve_outs"
+
+# File type limits the budget only, never the risk exclusions.
+gated "$rel" || exit 0
 
 [ -n "$edit_budget" ] || exit 0
 
@@ -165,4 +167,4 @@ count=$(printf '%s\n' "$mine" | grep -cE '\S')
 [ "$count" -lt "$limit" ] && exit 0
 
 refuse "Direct-edit budget spent: $count uncommitted gated file(s) already open${ledger:+ in this session}, limit $limit.
-This change is too big to hand-edit. Commit what is done, or brief the implementer for the whole change."
+This change is too big to hand-edit. Brief the implementer for the coherent change. Do not split it to reset the count."

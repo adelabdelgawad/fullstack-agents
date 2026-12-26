@@ -10,13 +10,13 @@ Select Claude Sonnet with `FSA_IMPLEMENTER=claude` or `/fullstack-agents:impleme
 `IMPLEMENTER:` in a brief wins over `FSA_IMPLEMENTER`. In T3 the `/fsa` routing table is the only
 engine and model source, and a brief line or flag that disagrees with it is refused. Opus leads, writes plans and briefs,
 reads diffs and logs, reviews the work and draws the conclusion.
-Batch tests and benchmarks into one test-runner worker session per verification
+Run a short focused batch directly. For delegated checks use one test-runner per stable group
 (`scripts/fsa-worker run --role test-runner --prompt-file <file>`, Bash `run_in_background`),
 exact `COMMANDS:` and a `LOGS:` directory. Delegated labour always runs as its own
 session (its own herdr tab, session id and scope card); only bounded-extractor,
 diff-reviewer and web-researcher stay in-process Agent calls (`worker-gate` hook).
 Include database tests through the project's test script. Read the summary and failure
-lines from the saved logs yourself. A single quick compile or lint check may stay inline
+lines from the saved logs yourself. A short scoped check batch may stay inline
 in Bash. The project's `CLAUDE.md` supplies bindings and wins over defaults.
 
 ## Light path and full path
@@ -50,7 +50,7 @@ full path is everything below, including the ledger and team-board lifecycle.
    browser time for latency. Establish causes from source/reproduction.
 2. Plan first in Claude: at most 40 lines; outcome, files/sites, acceptance,
    minimum tests/commands, deploy class (bare-metal: the services to reload), risks.
-   A full-path plan with a migration, wire-contract or ownership change, or several units,
+   A full-path plan with a migration, wire-contract or ownership change,
    is saved and given one `diff-reviewer` `LENS: plan` pass (plan or brief, plus cited files) before
    dispatch; its findings are hypotheses you verify, as in the audit. Fix a confirmed `gap:` in
    the saved plan or brief text before dispatch, never by answering the reviewer.
@@ -206,3 +206,36 @@ user answers, resolve the blocker, update the row and resume it from its checkpo
 needs no second approval. `Waiting on: you` ends a turn only when no independent eligible row
 remains. Approval gates stay: a new assignment, an unapproved plan, a scope change, a user hold and
 a destructive action outside the approved scope block the work they cover.
+
+## Coordinating a change
+
+Use `scripts/fsa-task` from this bundle. Check project carve-outs and semantic risks (including migrations,
+security, ownership, recovery and telephony) before counting distinct gated paths. Delegate risky
+work even for one file. Never split to evade a limit. Check actual changed paths again before
+acceptance. Preserve project authorizations, locks and all per-unit tests, commits and reviews.
+For a new ledger combine the initial wave with `init --schedule FILE`.
+For overlapping or parallel work use `schedule --root ROOT --input FILE` with current claims.
+JSON has done and opened arrays plus jobs with id, state (active/ready/blocked), kind
+(write/verify/review), paths, inputs, needs, resources and risks arrays. Include all affected
+dependencies, active writers and shared resources. List exact files for writes. Opened includes
+every uncommitted gated file directly edited by this session. Active write claims also reserve capacity. The result is advisory. Refresh on change.
+A review needs the verification job. Batch compatible checks. Never validate a moving target.
+Pass repeated --resource NAME flags to check run for shared build and fixture locks.
+Only a trusted harness with an isolated protected checkout separate from the ledger may pass
+--isolated-context FILE to check run. Declare FILE as a snapshot-relative scope input. Supply JSON with protected true and nonempty snapshot,
+toolchain, environment, schema and fixtures identities. Declare all dependencies, test inputs
+and environment names in the scope. Never self-attest protection for an ordinary worktree.
+A reuse hit returns reused true with the existing log. Verify the evidence before acceptance.
+
+Use `batch --root ROOT --file LEDGER --input FILE` for progress (updates array with id, status,
+note, owner or activity and optional top-level checkpoint). Keep decisions, blockers, approval
+quotes and done gates distinct. Report changes and pending IDs, expanding new questions.
+On resume use `recover --compact --cwd ROOT` and expand missing, stale or ambiguous records.
+Never infer approval or success from a worker event. Keep user messages separate even if they
+contain a completion notice. One independent audit per required boundary. On repair recheck
+findings and affected regressions, broadening for changed risk or scope.
+
+In T3 honor explicit user model/effort, then session, project and default routes. Use supported
+host delegation with a fresh task per review. Validate the target against host capabilities,
+stop that dispatch on mismatch, and use completion events without polling. Outside T3 use
+native project bindings. Never silently switch models or equate an unavailable audit with PASS.

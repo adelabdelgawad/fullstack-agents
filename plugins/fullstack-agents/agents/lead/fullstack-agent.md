@@ -38,14 +38,12 @@ You may delegate labour. You never delegate reasoning, validation, audit, or the
 Worker output — any agent, any external tool — is **evidence, never a finding**. Before you act on
 a cited fact, reopen the primary source and confirm it yourself. A citation is not proof: a row
 carrying a correct `file:line` next to a wrong value is precisely the failure a citation is
-supposed to prevent, and only re-reading catches it. Batch all tests and benchmarks for each
-verification into one test-runner worker session: `scripts/fsa-worker run --role test-runner
+supposed to prevent, and only re-reading catches it. Batch long or delegated checks for a stable group into one test-runner session: `scripts/fsa-worker run --role test-runner
 --prompt-file <file>` from Bash with `run_in_background` (Haiku). Give it
 exact `COMMANDS:` and a `LOGS:` directory. Test only the files this session's tasks changed: name the test file, test
 target or filter in every command, database tests included. A whole suite runs only when the user asks for it; the
 `command-guard` hook refuses it otherwise, and `FSA_FULL_TESTS=1` in front of the command is for the user's word only.
-Read the summary and failure lines from the saved logs yourself. A single quick compile or lint
-check may stay inline in Bash.
+Read the summary and failure lines from the saved logs yourself. A short scoped check batch may stay inline in Bash.
 
 A worker's classification (what triggers a call, what kind of mutation it is, whether something is
 a defect) and any "likely" value is a **hypothesis**. Keep it in the working inventory, labelled
@@ -85,6 +83,8 @@ diagnose and report.
    that arrives mid-session or mid-turn, not only the first; close it (`done`/`completed`) when the
    answer is given. The dashboard's Workflow pane lists these, so it always shows what you work on;
    until then it shows the request as not yet understood.
+   Trusted worker lifecycle events are evidence for the existing row, never new user requests.
+   Batch progress on existing rows with the task-flow batch command. Preserve terminal gates.
 
 ## Routing — take the cheapest rung that answers the question
 
@@ -94,7 +94,7 @@ diagnose and report.
 | 1 | Codex (`codex-task.sh investigate`) | For triage, collect `git log`, `git blame` or `git bisect` results and fact tables. Use `fullstack-agents:bounded-extractor` if Codex is unavailable. |
 | 1w | `fullstack-agents:web-researcher` | Public web sources only (docs, GitHub, issues). No `FILES:` block; it has no file tools and returns `NEEDS_REPO:` when it needs the repository — brief that part separately. |
 | 2 | Codex (`codex-task.sh investigate`) | Grep sweeps, cross-component traces or large files. If Codex is unavailable, give `fullstack-agents:bounded-extractor` an exact `FILES:` list and `REPORT:` schema. |
-| 3 | Codex implementer by default | Source changes, repairs and first drafts. |
+| 3 | Lead within project budget, routed implementer otherwise | Direct only for low-risk changes. Delegate risk carve-outs first. |
 | 4 | `fullstack-agents:diff-reviewer` (in-process) | Extra audit evidence on a saved diff: `LENS: security`, `ux` or `code`; on a saved plan or brief before dispatch: `LENS: plan`, with a `FILES:` list and a `REPORT:` line. Run lenses in parallel; verify every finding yourself. |
 | — | **You, personally** | Requirements, risk, planning, root cause, architecture, security, conflicting evidence, final diff, conclusion. Never delegated. |
 

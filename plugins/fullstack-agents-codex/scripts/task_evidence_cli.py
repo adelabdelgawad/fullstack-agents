@@ -8,6 +8,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import task_evidence
+import verification
 
 # --root/--file/--session are required on the "check" parser itself; repeating them here, optional and
 # SUPPRESS-defaulted, lets `fsa-task check <action> --root ...` work the same as `check --root ... <action>`
@@ -64,6 +65,8 @@ def add_arguments(command, sub):
         run.add_argument("--id", required=True)
         run.add_argument("--check", required=True)
         run.add_argument("--log")
+        run.add_argument("--isolated-context")
+        run.add_argument("--resource", action="append", default=[])
         run.add_argument("--timeout", type=int, default=task_evidence.DEFAULT_TIMEOUT)
         attribute = checks.add_parser("attribute")
         attribute.add_argument("--id", required=True)
@@ -81,6 +84,6 @@ def dispatch(args, root, path):
         return task_evidence.cmd_baseline(args, root, path)
     if args.command == "check":
         handler = {"start": task_evidence.cmd_check_start, "finish": task_evidence.cmd_check_finish,
-                   "run": task_evidence.cmd_check_run, "attribute": task_evidence.cmd_check_attribute}[args.check_action]
+                   "run": verification.run, "attribute": task_evidence.cmd_check_attribute}[args.check_action]
         return handler(args, root, path)
     raise ValueError(f"Unknown completion evidence command: {args.command}")
