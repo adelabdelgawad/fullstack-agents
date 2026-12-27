@@ -8,6 +8,27 @@ description: Run the Codex-led fullstack change flow with a bounded Claude audit
 Codex owns investigation, planning, implementation, validation, repairs and the final result. Opus, through Claude, only audits completed changes as an independent bounded read-only auditor.
 Read the bundle's `AGENTS.md` for runtime bindings and token discipline.
 
+## Three tiers
+
+Pick the tier at intake and say it in one line. Move up when a higher tier's trigger appears.
+
+| | Simple | Medium | Complex |
+|---|---|---|---|
+| When | Question, lookup, read-only investigation, report, doc-only edit | One deliverable within the edit budget, no carve-out | Any trigger below |
+| Tracking | None | The native plan tool only | The repository ledger and phase journal only |
+| Plan | None | One line | Written, at most 40 lines |
+| Delegation | None | None by default | Per unit, only when the lead cannot finish within budget |
+| Checks | None beyond the evidence | Lint after each edit, focused tests, one final scoped run | Impact-selected tests per unit, one final run by one owner |
+| Review | None | Self-audit; Claude audit only when the project requires it | Claude audit plus lead verification |
+
+An edit to a gated file makes a simple task medium. Complex triggers: a delegated implementer or parallel workers; a
+carve-out path; more files than the budget; a migration, deploy, service reload or production action; a wire-contract,
+ownership or architecture change; another session working on the same paths; or the user asks for tracking. In every
+tier the safeguards, lane skills, evidence rules and the audit of your own diff still apply. Never keep the same task
+in two stores. The steps below describe complex work; the other tiers skip what their column drops.
+
+## Steps
+
 1. **Investigate.** Before any branch or worktree decision, resolve the project
    execution binding from project instructions and the configured development
    launcher (for example, a `ucm` symlink) or known existing development checkout.
@@ -29,7 +50,7 @@ Read the bundle's `AGENTS.md` for runtime bindings and token discipline.
    and branch. If an older worktree holds the reviewed change, apply it there
    while preserving existing work; do not create another worktree or merge changes
    into main.
-   For every change, bind original user decisions via `delivery --input` before editing.
+   For complex work, bind original user decisions via `delivery --input` before editing.
    Follow the delivery format in [task tracking](references/task-tracking.md). Preserve IDs on resume and handoff.
 4. **Validate.** Review the completed deliverable and use its affected checks.
    Run known local checks that finish in about a minute with short output directly,
@@ -40,7 +61,7 @@ Read the bundle's `AGENTS.md` for runtime bindings and token discipline.
    parallelize only independent resources. Fix failures in one batch, verify once.
    Save logs and identify their source revision. Read-only
    investigations need source verification rather than a fabricated diff audit.
-5. **Claude audit.** Audit once per coherent deliverable after required checks
+5. **Claude audit** (complex work, or when the project requires it). Audit once per coherent deliverable after required checks
    have finished and passed. Do not audit a moving diff, each worker fragment,
    formatting-only follow-ups, or a test run whose result is still pending.
    Include successful check evidence and existing context in the saved plan.
@@ -96,7 +117,7 @@ locations, not an unbounded repository sweep. Test-writing briefs name a
 
 ## Explicit workflow progress
 
-Report every transition with the bundle's CLI:
+For complex work report every transition with the bundle's CLI:
 
 ```bash
 python3 scripts/phase.py --root ROOT --phase investigate
@@ -117,7 +138,7 @@ never replaces checks, audit evidence, or authorization for commit/deploy.
 
 ## Session task ledger
 
-For every implementation, create and register (bind) a dedicated repository Markdown task file at intake,
+For complex work, create and register (bind) a dedicated repository Markdown task file at intake,
 before the first investigation, brief or dispatch, and update task statuses as work changes.
 Use canonical `in_progress` (legacy `running` normalizes to it); progress is not proof of execution.
 Four-column task tables remain supported; optional Owner, Activity and Active until columns

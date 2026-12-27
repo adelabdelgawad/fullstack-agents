@@ -1,5 +1,6 @@
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -105,6 +106,17 @@ class AutoHandoffTests(unittest.TestCase):
         self.assertIsNone(auto_handoff.armed(self.hook, self.dir, {}))
         self.assertIsNone(auto_handoff.armed(self.hook, self.dir, {**self.env, "FSA_AUTO_HANDOFF": "off"}))
         self.assertIsNone(auto_handoff.armed({**self.hook, "agent_id": "a1"}, self.dir, self.env))
+
+    def test_the_hook_leaves_the_pane_alone_in_t3(self):
+        self.warn()
+        herdr = self.dir / "herdr"
+        herdr.write_text(FAKE_HERDR)
+        herdr.chmod(0o755)
+        hook = Path(__file__).resolve().parents[2] / "plugins/fullstack-agents/hooks/auto-handoff"
+        env = {**os.environ, **self.env, "PATH": f"{self.dir}:{os.environ['PATH']}", "T3CODE_THREAD_ID": "t1"}
+        result = subprocess.run(["bash", str(hook)], input=json.dumps(self.hook), text=True, env=env, check=False)
+        self.assertEqual(result.returncode, 0)
+        self.assertFalse((self.dir / "calls").exists())
 
     def test_stays_manual_below_the_loop_guard_threshold(self):
         os.environ["FSA_HANDOFF_TOKENS"] = "50000"

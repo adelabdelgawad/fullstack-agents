@@ -2,10 +2,10 @@
 import hashlib
 import json
 import os
-from pathlib import Path
 import shlex
 import sys
 import tempfile
+from pathlib import Path
 
 MODELS = {
     "sol": ("codex", "gpt-6.2-sol"),
@@ -15,10 +15,21 @@ MODELS = {
     "haiku": ("claudeAgent", "claude-haiku-5-5"),
     "opus": ("claudeAgent", "claude-opus-5-6"),
 }
-DEFAULTS = dict(research="astra", plan="sonnet", code="astra", design="sonnet",
-                test="haiku", review="opus", audit="opus", operate="astra")
-ROLES = dict(research="research", plan="general", code="implementation", design="design",
-             test="test", review="review", audit="review", operate="general")
+# task: (model alias, effort, T3 role)
+ROUTES = {
+    "research": ("sol", "medium", "research"),
+    "research-complex": ("astra", "medium", "research"),
+    "plan": ("opus", "medium", "general"),
+    "design": ("astra", "high", "design"),
+    "code": ("sol", "medium", "implementation"),
+    "code-complex": ("astra", "medium", "implementation"),
+    "test": ("luna", "medium", "test"),
+    "review": ("astra", "medium", "review"),
+    "audit": ("opus", "medium", "review"),
+    "operate": ("sol", "medium", "general"),
+}
+DEFAULTS = {task: alias for task, (alias, _, _) in ROUTES.items()}
+WORKER_INSTANCES = {"codex": "codexWorker", "claudeAgent": "claudeWorker"}
 SCOPES = ("default", "project", "session")
 
 
@@ -62,19 +73,27 @@ def change(cwd, scope, task, model):
     os.replace(tmp.name, folder / task)
 
 
-def target(task, model):
+def target(task, model, effort=None):
+    _, default_effort, role = ROUTES[task]
     provider, slug = MODELS[model]
     option = "reasoningEffort" if provider == "codex" else "effort"
-    return {"role": ROLES[task], "interactionMode": "plan" if task == "plan" else "default",
-            "target": {"providerInstanceId": provider, "model": slug, "options": {option: "medium"}}}
+    return {"role": role, "interactionMode": "plan" if task == "plan" else "default",
+            "target": {"providerInstanceId": provider, "model": slug, "options": {option: effort or default_effort}}}
 
 
-def checked_target(task, model, capabilities, effort="medium"):
+def instance(builtin, providers):
+    """The lean worker instance of the same driver when the host offers one, else the built-in instance."""
+    drivers = {row["providerInstanceId"]: row.get("driverKind") for row in providers}
+    worker = WORKER_INSTANCES[builtin]
+    return worker if worker in drivers and drivers[worker] == drivers.get(builtin, builtin) else builtin
+
+
+def checked_target(task, model, capabilities, effort=None):
     """Validate against the host's orchestrator_capabilities response before delegation."""
-    request = target(task, model)
+    request = target(task, model, effort)
     spec = request["target"]
-    option, = spec["options"]
-    spec["options"][option] = effort
+    effort, = spec["options"].values()
+    spec["providerInstanceId"] = instance(spec["providerInstanceId"], capabilities["providers"])
     for provider in capabilities["providers"]:
         if provider["providerInstanceId"] != spec["providerInstanceId"]:
             continue
@@ -104,7 +123,8 @@ def status(rows):
     lines = ["| Task | Provider | Model | Effort | Source |", "|---|---|---|---|---|"]
     for task, (model, source) in rows.items():
         provider, slug = MODELS[model]
-        lines.append(f"| {task.title()} | {'Codex' if provider == 'codex' else 'Claude'} | {slug} | Medium | {source} |")
+        engine = "Codex" if provider == "codex" else "Claude"
+        lines.append(f"| {task.capitalize()} | {engine} | {slug} | {ROUTES[task][1].title()} | {source} |")
     return "\n".join(lines)
 
 
@@ -122,13 +142,15 @@ def note(payload):
                 "Only write on an explicit set/reset request. Return the resulting Markdown table.")
     if not os.environ.get("T3CODE_THREAD_ID"):
         return (f"In T3 keep the selected lead. For authorized delegation use python3 {script} target TASK "
-                "from the project root for research, plan, code, design, test, review, audit or operate.")
+                f"from the project root for {', '.join(ROUTES)}.")
     rows = effective(payload.get("cwd") or os.getcwd())
     groups = [",".join(t for t, (m, _) in rows.items() if m == model) + "=" + slug
               for model, (_, slug) in MODELS.items() if any(m == model for m, _ in rows.values())]
+    efforts = " ".join(f"{task}={effort}" for task, (_, effort, _) in ROUTES.items() if effort != "medium")
     return ("FSA Assisted defaults for authorized delegation only. Keep the selected lead. Explicit request overrides win. "
-            + " ".join(groups) + ". All medium. For T3 delegate_task use python3 " + script +
-            " checked-target TASK [explicit alias [effort]] with orchestrator_capabilities JSON on stdin. Never silently substitute.")
+            + " ".join(groups) + f". All medium except {efforts}. For T3 delegate_task use python3 " + script +
+            " checked-target TASK [explicit alias [effort]] with orchestrator_capabilities JSON on stdin, and start the brief "
+            "with `ROUTE: TASK` (plus `OWNER OVERRIDE: <his words>` for an explicit override). Never silently substitute.")
 
 
 def cli(args, cwd):

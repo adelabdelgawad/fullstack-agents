@@ -202,9 +202,9 @@ def render(output):
             # The entry point is the primary session, never a spawned lead.
             write(output / "agents" / relative, (ADAPTER / "AGENTS.md").read_text())
             continue
-        if path.stem == "web-researcher":
-            # Claude-only: its guarantee is Claude Code's per-agent tools list (web tools only); a Codex role cannot
-            # express that, so it would read the repository while claiming it cannot.
+        if path.stem in {"web-researcher", "worker"}:
+            # Claude-only: a Codex role cannot express web-researcher's web-only tools list, and a Codex child gets
+            # its worker mode from FSA_ROLE in hook.py.
             continue
         body = RUNTIME + adapt(body, skill_names)
         write(output / "agents" / relative, body)

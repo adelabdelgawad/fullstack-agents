@@ -704,7 +704,7 @@ class CLITests(unittest.TestCase):
         result = self.worker()
         self.assertEqual(result.returncode, 0, result.stderr)
         args = json.loads(self.call.read_text())["args"]
-        self.assertEqual(args[args.index("--model") + 1], "gpt-6.3-astra")
+        self.assertEqual(args[args.index("--model") + 1], "gpt-6.2-sol")
         self.assertIn("model_reasoning_effort=medium", args)
         result = self.audit()
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -719,12 +719,12 @@ class CLITests(unittest.TestCase):
                          env={**self.env, "T3CODE_THREAD_ID": thread})
             self.assertEqual(result.returncode, 0, result.stderr)
             return result.stdout
-        for task, model in zip("research plan code design test review audit operate".split(),
-                               "astra sonnet astra sonnet haiku opus opus astra".split(), strict=True):
+        tasks = "research research-complex plan design code code-complex test review audit operate".split()
+        for task, model in zip(tasks, "sol astra opus astra sol astra luna astra opus sol".split(), strict=True):
             data = json.loads(route("target", task))
             self.assertIn(model, data["target"]["model"])
-            key = "reasoningEffort" if model == "astra" else "effort"
-            self.assertEqual(data["target"]["options"], {key: "medium"})
+            key = "effort" if model == "opus" else "reasoningEffort"
+            self.assertEqual(data["target"]["options"], {key: "high" if task == "design" else "medium"})
         route("set", "default", "test", "sonnet")
         route("set", "project", "test", "opus")
         route("set", "session", "test", "astra")
@@ -732,7 +732,8 @@ class CLITests(unittest.TestCase):
         self.assertIn("opus", route("target", "test", thread="two"))
         self.assertIn("sonnet", route("target", "test", thread="two", cwd=self.home))
         self.assertIn("claude-opus-5-6 | Medium | project", route("reset"))
-        self.assertEqual(route("status").count("| Medium |"), 8)
+        table = route("status")
+        self.assertEqual((table.count("| Medium |"), table.count("| High |")), (9, 1))
 
     def test_worker_tracks_changes_to_already_dirty_file_and_inherits_model(self):
         result = self.worker({"app.py": "value = 3\n"})

@@ -49,7 +49,7 @@ def trial(source, mode, size, new, root):
     ops, workers, builds, reviews, done = 1, 0, 0, 0, []
     if mode == "t3":
         route = Path(task).with_name("t3_routing.py")
-        assert json.loads(call(sys.executable, str(route), "target", "code"))["target"]["model"] == "gpt-6.3-astra"
+        assert json.loads(call(sys.executable, str(route), "target", "code"))["target"]["model"] == "gpt-6.2-sol"
     while len(done) < units:
         pending = [j for j in jobs if j["id"] not in done]
         ready = [j for j in pending if set(j["needs"]) <= set(done)]

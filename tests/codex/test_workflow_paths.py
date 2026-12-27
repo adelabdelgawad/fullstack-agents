@@ -1,4 +1,4 @@
-"""P6: the light and full paths are defined once, escalate on stated criteria, and every always-loaded source agrees."""
+"""P6: the three tiers are defined once, escalate on stated criteria, and every always-loaded source agrees."""
 import re
 import unittest
 
@@ -8,38 +8,39 @@ PLUGIN = SCRIPTS.parent
 SKILL = (PLUGIN / "skills/task-flow/SKILL.md").read_text()
 LEAD = (PLUGIN / "agents/lead/fullstack-agent.md").read_text()
 DOCTRINE = (PLUGIN / "hooks/session-doctrine.md").read_text()
+CODEX_SKILL = (PLUGIN.parents[1] / "integrations/codex/skills/task-flow/SKILL.md").read_text()
+TRIGGERS = ("delegated implementer", "carve-out", "more files than the budget", "migration",
+            "another session working on the same paths", "the user asks for tracking")
 
 
 def flat(text):
     return " ".join(text.split())
 
 
-class WorkflowPathTests(unittest.TestCase):
-    def section(self):
-        m = re.search(r"## Light path and full path\n(.*?)\n## ", SKILL, re.S)
-        self.assertIsNotNone(m)
-        return flat(m.group(1))
+def section(skill):
+    return flat(re.search(r"## Three tiers\n(.*?)\n## ", skill, re.DOTALL)[1])
 
-    def test_light_path_drops_the_orchestration_overhead(self):
-        light = self.section()
-        for phrase in ("skip the task ledger", "`fsa-usage` calls", "detailed guide",
-                       "A single focused check may run inline", "Skip manual `team-board` calls"):
-            self.assertIn(phrase, light)
-        self.assertIn("audit of your own diff still apply", light)
+
+class WorkflowPathTests(unittest.TestCase):
+    def test_simple_and_medium_drop_the_orchestration_overhead(self):
+        tiers = section(SKILL)
+        self.assertIn("Simple and medium work skip the ledger, `fsa-usage` calls, the detailed guide", tiers)
+        self.assertIn("| Tracking | None | The native task list only | The repository ledger only |", tiers)
+        self.assertIn("audit of your own diff still apply", tiers)
 
     def test_escalation_criteria_cover_risk_and_coordination(self):
-        light = self.section()
-        for trigger in ("delegated implementer", "carve-out", "more files than the budget", "migration",
-                        "another session working on the same paths", "the user asks for tracking"):
-            self.assertIn(trigger, light)
+        for name, skill in (("claude", SKILL), ("codex", CODEX_SKILL)):
+            for trigger in TRIGGERS:
+                with self.subTest(skill=name, trigger=trigger):
+                    self.assertIn(trigger, section(skill))
 
-    def test_ledger_usage_and_team_board_rules_apply_to_the_full_path_only(self):
-        lead = flat(LEAD)
-        self.assertIn("On a full-path task, run the plugin's `scripts/fsa-usage`", lead)
-        self.assertIn("run `team-board wait` yourself only when `FSA_WAIT_CLASSIFIER=off`", lead)
-        self.assertIn("When a full-path task ends, run", lead)
-        self.assertIn("For full-path multi-step implementation, create and register", flat(SKILL))
-        self.assertNotIn("team-board wait", flat(DOCTRINE))
+    def test_every_always_loaded_source_names_the_tiers_and_no_retired_path(self):
+        for name, text in (("lead", LEAD), ("doctrine", DOCTRINE), ("skill", section(SKILL)), ("codex", section(CODEX_SKILL))):
+            with self.subTest(source=name):
+                for tier in ("simple", "medium", "complex"):
+                    self.assertIn(tier, text.lower())
+                self.assertNotRegex(text, r"(?i)light path|full[- ]path|dashboard|workflow pane")
+        self.assertIn("Never keep two stores for one task", flat(LEAD))
 
     def test_verification_reuse_follows_d6(self):
         skill = flat(SKILL)

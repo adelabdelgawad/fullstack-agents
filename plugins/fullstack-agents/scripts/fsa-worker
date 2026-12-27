@@ -27,7 +27,7 @@ def repository(cwd):
 
 def arguments():
     roles = {p.stem: p for p in (LIB.parents[1] / "agents/lead").glob("*.md")
-             if p.stem != "fullstack-agent"}
+             if p.stem not in {"fullstack-agent", "worker"}}
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=["run"])
     parser.add_argument("--role", required=True, choices=["generic", *sorted(roles)])

@@ -97,6 +97,11 @@ exit "${ENGINE_EXIT:-0}"
     def test_t3_test_worker(self):
         self.case.env["T3CODE_THREAD_ID"] = "t3-test"
         result = self.worker("--headless")
+        self.assertEqual(2, result.returncode)
+        self.assertIn("test requires codex/gpt-6-luna. Use T3 delegation", result.stderr)
+        subprocess.run([sys.executable, "-I", str(SCRIPTS / "lib/t3_routing.py"), "set", "session", "test", "haiku"],
+                       cwd=self.case.root, env=self.case.env, check=True, capture_output=True)
+        result = self.worker("--headless")
         self.assertEqual(0, result.returncode, result.stderr)
         runner = (self.runs / (self.record()["id"] + ".runner.sh")).read_text()
         self.assertIn("--model claude-haiku-5-5 --effort medium", runner)

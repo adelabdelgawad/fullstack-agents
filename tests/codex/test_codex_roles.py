@@ -48,6 +48,14 @@ class CodexRoleHookTests(unittest.TestCase):
                 result = hook(SCRIPTS / "hook.py", mode, payload, "implementer", self.home)
                 self.assertEqual((result.returncode, result.stdout), (0, ""), result.stderr)
 
+    def test_worker_role_gets_only_the_worker_pointer(self):
+        start = hook(SCRIPTS / "hook.py", "start", {"source": "startup"}, "worker", self.home)
+        text = json.loads(start.stdout)["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("dispatched worker run (FSA_ROLE=worker)", text)
+        self.assertNotIn("Codex leads", text)
+        result = hook(SCRIPTS / "hook.py", "prompt", SUBSTANTIVE, "worker", self.home)
+        self.assertEqual((result.returncode, result.stdout), (0, ""), result.stderr)
+
     def test_without_a_role_the_hook_output_is_unchanged(self):
         sandbox = Path(self.tmp.name) / "codex"
         shutil.copytree(REPO / "integrations/codex", sandbox, ignore=shutil.ignore_patterns("__pycache__"))

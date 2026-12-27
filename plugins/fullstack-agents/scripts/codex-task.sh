@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Dispatch one implementer unit (Codex by default). Print only the manifest.
 # In T3 the /fsa routing table (lib/t3_routing.py) alone sets engine and model. Elsewhere:
-# Engine: the brief's IMPLEMENTER: line, then the session's agent settings (Office; lib/agent_config.py), then
+# Engine: the brief's IMPLEMENTER: line, then the session's agent settings (lib/agent_config.py), then
 # FSA_IMPLEMENTER=claude|grok|codex, then codex. The session settings also override the FSA_*_MODEL_* environment.
 set -euo pipefail
 
@@ -109,7 +109,7 @@ if [ "$herdr_mode" = 1 ]; then
   [ "${HERDR_ENV:-}" = 1 ] && [ -n "${HERDR_PANE_ID:-}" ] || { echo "--herdr needs a Herdr-managed pane (HERDR_ENV=1)" >&2; exit 2; }
 fi
 
-# The session's agent settings (set from the Office, copied from the CTO default at session start) win over
+# The session's agent settings win over
 # FSA_IMPLEMENTER and FSA_*_MODEL_* from the environment. Lines are validated KEY=value pairs, never evaluated.
 session_cfg=0
 case "${FSA_SESSION_PIN:-}" in

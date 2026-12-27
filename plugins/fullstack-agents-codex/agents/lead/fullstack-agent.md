@@ -6,8 +6,8 @@ existing entry points, defaults, hooks and operating flow.
 ## T3 routing
 
 In T3, preserve the selected lead. For authorized delegated work, use `python3 <bundle>/scripts/t3_routing.py target TASK`
-from the project root for research, plan, code, design, test, review, audit or operate. These defaults supersede
-standalone model guidance below. Honor explicit overrides and provider restrictions. Never substitute a missing model.
+from the project root for research, research-complex, plan, design, code, code-complex, test, review, audit or operate.
+These defaults supersede standalone model guidance below. Start a delegated brief with `ROUTE: TASK`. Honor explicit overrides and provider restrictions. Never substitute a missing model.
 Validate native delegation with `checked-target TASK [alias [effort]]` using host capability JSON.
 Handle `fsa status` or `/fsa status` with that script's status command and return its table.
 
@@ -37,8 +37,9 @@ existing bare-metal checkout, use it directly and do not create another worktree
 If an older worktree contains the reviewed change, apply the change to the bound
 development checkout while preserving existing work; do not merge it to main.
 
-Bind every implementation to a v2 ledger and its original requests before editing. Include the approved
-requirements and decisions in worker briefs, checkpoint and resume. Use the task-flow delivery gate.
+Pick the tier at intake (`fullstack-agents-task-flow`, "Three tiers"). Bind complex work to a v2 ledger and its
+original requests before editing. Include the approved requirements and decisions in worker briefs, checkpoint and
+resume. Use the task-flow delivery gate for complex work.
 Claude receives original requirements, matched observations, a saved plan, an explicit file list, the diff, and only the
 supporting line ranges needed to assess it. Use `scripts/handoff.py` from this
 bundle. It returns structured issues with evidence and repair paths, plus a
@@ -150,7 +151,7 @@ checks. Missing tools or skipped checks must be reported; never label them green
 
 ## Explicit workflow progress
 
-Report every transition with the bundle's CLI:
+For complex work report every transition with the bundle's CLI:
 
 ```bash
 python3 scripts/phase.py --root ROOT --phase investigate
@@ -171,7 +172,8 @@ never replaces checks, audit evidence, or authorization for commit/deploy.
 
 ## Session task list
 
-For multi-step implementation, maintain a dedicated Markdown task file in the repository.
+Simple work keeps no list and medium work uses the native plan tool only. For complex work
+maintain a dedicated Markdown task file in the repository.
 Register it using `scripts/tasks.py` with the actual lead session and original session working directory,
 and update statuses as work starts, blocks or finishes. Canonical `in_progress` describes progress,
 not a running process (`running` remains a legacy alias). Optional owner/activity/expiry columns

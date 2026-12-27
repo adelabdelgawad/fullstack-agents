@@ -116,8 +116,8 @@ def post(payload):
 
 ROUTING = ("Codex leads: reuse the cached scan and skills, route by service/lane, search before bounded reads. Follow "
            "fullstack-agents-task-flow: investigate, plan, implement, validate, bounded read-only Opus audit, scoped Codex "
-           "repair. For implementation, record actual phase transitions with scripts/phase.py from this bundle and register a "
-           "repository Markdown task list with scripts/tasks.py and update its statuses; complete "
+           "repair. Pick the tier first: simple work keeps no records, medium work uses the native plan tool only, and complex "
+           "work registers a repository ledger with scripts/tasks.py and records phases with scripts/phase.py; complete "
            "only when the work is done. Do not add approval rounds for already authorized work. Batch independent reads into "
            "one call; start every spawn_agent worker with fork_turns \"none\" and a self-contained brief.")
 
@@ -164,14 +164,14 @@ def budget_note(transcript):
             "fork_turns \"none\".")
 
 
-IMPLEMENTER = ("Fullstack Agents: this is a dispatched implementer run (FSA_ROLE=implementer). Follow the implementer "
-               "contract and brief in the prompt; the Codex-led workflow, phases, task lists and audits do not apply.")
+WORKER = ("Fullstack Agents: this is a dispatched {role} run (FSA_ROLE={role}). Follow the {role} "
+          "contract and brief in the prompt; the Codex-led workflow, phases, task lists and audits do not apply.")
 
 
-def implementer_hook(mode, payload):
-    """A dispatched implementer never receives lead doctrine and is never held open by the stop guard."""
+def worker_hook(mode, payload, role):
+    """A dispatched worker never receives lead doctrine and is never held open by the stop guard."""
     if mode == "start":
-        context("SessionStart", IMPLEMENTER)
+        context("SessionStart", WORKER.format(role=role))
     elif mode == "post":
         post(payload)
     elif mode not in ("prompt", "stop"):
@@ -183,8 +183,9 @@ def main():
     try:
         payload = json.load(sys.stdin)
         mode = sys.argv[1]
-        if os.environ.get("FSA_ROLE") == "implementer":
-            return implementer_hook(mode, payload)
+        role = os.environ.get("FSA_ROLE")
+        if role in {"implementer", "worker"}:
+            return worker_hook(mode, payload, role)
         if mode == "start":
             resume = guard().continuation_line(payload.get("session_id"), payload.get("cwd"))
             launcher = launcher_hint() + ("\n" + resume if resume else "")
