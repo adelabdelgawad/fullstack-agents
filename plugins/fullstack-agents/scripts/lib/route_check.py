@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import slash_commands
 import t3_routing
 
 ROUTE_LINE = re.compile(r"^ROUTE:[ \t]*(\S*)", re.MULTILINE)
@@ -60,12 +61,22 @@ def gate(payload):
             "<task>` for the target. Only the owner's explicit choice may differ: quote it in an `OWNER OVERRIDE:` line."), ""
 
 
+def declared_model(agent):
+    """The model a bundled agent's own file names; empty when it names none or inherits."""
+    prefix, _, name = agent.partition("fullstack-agents:")
+    files = Path(__file__).resolve().parents[2].glob("agents/*/*.md")
+    path = next((file for file in files if not prefix and file.stem == name), None)
+    model = slash_commands._frontmatter(path, ("model",)).get("model", "") if path else ""
+    return "" if model == "inherit" else model
+
+
 def native(payload):
     """(refusal, note) for an in-process Agent call that may write: its model must be on the routing table."""
     tool_input = payload.get("tool_input") or {}
     brief, model, effort = (tool_input.get(key) or "" for key in ("prompt", "model", "effort"))
     if OVERRIDE_LINE.search(brief):
         return "", OVERRIDE_NOTE
+    model = (model or declared_model(tool_input.get("subagent_type") or "")).removesuffix("[1m]")
     rows = t3_routing.effective(payload.get("cwd") or os.getcwd())
     allowed = {(alias, t3_routing.ROUTES[task][1]) for task in candidates(brief) for alias in [rows[task][0]]
                if t3_routing.MODELS[alias][0] == "claudeAgent"}

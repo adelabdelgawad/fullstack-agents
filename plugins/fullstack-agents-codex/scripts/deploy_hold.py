@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import coordination_log
 import request_inbox
 import task_controls
 
@@ -92,6 +93,14 @@ def _lift_hint(control, rid, quote):
             f'--request {rid} --quote "{quote}"`.')
 
 
+def _verdict(prompt):
+    """A hold counts when the words may be the user's; a lift only when they certainly are."""
+    verdict, sentence = _classify_detail(task_controls.strip_quoted(coordination_log.possible_words(prompt)))
+    if verdict == "hold":
+        return verdict, sentence
+    return _classify_detail(task_controls.strip_quoted(coordination_log.own_words(prompt)))
+
+
 def on_prompt(hook):
     """Only detects a `deploy_hold` candidate from this prompt and reports any already-active hold; the lead
     alone turns a candidate into a hold (`fsa-task control set`) or lifts one (`fsa-task control lift`). Any
@@ -103,7 +112,7 @@ def on_prompt(hook):
     if cwd:
         try:
             rid = request_inbox.capture(hook)
-            verdict, sentence = _classify_detail(task_controls.strip_quoted(prompt))
+            verdict, sentence = _verdict(prompt)
             if rid is not None:
                 is_marker_plan = prompt.startswith("Implement the following plan:") and MARKER in prompt
                 if verdict == "hold" or is_marker_plan:

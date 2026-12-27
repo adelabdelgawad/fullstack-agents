@@ -108,14 +108,20 @@ def runs_children(provider, parent):
         parent == provider["providerInstanceId"] or provider.get("canRunCrossProviderChildTask") is True)
 
 
-def instance(builtin, capabilities):
-    """The lean worker instance of the same driver when the host offers one that runs children, else the built-in."""
+def instances(builtin, capabilities):
+    """The lean worker instance of the same driver when the host offers one that runs children, then the built-in."""
     rows = {row["providerInstanceId"]: row for row in capabilities["providers"]}
     worker = rows.get(WORKER_INSTANCES[builtin])
     driver = rows.get(builtin, {}).get("driverKind", builtin)
     usable = (worker and worker.get("driverKind") == driver
               and runs_children(worker, capabilities.get("inheritedProviderInstanceId")))
-    return worker["providerInstanceId"] if usable else builtin
+    return [row for row in (worker if usable else None, rows.get(builtin)) if row]
+
+
+def offers(provider, model, options):
+    entry = next((entry for entry in provider["models"] if entry["id"] == model), {})
+    offered = {item["id"]: item.get("values", []) for item in entry.get("options", [])}
+    return bool(entry) and all(value in offered.get(key, []) for key, value in options.items())
 
 
 def checked_target(task, model, capabilities, effort=None):
@@ -123,19 +129,12 @@ def checked_target(task, model, capabilities, effort=None):
     request = target(task, model, effort)
     spec = request["target"]
     effort, = spec["options"].values()
-    spec["providerInstanceId"] = instance(spec["providerInstanceId"], capabilities)
-    for provider in capabilities["providers"]:
-        if provider["providerInstanceId"] != spec["providerInstanceId"]:
-            continue
+    for provider in instances(spec["providerInstanceId"], capabilities):
         if not runs_children(provider, capabilities.get("inheritedProviderInstanceId")):
             raise ValueError(f"Child route disabled or unknown for {task}/{model}: {provider.get('constraints', [])}")
-        for entry in provider["models"]:
-            if entry["id"] != spec["model"]:
-                continue
-            offered = {item["id"]: item.get("values", []) for item in entry.get("options", [])}
-            if all(value in offered.get(key, []) for key, value in spec["options"].items()):
-                spec["driverKind"] = provider["driverKind"]
-                return request
+        if offers(provider, spec["model"], spec["options"]):
+            spec.update(providerInstanceId=provider["providerInstanceId"], driverKind=provider["driverKind"])
+            return request
     raise ValueError(f"Requested route unavailable: {task}/{model} with {effort} effort")
 
 

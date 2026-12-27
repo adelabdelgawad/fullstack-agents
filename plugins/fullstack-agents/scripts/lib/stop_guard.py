@@ -109,21 +109,22 @@ def record_prompt(hook):
         return
     if _is_notification(prompt):
         return
-    text = prompt.strip()
+    text = coordination_log.possible_words(prompt).strip()
+    own = coordination_log.own_words(prompt).strip()
     if rid is not None and isinstance(cwd, str) and cwd:
         try:
             cleaned = task_controls.strip_quoted(text)
             if PAUSE.search(cleaned):
                 task_controls.record_candidate(cwd, session_id, rid, "pause", _pause_sentence(cleaned))
-            approves, sentence = _approves_detail(cleaned)
-            if approves:
+            approves, sentence = _approves_detail(task_controls.strip_quoted(own))
+            if approves and _approves(cleaned):
                 task_controls.record_candidate(cwd, session_id, rid, "approval", sentence)
         except COORDINATION_ERRORS as error:
             print(f"stop_guard: control coordination failed: {error}", file=sys.stderr)
     state = _load(path)
-    _save(path, {**state, "paused": bool(PAUSE.search(text)), "approved": _approves(text), "blocks": 0,
+    _save(path, {**state, "paused": bool(PAUSE.search(text)), "approved": _approves(own) and _approves(text), "blocks": 0,
                  "signature": None})
-    prompt_history.record(session_id, text)
+    prompt_history.record(session_id, own)
 
 
 def _releases(message, engine, approved=False):

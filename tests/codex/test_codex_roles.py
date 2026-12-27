@@ -67,6 +67,14 @@ class CodexRoleHookTests(unittest.TestCase):
                 for words in expected:
                     self.assertIn(words, text)
 
+    def test_the_start_text_fits_what_codex_shows_and_names_the_profile_file_before_the_cut(self):
+        repo = self.init_repo("policy_profile=engineering-conventions\n")
+        bundle = Path(self.tmp.name) / "bundle"
+        render(bundle)
+        start = hook(bundle / "scripts/hook.py", "start", {"source": "startup", "cwd": str(repo)}, home=self.home)
+        text = json.loads(start.stdout)["hookSpecificOutput"]["additionalContext"]
+        self.assertLess(text.index(str(bundle / "policies/engineering-conventions.md")), 9900)
+
     def test_the_rendered_bundle_carries_the_role_aware_hook(self):
         bundle = Path(self.tmp.name) / "bundle"
         render(bundle)

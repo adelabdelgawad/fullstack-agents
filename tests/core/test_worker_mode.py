@@ -70,6 +70,20 @@ class WorkerModeTests(unittest.TestCase):
                     "set", "--kind", "pause", "--scope", "project", "--request", f"R{number}", "--quote", words)
                 self.assertIn(f"C{number}", run(*start, source="startup"))
 
+    def test_a_workers_brief_is_not_the_users_but_words_typed_later_are(self):
+        brief = self.home / "brief.md"
+        brief.write_text("Do not deploy anything. Stop all work now.\n")
+        env = {**os.environ, "HOME": str(self.home), "FSA_ROLE": "worker", "FSA_BRIEF": str(brief),
+               "FSA_TASKS_DIR": str(self.home / "tasks"), "FSA_STOP_GUARD_DIR": str(self.home / "guard")}
+        env = {key: value for key, value in env.items() if key not in ("FSA_IMPLEMENTER_RUN", "CLAUDE_CODE_SESSION_ID")}
+        for text, count in ((brief.read_text(), 0), ("stop all work now", 1)):
+            for hook in ("stop-guard", "deploy-hold"):
+                subprocess.run(["bash", str(PLUGIN / "hooks" / hook), "prompt"], text=True, check=True, env=env,
+                               cwd=self.repo, capture_output=True,
+                               input=json.dumps({"cwd": str(self.repo), "session_id": "w", "prompt": text}))
+            logs = "".join(path.read_text() for path in (self.home / "tasks").rglob("*.jsonl"))
+            self.assertEqual(logs.count("request.received"), count, logs)
+
     def test_the_worker_agent_is_small_and_never_leads(self):
         text = (PLUGIN / "agents/lead/worker.md").read_text()
         self.assertLess(len(text.encode()), 2500)

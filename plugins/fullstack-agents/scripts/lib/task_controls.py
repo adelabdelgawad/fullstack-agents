@@ -222,13 +222,15 @@ def _require_control(controls, cid):
     return control
 
 
-def _quote_against_request(events, rid, quote):
+def _quote_against_request(events, rid, quote, restricts=False):
+    """The request holding the quote. A control that only restricts work accepts words that may be the user's;
+    an approval, a narrowing and a lift need words that are certainly his."""
     if rid not in request_inbox._fold(events):
         raise ValueError(f"Unknown request id: {rid}")
     entry = request_inbox.user_prompts(events).get(rid)
     if entry is None:
         raise ValueError(f"{rid} was not written by the user, so it cannot set, narrow or lift a control")
-    if not quote_ok(coordination_log.own_words(entry["text"]), quote):
+    if not quote_ok(coordination_log.possible_words(entry["text"]) if restricts else entry["own"], quote):
         raise ValueError("--quote does not occur in the captured request text")
     return entry
 
@@ -248,7 +250,7 @@ def cmd_set(args, root):
         task_id = bound_task_id(args.session, root) if args.scope in ("task", "rows") else None
         scope = _build_scope(args.kind, args.scope, task_id, rows)
         if args.request:
-            _quote_against_request(events, args.request, args.quote)
+            _quote_against_request(events, args.request, args.quote, restricts=args.kind != "approval")
             provenance = {"source": "user_prompt", "session": args.session}
         else:
             text = Path(args.evidence).read_text()

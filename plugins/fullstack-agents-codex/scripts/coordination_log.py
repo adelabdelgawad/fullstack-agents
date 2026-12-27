@@ -11,24 +11,83 @@ import time
 
 import portable_lock
 
-NOT_THE_USER = re.compile(
-    r"\s*(?:<task-notification|\[?SYSTEM NOTIFICATION|<teammate-message|Another Claude session sent a message"
-    r"|\[Cross-session (?:idle|delivery) notice\]|\[T3 Code: [^\n]*\bnot (?:from )?the user\b)")
-PEER_OPEN = "<cross-session-message"
-PEER_ENVELOPE = re.compile(r"<cross-session-message\b.*</cross-session-message>", re.DOTALL)
+# Texts a host, a schedule or another agent submits as a user prompt.
+MACHINE = (
+    r"(?:<task-notification|\[?SYSTEM NOTIFICATION|<teammate-message|Another Claude session sent a message"
+    r"|\[Cross-session (?:idle|delivery) notice\]|\[(?:T3 Code|Workbench): [^\n]*\bnot (?:from )?the user\b"
+    r'|Delegated task (?:"[^\n]*" )?\[\w+\]|Delegated task node:\S+ |Delegated tasks? finished\. (?:Read|Call) '
+    r"|Delegated task \S+ (?:reached a terminal state|asked a question and is still working\."
+    r"|is blocked on a question(?: and cannot continue|\. Use t3_pending_request))"
+    r"|\[Subagent hand-back\]|Update on pull request #\d+ \([^\n)]*\), which T3 Code is watching"
+    r"|Pull request #\d+ \([^\n)]*\) was [^\n]*, so T3 Code stopped watching it\."
+    r"|Message from guest [^\n]*, sent by the owner:"
+    r"|Note: (?:the T3 server restarted|the agent runtime process exited), and this background work "
+    r"|Continue where you left off\. Your last turn was cut short|Handoff succeeded\. You're in the new worktree\."
+    r"|Your steer to thread \S+ may not have been delivered|Background task completed\.\s*\Z)")
+NOT_THE_USER = re.compile(r"\s*" + MACHINE)
+MACHINE_PART = re.compile(r"\n[ \t]*" + MACHINE)
+CONTEXT = re.compile(r"\s*(?:Context handoff \([\w /,]+\)(?::\n|\. \d+ handoff records)"
+                     r"|The preceding assistant response in this thread came from a separate scheduled run\.)")
+USER_PART = "\n\nUser message:\n"
+OPENING = re.compile(r"<(?:cross-session|agent)-message\b")
+CLOSING = r"</(?:cross-session|agent)-message>"
+WHOLE_ENVELOPES = re.compile(OPENING.pattern + ".*" + CLOSING, re.DOTALL)
+EACH_ENVELOPE = re.compile(OPENING.pattern + r".*?(?:" + CLOSING + r"|\Z)", re.DOTALL)
+REPLY = "<send_user_message_question_reply>"
 
 
-def own_words(text):
-    """The text without peer envelopes. Greedy, so a closing tag inside a peer's message frees none of its text."""
-    return PEER_ENVELOPE.sub(" ", text)
+def _answers(text):
+    """The user's answers in a question reply, without the agent's questions; None when the text is no such reply."""
+    if not text.lstrip().startswith(REPLY):
+        return None
+    try:
+        replies, _ = json.JSONDecoder().raw_decode(text.lstrip()[len(REPLY):].lstrip())
+        return "\n".join(reply["answer"] for reply in replies)
+    except (ValueError, TypeError, KeyError):
+        return ""
+
+
+def own_words(text, truncated=False):
+    """STRICT: only text that is certainly the user's, for proof. Whatever another author could have written is dropped."""
+    if CONTEXT.match(text):
+        if truncated or text.count(USER_PART) != 1:
+            return ""
+        text = text.partition(USER_PART)[2]
+    if NOT_THE_USER.match(text):
+        return ""
+    answers = _answers(text)
+    if answers is not None:
+        return answers
+    if not truncated:
+        text = WHOLE_ENVELOPES.sub(" ", text)
+    for boundary in (OPENING, MACHINE_PART):
+        found = boundary.search(text)
+        text = text[:found.start()] if found else text
+    return text
+
+
+def possible_words(text):
+    """LENIENT: all text that may be the user's, for a hold or a pause, where missing his words is the worse error."""
+    if CONTEXT.match(text):
+        text = text.partition(USER_PART)[2]
+    if NOT_THE_USER.match(text):
+        text = text.partition(USER_PART)[2]
+    return _answers(text) or EACH_ENVELOPE.sub(" ", text)
+
+
+def _is_worker_brief(text):
+    brief = os.environ.get("FSA_BRIEF")
+    try:
+        return bool(brief) and Path(brief).read_text().strip() == text.strip()
+    except (OSError, ValueError):
+        return False
 
 
 def is_notification(text):
-    """True when a host, a schedule or another session wrote the text; a prompt that only quotes one is the user's."""
+    """True when a host, a schedule or another agent wrote the text; a prompt that only quotes one is the user's."""
     if not isinstance(text, str) or not text.strip():
         return False
-    own = own_words(text).strip()
-    return bool(NOT_THE_USER.match(text)) or not own or own.startswith(PEER_OPEN)
+    return not possible_words(text).strip() or _is_worker_brief(text)
 
 
 def _state_dir():

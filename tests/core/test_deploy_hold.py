@@ -68,6 +68,16 @@ class DeployHoldTests(unittest.TestCase):
         return self._cli("control", "--root", self.tmp.name, "--session", session, "set", "--kind", "deploy_hold",
                          "--scope", scope, "--request", rid, "--quote", quote)
 
+    def test_a_hold_between_two_peer_messages_is_a_candidate_and_a_childs_result_is_not(self):
+        peer = '<cross-session-message from="x">hi</cross-session-message>'
+        self.prompt("Delegated task node:a1 in child thread c1 [completed]:\n\nDo not deploy it.")
+        with self._cli_env():
+            self.assertEqual(coordination_log.read(self.tmp.name)["events"], [])
+        self.prompt(f"{peer} Do not deploy it. {peer}")
+        with self._cli_env():
+            kinds = [event["type"] for event in coordination_log.read(self.tmp.name)["events"]]
+        self.assertIn("control.candidate", kinds)
+
     def test_the_users_own_prompts_set_and_lift_the_hold(self):
         for text in ("no deploy now", "keep it undeployed", "merge and commit but do not do deployment",
                      ("Do not merge application branches, push application commits, restart services, or deploy "

@@ -66,6 +66,13 @@ class TableTests(RouteCase):
         host["providers"][1]["canRunChildTask"] = False
         self.assertEqual(t3_routing.checked_target("design", "astra", host)["target"]["providerInstanceId"], "codex")
 
+    def test_a_worker_instance_without_the_model_or_effort_falls_back_to_the_built_in(self):
+        for models in ([], [{"id": "gpt-6.3-astra", "options": [{"id": "reasoningEffort", "values": ["medium"]}]}]):
+            with self.subTest(models=models):
+                host = self.capabilities("codex", "codexWorker")
+                host["providers"][1]["models"] = models
+                self.assertEqual(t3_routing.checked_target("design", "astra", host)["target"]["providerInstanceId"], "codex")
+
     def capabilities(self, *names, driver="codex"):
         options = [{"id": "reasoningEffort", "values": ["medium", "high"]}]
         return {"inheritedProviderInstanceId": "claudeAgent", "providers": [
@@ -124,6 +131,23 @@ class GateTests(RouteCase):
             result = subprocess.run(["bash", str(PLUGIN / "hooks/route-check")], input=json.dumps(call), text=True,
                                     capture_output=True, check=False)
             self.assertEqual((result.returncode, "BLOCKED" in result.stderr), (code, code == 2), result.stderr)
+
+
+class NativeTests(RouteCase):
+    def native(self, **tool_input):
+        return route_check.native({"cwd": str(self.home), "tool_input": {"prompt": "Do it", **tool_input}})[0]
+
+    def test_the_agents_own_model_counts_when_the_call_names_none(self):
+        runner = {"subagent_type": "fullstack-agents:test-runner"}
+        self.assertIn("haiku", self.native(**runner))
+        t3_routing.change(self.home, "session", "test", "haiku")
+        self.assertEqual(self.native(**runner), "")
+        self.assertTrue(self.native(**runner, model="fable"))
+        self.assertTrue(self.native(subagent_type="general-purpose"))
+
+    def test_a_context_suffix_does_not_change_the_model(self):
+        self.assertEqual(self.native(model="claude-opus-5-6[1m]"), self.native(model="claude-opus-5-6"))
+        self.assertEqual(self.native(model="claude-opus-5-6[1m]"), "")
 
 
 class AuditTests(RouteCase):

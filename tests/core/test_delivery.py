@@ -206,13 +206,16 @@ class Delivery(unittest.TestCase):
             path.write_text("\n".join(map(json.dumps, rows)))
             self.task("delivery", "--review", path, error=error)
 
-        brief = f"{marker}\n\nReview {digest}"
+        brief = f"{marker}\n\nROUTE: audit\nReview {digest}"
         for form in (claude, codex):
             with self.subTest(form=form.__name__):
                 submit(form("child", brief), "rollout-other", "T3 review child")
                 submit(form("child", f"Review {digest}"), "rollout-child", "T3 review child")
-                submit(form("child", f"{marker} Review 123"), "rollout-child", "does not name this delivery digest")
+                submit(form("child", f"{marker}\nROUTE: audit\nReview 123"), "rollout-child", "does not name this delivery digest")
+                submit(form("child", brief.replace("audit", "test")), "rollout-child", "ROUTE: audit or ROUTE: review")
+                submit(form("child", "Implement the retry fix")[:-1] + form("child", brief), "rollout-child", "T3 review child")
                 submit(form("lead", brief), "rollout-lead", "independent reviewer")
+                submit(form("child", "# AGENTS.md instructions for /repo\n\nrules")[:-1] + form("child", brief), "rollout-child")
                 submit(form("child", brief), "rollout-child")
 
 

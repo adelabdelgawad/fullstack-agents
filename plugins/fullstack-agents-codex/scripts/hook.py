@@ -59,7 +59,7 @@ def policy_addition(cwd):
         profile = BUNDLE.parents[1] / "plugins/fullstack-agents/policies" / f"{name}.md"
     if not profile.is_file():
         return f"\n\nFullstack Agents policy profile unknown: {name}"
-    return f"\n\nPolicy profile {name}:\n" + profile.read_text()
+    return f"\n\nPolicy profile {name} (complete file: {profile}):\n" + profile.read_text()
 
 
 def patch_paths(command):

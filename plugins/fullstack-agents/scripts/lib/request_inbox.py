@@ -92,7 +92,9 @@ def capture(hook):
         return None
     if coordination_log.is_notification(text):
         return None
-    capped = _cap(text)
+    oversized = len(text.encode("utf-8")) > CAP_BYTES
+    # The head of an oversized text may be all handoff or peer text, so the user's own words are kept instead.
+    capped = _cap(coordination_log.own_words(text).strip() or text) if oversized else text
     digest = _digest(capped)
     host_id = hook.get("prompt_id")
     host_id = host_id if isinstance(host_id, str) and host_id else None
@@ -106,7 +108,7 @@ def capture(hook):
                 return duplicate["id"]
             rid = _next_request_id(events)
             fields = {"id": rid, "text": capped, "text_sha256": digest, "host_id": host_id}
-            if capped != text:
+            if oversized:
                 fields["truncated"] = True
             if host_id is not None and _mid_turn(events, session, host_id):
                 fields["mid_turn"] = True
@@ -128,9 +130,11 @@ def _fold(events):
 
 
 def user_prompts(events):
-    """Requests the user wrote, by id in log order. Earlier releases also logged host, agent and peer messages."""
+    """Requests the user wrote, by id in log order; `own` is the part that proves his words. Earlier releases also
+    logged host, agent and peer messages."""
     entries = sorted(_fold(events).values(), key=lambda entry: entry["seq"])
-    return {entry["id"]: entry for entry in entries if not coordination_log.is_notification(entry["text"])}
+    return {entry["id"]: {**entry, "own": coordination_log.own_words(entry["text"], entry["truncated"])}
+            for entry in entries if not coordination_log.is_notification(entry["text"])}
 
 
 def requests(cwd):

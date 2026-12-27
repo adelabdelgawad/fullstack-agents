@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 import request_inbox
+import route_check
 import task_evidence as evidence
 import task_rules
 import task_tracking as tasks
@@ -43,7 +44,8 @@ def validate(root, items, block, contract, inbox):
         if key not in sources:
             sources[key] = source(root, key, inbox)
         quote = rule["quote"]
-        require(isinstance(quote, str) and quote.strip() and quote in sources[key],
+        words = inbox[key]["own"] if key in inbox else sources[key]
+        require(isinstance(quote, str) and quote.strip() and quote in words,
                 f"{rid}: quote must be verbatim from {key}")
         require(row in rows, f"{rid}: missing deliverable {row}")
         spec = specs[row]
@@ -111,10 +113,10 @@ def bind(args, root, items, block, text):
         import stop_guard
         record = inbox.get(args.approval)
         require(record and not record["truncated"]
-                and stop_guard._approves(record["text"])
+                and stop_guard._approves(record["own"])
                 and record["seq"] > previous["watermark"] and record["session"] == args.session
-                and all(re.search(r"\b" + re.escape(k) + r"\b", record["text"]) for k in changed)
-                and args.reason and args.reason.strip() and args.reason.strip() in record["text"],
+                and all(re.search(r"\b" + re.escape(k) + r"\b", record["own"]) for k in changed)
+                and args.reason and args.reason.strip() and args.reason.strip() in record["own"],
                 "material change requires a later user approval naming changed IDs and quoting the decision")
         history = [*history, {"request": args.approval, "decision": args.reason,
                              "previous": {k: prior[k] for k in changed}}]
@@ -203,8 +205,12 @@ def _message_text(content):
     return "\n".join(part["text"] for part in parts if isinstance(part, dict) and isinstance(part.get("text"), str))
 
 
+AGENT_BRIEF = "[T3 Code: the agent in T3 thread"
+HOST_CONTEXT = ("# AGENTS.md instructions", "<environment_context>", "<user_instructions>")
+
+
 def t3_child(rows):
-    """(session id, brief, last answer) of a T3 child, from its Claude or Codex transcript."""
+    """(session id, first real user message, last answer) of a T3 child, from its Claude or Codex transcript."""
     child, brief, answer = "", "", ""
     for row in rows:
         payload = row.get("payload") or {}
@@ -214,8 +220,8 @@ def t3_child(rows):
             child = row.get("sessionId") or child
         message = payload if payload.get("type") == "message" else row.get("message") or {}
         said = _message_text(message.get("content")) if not row.get("isSidechain") else ""
-        if message.get("role") == "user" and not brief and said.startswith("[T3 Code: the agent in T3 thread"):
-            brief = said
+        if message.get("role") == "user" and not brief and not row.get("isMeta") and not said.startswith(HOST_CONTEXT):
+            brief = said.strip()
         elif message.get("role") == "assistant" and said.strip():
             answer = said
     return child, brief, answer
@@ -223,8 +229,10 @@ def t3_child(rows):
 
 def t3_review(path, current, sessions):
     child, brief, answer = t3_child(json.loads(line) for line in path.read_text().splitlines() if line.strip())
-    require(child and path.stem.endswith(child) and brief,
+    require(child and path.stem.endswith(child) and brief.startswith(AGENT_BRIEF),
             "supply handoff.json, a diff-reviewer transcript or a T3 review child's transcript")
+    route = route_check.ROUTE_LINE.search(brief)
+    require(route and route[1] in ("audit", "review"), "the review brief must be sent with ROUTE: audit or ROUTE: review")
     require(child not in sessions, "independent reviewer required")
     require(current["delivery_digest"] in brief, "the review brief does not name this delivery digest")
     review = json.loads(answer)

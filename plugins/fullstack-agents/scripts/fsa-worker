@@ -82,7 +82,7 @@ def runner_text(args, sid, run, prompt, log, interactive):
                     "--allowedTools", *args.tools, "--disallowedTools", "Agent", "Task"])
     if args.body:
         command.extend(["--append-system-prompt", args.body])
-    prefix = f"""export FSA_RUN_ID={run} FSA_ROLE=worker
+    prefix = f"""export FSA_RUN_ID={run} FSA_ROLE=worker FSA_BRIEF={shlex.quote(str(prompt))}
 export BASH_DEFAULT_TIMEOUT_MS=${{BASH_DEFAULT_TIMEOUT_MS:-600000}} BASH_MAX_TIMEOUT_MS=${{BASH_MAX_TIMEOUT_MS:-1800000}}
 cd {shlex.quote(str(args.cwd))} || exit 1
 """
