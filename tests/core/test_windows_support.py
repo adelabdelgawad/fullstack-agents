@@ -1,12 +1,10 @@
-"""R265: the Windows branches of the file lock, process facts, kill tree, ConPTY terminal and upload staging,
-exercised on Linux with the platform switch patched and fake msvcrt / psutil / winpty modules."""
-import importlib.util
+"""R265: the Windows branches of the file lock, process facts and kill tree,
+exercised on Linux with the platform switch patched and fake msvcrt / psutil modules."""
 import os
 import sys
 import tempfile
 import types
 import unittest
-from importlib.machinery import SourceFileLoader
 from pathlib import Path
 from typing import ClassVar
 from unittest.mock import patch
@@ -14,13 +12,8 @@ from unittest.mock import patch
 REPO = Path(__file__).resolve().parents[2]
 LIB = REPO / "plugins/fullstack-agents/scripts/lib"
 sys.path.insert(0, str(LIB))
-import herdr_web
 import portable_lock
 import procinfo
-
-_loader = SourceFileLoader("fsa_dashboard_windows", str(REPO / "plugins/fullstack-agents/scripts/fsa-dashboard"))
-dash = importlib.util.module_from_spec(importlib.util.spec_from_loader("fsa_dashboard_windows", _loader))
-_loader.exec_module(dash)
 
 
 def fake_msvcrt(held):
@@ -179,58 +172,6 @@ class ProcinfoLinuxTests(unittest.TestCase):
         # /proc environ is the exec-time environment, so probe a variable inherited at start.
         self.assertEqual(procinfo.env_value(me, "PATH"), os.environ["PATH"])
         self.assertEqual(procinfo.detached(), {"start_new_session": True})
-
-
-class ConPtyTerminalTests(unittest.TestCase):
-    def test_reads_skip_keepalives_and_eof_ends_the_stream(self):
-        process = types.SimpleNamespace(reads=["", "héllo", EOFError()], written=[], size=None)
-
-        def read(_size):
-            item = process.reads.pop(0)
-            if isinstance(item, Exception):
-                raise item
-            return item
-        process.read = read
-        process.write = process.written.append
-        process.setwinsize = lambda rows, cols: setattr(process, "size", (rows, cols))
-        term = herdr_web.ConPtyTerminal(process)
-        self.assertEqual(term.read(), "héllo".encode())
-        self.assertEqual(term.read(), b"")
-        term.write(b"ls\r")
-        herdr_web.apply_control(term, b'{"type":"resize","cols":120,"rows":40}')
-        self.assertEqual((process.written, process.size), (["ls\r"], (40, 120)))
-
-    def test_terminal_problem_names_pywinpty_only_on_windows_without_it(self):
-        self.assertEqual(herdr_web.terminal_problem(), "")
-        with patch.object(herdr_web, "os", types.SimpleNamespace(name="nt")):
-            with patch.dict(sys.modules, {"winpty": None}):
-                self.assertIn("pip install pywinpty", herdr_web.terminal_problem())
-            with patch.dict(sys.modules, {"winpty": types.ModuleType("winpty")}):
-                self.assertEqual(herdr_web.terminal_problem(), "")
-
-
-class DashboardWindowsTests(unittest.TestCase):
-    def test_rollout_paths_match_on_both_separators(self):
-        self.assertTrue(dash.is_rollout("/home/u/.codex/sessions/2026/12/08/rollout-1.jsonl"))
-        self.assertFalse(dash.is_rollout("/home/u/.codex/sessions"))
-        self.assertFalse(dash.is_rollout("/home/u/.codex/other/rollout-1.jsonl"))
-
-    def test_windows_upload_lands_in_a_private_temp_folder_with_a_safe_name(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.object(dash.tempfile, "tempdir", tmp):
-            old = Path(tmp) / "fsa-dashboard-uploads" / "stale.txt"
-            old.parent.mkdir()
-            old.write_text("x")
-            os.utime(old, (1, 1))
-            path = dash.stage_upload_windows(b"data", "..\\evil name.txt")
-            self.assertEqual(path.read_bytes(), b"data")
-            self.assertRegex(path.name, r"^[0-9a-f]{8}-evil_name\.txt$")
-            self.assertFalse(old.exists())
-
-    def test_claude_tmp_root_has_no_uid_on_windows(self):
-        with patch.dict(os.environ, {"CLAUDE_CODE_TMPDIR": "/t"}):
-            self.assertEqual(dash.claude_tmp_root(), Path("/t") / f"claude-{os.getuid()}")
-            with patch.object(dash, "os", types.SimpleNamespace(name="nt", environ=os.environ)):
-                self.assertEqual(dash.claude_tmp_root(), Path("/t") / "claude")
 
 
 if __name__ == "__main__":

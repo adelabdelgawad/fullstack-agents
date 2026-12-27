@@ -75,7 +75,7 @@ def validate(root, items, block, contract, inbox):
 
 
 def requests(root):
-    return {entry["id"]: entry for entry in request_inbox._requests(root)}
+    return request_inbox.requests(root)
 
 
 def bind(args, root, items, block):
@@ -91,15 +91,17 @@ def bind(args, root, items, block):
     if changed:
         import stop_guard
         record = inbox.get(args.approval)
-        require(record and record["class"] == "approval" and not record["truncated"]
+        require(record and not record["truncated"]
                 and stop_guard._approves(record["text"])
-                and record["seq"] > previous["watermark"] and record["owner"] == args.session
+                and record["seq"] > previous["watermark"] and record["session"] == args.session
                 and all(re.search(r"\b" + re.escape(k) + r"\b", record["text"]) for k in changed)
                 and args.reason and args.reason.strip() and args.reason.strip() in record["text"],
                 "material change requires a later user approval naming changed IDs and quoting the decision")
         history = [*history, {"request": args.approval, "decision": args.reason,
                              "previous": {k: prior[k] for k in changed}}]
     if contract == prior and not changed:
+        previous["watermark"] = max((e["seq"] for e in inbox.values()), default=0)
+        previous["sessions"] = sorted(set(previous["sessions"]) | {args.session})
         return
     for row in {rule["row"] for k, rule in contract.items() if k in changed or k not in prior}:
         spec = block["deliverables"][row]
@@ -120,12 +122,11 @@ def packet(root, path, items, block, session):
     sessions = set(data["sessions"]) | {session}
     amendments = {entry["request"] for entry in data["changes"]}
     for key, entry in inbox.items():
-        if entry["owner"] not in sessions or key in sources or key in amendments:
+        if entry["session"] not in sessions or key in sources or key in amendments:
             continue
-        if entry["class"] in ("status", "other", "pause"):
-            continue
-        if entry["seq"] > data["watermark"] or entry["class"] in ("supplementary", "correction") or entry["execution"] in ("active", "queued") or entry["open"]:
-            raise ValueError(f"unmapped user request or decision {key}; reconcile before delivery")
+        if entry["seq"] > data["watermark"]:
+            raise ValueError(f"later user request {key} is not in the requirements; add it, or run "
+                             "`delivery --input` again to confirm the requirements still cover it")
     require(not block["runs"], "checks still running")
     checks = {}
     for row, spec in block["deliverables"].items():
@@ -270,11 +271,6 @@ def refusal(tracked, session, message=""):
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RuntimeError) as exc:
         return f"unverified delivery: {exc}"
     return None
-
-
-def has_work(root, session):
-    return any(r["owner"] == session and (r["execution"] in ("queued", "active") or r["class"] in ("queued", "supplementary", "correction"))
-               for r in request_inbox._requests(root))
 
 
 def claims_completion(message):

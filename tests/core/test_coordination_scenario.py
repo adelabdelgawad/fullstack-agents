@@ -1,5 +1,5 @@
 """Isolated multi-request scenario across a handover: requests, a revision bump against a fake worker run, scoped
-controls and a saved report must all still be readable, unlifted and unrerun from a brand new session after a
+and controls must all still be readable and unlifted from a brand new session after a
 SessionStart(clear) with no prompt hook. See docs/TASK_LIFECYCLE_DESIGN.md §15 (FSA1 unit E, item 4)."""
 import contextlib
 import importlib.util
@@ -21,7 +21,6 @@ import deploy_hold
 import request_inbox
 import task_controls
 import task_lifecycle
-import task_mirror
 import task_revisions
 
 SPEC = importlib.util.spec_from_file_location("task_tracking_coordination_scenario_test", LIB / "task_tracking.py")
@@ -78,18 +77,6 @@ class CoordinationScenarioTests(unittest.TestCase):
     def run_command(self, command, *args, session=S1):
         return self.invoke([command, "--root", str(self.root), "--session", session, *args])
 
-    def save_report(self, path, request, rows, session=S1):
-        return self.invoke(["report", "--root", str(self.root), "--session", session, "--file", str(path), "save",
-                             "--request", request, "--rows", rows])
-
-    def classify(self, rid, as_class, rows=None, session=S1):
-        args = ["--id", rid, "--as", as_class]
-        if rows:
-            args += ["--rows", rows]
-        if as_class == "queued":
-            args += ["--note", f"understood {rid}"]
-        self.run_command("request", "classify", *args, session=session)
-
     def ledger(self):
         argv = ["init", "--root", str(self.root), "--file", "TASKS.md", "--session", S1,
                 "--task", "X|in_progress|Row X|", "--task", "Y|in_progress|Row Y|"]
@@ -111,17 +98,14 @@ class CoordinationScenarioTests(unittest.TestCase):
         return sorted(({"id": c["id"], "kind": c["kind"], "scope": c["scope"], "quote": c["quote"],
                          "lifted": c["lifted"]} for c in controls), key=lambda c: c["id"])
 
-    def capture_and_classify_requests(self):
+    def capture_requests(self):
         r1 = self.capture("Please investigate why the row X build is failing.", host_id="turn-1")
         r2 = self.capture("Also pause the whole project for now while we investigate, and queue the cleanup task.",
                            host_id="h2")
-        self.classify(r2, "queued")
         r3 = self.capture("Please also pause row Y specifically until further notice, that one can wait.",
                            host_id="h3")
-        self.classify(r3, "queued")
         # Same prompt_id as the still-running turn (r1), different text: a mid-turn message (item 1), not a dup.
         r4 = self.capture("Also, no deploy until QA signs off on this fix.", host_id="turn-1")
-        self.classify(r4, "other")
         self.assertNotEqual(r1, r4)
         return r1, r2, r3, r4
 
@@ -150,18 +134,9 @@ class CoordinationScenarioTests(unittest.TestCase):
         on_disk = json.loads(result_path.read_text())
         self.assertEqual(on_disk["touched"], ["app.py"])  # kept, not cleared by the refusal
 
-    def save_investigation_report(self, r1):
-        report_file = Path(self.scratch.name) / "report.md"
-        report_file.write_text("Investigation summary: CI failure root-caused to a flaky test.\n")
-        saved = self.save_report(report_file, r1, "X")
-        self.assertTrue(saved["created"])
-        # Never emitted: result_outbox.record_emission is never called with a final reply carrying its marker.
-        return report_file, saved["id"]
-
     def assert_requests_after_handover(self, r1, r2, r3, r4):
         listed = self.run_command("request", "list", "--all", session=S2)["requests"]
-        states = {entry["id"]: entry["class"] for entry in listed}
-        self.assertEqual(states, {r1: "unclassified", r2: "queued", r3: "queued", r4: "other"})
+        self.assertEqual([entry["id"] for entry in listed], [r4, r3, r2, r1])
         self.assertFalse(self.run_command("request", "show", "--id", r1, session=S2).get("mid_turn"))
         self.assertTrue(self.run_command("request", "show", "--id", r4, session=S2)["mid_turn"])
 
@@ -176,42 +151,25 @@ class CoordinationScenarioTests(unittest.TestCase):
         block = deploy_hold.on_bash({"session_id": S2, "cwd": str(self.root), "tool_input": {"command": "deploy.sh"}})
         self.assertIsNotNone(block)
 
-    def assert_runs_and_reports_after_handover(self, report_file, report_id, r1, output):
+    def assert_runs_and_notice_after_handover(self, output):
         runs = task_revisions.runs_for_row(str(self.root), "TASKS.md", "X")
         self.assertIn("run-x1", [r["run"] for r in runs])  # still unreconciled: no --reconciled was ever recorded
 
-        reports = self.run_command("report", "list", session=S2)["reports"]
-        self.assertEqual([r["state"] for r in reports if r["id"] == report_id], ["prepared"])
-        shown = io.StringIO()
-        with contextlib.redirect_stdout(shown):
-            self.assertEqual(tasks.main(["report", "--root", str(self.root), "--session", S2, "show",
-                                          "--id", report_id]), 0)
-        self.assertIn("Investigation summary", shown.getvalue())
-        resaved = self.save_report(report_file, r1, "X", session=S2)
-        self.assertEqual(resaved, {"id": report_id, "created": False})
-
-        self.assertIn("Coordination:", output)
-        self.assertIn(f'{r1} unclassified "Please investigate why the row X build is failing."', output)
-        self.assertNotIn("of other sessions", output)
-        self.assertIn(f"{report_id} prepared", output)
+        self.assertIn("Active controls:", output)
         self.assertNotIn("capture failed", output)
 
     def test_scenario_survives_a_clear_handover_to_a_new_session(self):
         self.ledger()
-        r1, r2, r3, r4 = self.capture_and_classify_requests()
+        r1, r2, r3, r4 = self.capture_requests()
         controls_before = self.apply_revisions_and_controls(r1, r2, r3, r4)
         self.dispatch_and_refuse_stale_worker()
-        report_file, report_id = self.save_investigation_report(r1)
 
         start = {"session_id": S2, "source": "clear", "cwd": str(self.root)}
-        with patch.object(task_mirror.task_lifecycle, "_own_identity", return_value=(1, 2)):
-            task_mirror.session_end({"session_id": S1, "reason": "clear", "cwd": str(self.root)})
-            task_mirror.session_start(start)
         output = task_lifecycle._session_start(start)
 
         self.assert_requests_after_handover(r1, r2, r3, r4)
         self.assert_controls_after_handover(controls_before)
-        self.assert_runs_and_reports_after_handover(report_file, report_id, r1, output)
+        self.assert_runs_and_notice_after_handover(output)
 
 
 if __name__ == "__main__":

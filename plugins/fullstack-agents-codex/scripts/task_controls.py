@@ -152,7 +152,7 @@ def unresolved_project_candidate(cwd, kind):
 
 
 def unresolved_session_candidate(cwd, session_id, kind):
-    """Oldest unresolved candidate of `kind` among requests this session captured (mirrors oldest_unclassified)."""
+    """Oldest unresolved candidate of `kind` among requests this session captured."""
     events = coordination_log.read(cwd)["events"]
     requests = request_inbox._fold(events)
     _, candidates = _fold(events)

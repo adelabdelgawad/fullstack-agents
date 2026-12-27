@@ -32,7 +32,7 @@ def _checkpoint_payload(**overrides):
         "constraints": [],
         "done": [],
         "next": {"action": "Write tests", "owner": "claude"},
-        "evidence": ["tests/dashboard/test_task_recovery.py"],
+        "evidence": ["tests/core/test_task_recovery.py"],
         "verification": [{"command": "python3 -m unittest", "result": "pass", "log": "scratch/log.txt",
                            "run_at": "2026-10-20T10:05:00Z", "paths": ["TASKS.md"]}],
         "status": "active",

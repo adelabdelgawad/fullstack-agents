@@ -142,7 +142,7 @@ Codex lifecycle hooks inject this guide, remind the lead about routing, and
 provide per-file lint/format-check feedback for patches. Trust them with
 Codex `/hooks` before relying on them. They do not prove that a skill was read,
 and cannot police arbitrary shell writes. Explicit validation and audit remain
-required. No Claude hook or classifier is assumed. The optional shared dashboard reads explicit Codex phase journals.
+required. No Claude hook or classifier is assumed.
 
 Run checks from detected service roots, using project scripts where available.
 The bundle's `scripts/validate.sh` provides explicit Python, Rust and frontend
@@ -156,8 +156,8 @@ Report every transition with the bundle's CLI:
 python3 scripts/phase.py --root ROOT --phase investigate
 ```
 
-`ROOT` must remain the original session working directory so the dashboard can
-match the session card exactly. Use the resolved execution checkout separately as
+`ROOT` must remain the original session working directory so the journal
+matches the session exactly. Use the resolved execution checkout separately as
 the working directory for project commands; do not move the phase journal root.
 
 Use `plan`, `implement`, `validate`, and `audit` as the work advances; report
@@ -165,10 +165,9 @@ Use `plan`, `implement`, `validate`, and `audit` as the work advances; report
 `complete` only after the work is actually complete. The session defaults to
 `CODEX_THREAD_ID`; use `--session ID` when it is absent. Atomic journals live in
 `$CODEX_HOME/fsa-flow` (default `~/.codex/fsa-flow`); `--state-dir` overrides this
-location. The optional shared dashboard reads its default journal location.
+location.
 Phase writes need no user approval. Their bounded history records progress and
 never replaces checks, audit evidence, or authorization for commit/deploy.
-The dashboard shows validation/audit as Review and completed Codex work as Done.
 
 ## Session task list
 
@@ -180,4 +179,3 @@ report active work only with an unexpired agent lease. Record owner/activity on 
 renew only during actual work, and clear `--active-for 0` on worker exit, waiting or shell completion.
 Do not infer a PID or completion from task status or activity. Follow the task-flow task-tracking reference,
 including ledger ownership, checkpoints and `adopt` (in Codex, ownership ends only with `close` or `release`).
-Verify the dashboard Tasks section and invite the user to inspect the UI after wiring it.

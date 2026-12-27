@@ -95,24 +95,8 @@ class Delivery(unittest.TestCase):
         for index, decision in enumerate(("Do not approve retry", "I approve retry"), 1):
             self.call(sys.executable, CODEX / "hook.py", "prompt", data={"cwd": str(self.root),
                 "session_id": "lead", "prompt": decision})
-            self.call(sys.executable, CLAUDE / "fsa-task", "request", "--root", self.root,
-                      "classify", "--id", f"R{index}", "--as", "approval")
             self.task("delivery", "--input", "-", "--approval", f"R{index}", "--reason", decision,
                       data={"retry": self.rule}, error="later user approval" if index == 1 else None)
-
-    def test_unbound_work_rejects_claim(self):
-        self.env["FSA_TASKS_DIR"] = str(self.root / "empty")
-        self.call(sys.executable, CODEX / "hook.py", "prompt", data={"session_id": "lead",
-                  "cwd": str(self.root), "prompt": REQUEST})
-        self.call(sys.executable, CLAUDE / "fsa-task", "request", "--root", self.root,
-                  "classify", "--id", "R1", "--as", "queued", "--note", REQUEST)
-        self.stops("Task complete")
-        self.call(sys.executable, CLAUDE / "fsa-task", "request", "--root", self.root,
-                  "classify", "--id", "R1", "--as", "supplementary")
-        self.stops("Task complete")
-        self.stops('| **"Done" claims** | The stop hook checks them. |', blocked=False)
-        self.stops("Progress:\n- Completed tasks: 3 / 64\n- Current task: DA-1001", blocked=False)
-        self.stops("Completed tasks: 64 of 64\nAll tasks are complete")
 
     def test_codex_handoff_and_modified_response(self):
         with (self.root / "scenario.py").open("a") as stream:

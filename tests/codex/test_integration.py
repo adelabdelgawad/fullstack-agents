@@ -92,8 +92,7 @@ class BundleTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             render(self.bundle)
 
-    def test_no_dashboard_or_claude_dispatcher_is_packaged(self):
-        self.assertFalse((self.bundle / "commands/dashboard.md").exists())
+    def test_no_claude_dispatcher_is_packaged(self):
         self.assertFalse((self.bundle / "scripts/codex-task.sh").exists())
         self.assertTrue((self.bundle / "scripts/handoff.py").exists())
         self.assertTrue((self.bundle / "scripts/phase.py").exists())

@@ -71,14 +71,10 @@ esac
         self.assertEqual([json.loads(line)["label"] for line in spaces], ["manual-w1:p1", "manual-w1:p2"])
 
     def test_manual_session_name_precedes_tab(self):
-        transcript = self.case.home / ".claude/projects/manual/hand.jsonl"
-        transcript.parent.mkdir(parents=True, exist_ok=True)
-        transcript.write_text(json.dumps({"type": "custom-title", "customTitle": "Claude lead"}))
-        for env in ({"CLAUDE_CODE_SESSION_ID": "hand"}, {}):
-            result = self.worker("named tab", "worker", TITLE="Herdr lead", **env)
-            self.assertEqual(result.returncode, 0, result.stderr)
+        result = self.worker("named tab", "worker", TITLE="Herdr lead")
+        self.assertEqual(result.returncode, 0, result.stderr)
         spaces = (self.case.base / "closed.spaces").read_text().splitlines()
-        self.assertEqual([json.loads(line)["label"] for line in spaces], ["Claude lead", "Herdr lead"])
+        self.assertEqual([json.loads(line)["label"] for line in spaces], ["Herdr lead"])
 
     def test_watch_uses_worker_tab(self):
         self.command("herdr-watch.sh", "log", "watch", WATCH_ONLY="1")

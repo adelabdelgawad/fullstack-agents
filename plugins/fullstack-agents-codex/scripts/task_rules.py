@@ -92,40 +92,6 @@ def _external_entry(identifier, entry):
 WAITING_KINDS = frozenset(("worker", "row"))
 
 
-def row_wait(open_blockers):
-    """Display status of a `blocked` row from its open blockers, shared by every dashboard count and colour.
-
-    Only a user question or an external (capacity, infrastructure, other) condition makes a row blocked. A row
-    whose open blockers are all worker blockers (any text) or row dependencies is waiting, not blocked:
-    ("waiting_worker", "worker") or ("waiting_row", "<row ids>[, worker]"). Returns None when the row is blocked.
-    """
-    if not open_blockers or any(e["kind"] not in WAITING_KINDS for e in open_blockers):
-        return None
-    rows = sorted({e["text"] for e in open_blockers if e["kind"] == "row"})
-    worker = ["worker"] if any(e["kind"] == "worker" for e in open_blockers) else []
-    return ("waiting_row" if rows else "waiting_worker"), ", ".join(rows + worker)
-
-
-def apply_display_status(tracking):
-    """Mark each blocked row that only waits (row_wait) with display_status/waiting_on and move it from the
-    blocked count to its own `waiting` count: no view counts it as blocked, and none counts it as in progress,
-    because nothing is working on a row that waits."""
-    items, blockers = tracking.get("items") or [], tracking.get("blockers") or {}
-    moved = 0
-    for item in items:
-        if item["status"] != "blocked":
-            continue
-        wait = row_wait([e for e in blockers.values() if e.get("status", "open") == "open" and item["id"] in e["rows"]])
-        if wait:
-            item["display_status"], item["waiting_on"] = wait
-            moved += 1
-    if moved:
-        counts = dict(tracking["counts"])
-        counts["blocked"] = max(0, counts.get("blocked", 0) - moved)
-        counts["waiting"] = counts.get("waiting", 0) + moved
-        tracking["counts"] = counts
-
-
 STALE_NOTE_SECONDS = 15 * 60
 NOTE_EVENTS = frozenset(("add", "note"))
 PROGRESS_EVENTS = frozenset(("status", "check_start", "check_finish", "accept", "done_gate", "attribute"))
@@ -151,17 +117,6 @@ def mark_stale_notes(items, log_lines, now, max_age=STALE_NOTE_SECONDS):
         if (item["status"] in OPEN and item.get("note") and note_at and moved_at and moved_at > note_at
                 and now - note_at > max_age):
             item["note_stale"], item["note_age"] = True, int(now - note_at)
-
-
-def apply_live_shell(tracking, shell_labels):
-    """A lead row in progress with no reported activity shows the lead's newest running background shell as its
-    activity (`live_activity`): that shell is the work actually under way."""
-    if not shell_labels:
-        return
-    for item in tracking.get("items") or []:
-        if (item["status"] in ("in_progress", "verifying") and item.get("owner") in ("", "lead", None)
-                and not item.get("activity")):
-            item["live_activity"] = shell_labels[0]
 
 
 def session_state(items, blockers, now):

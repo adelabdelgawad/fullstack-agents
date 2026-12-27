@@ -22,7 +22,6 @@ import request_inbox
 import stop_guard
 import task_controls
 import task_lifecycle
-import task_mirror
 
 SPEC = importlib.util.spec_from_file_location("task_tracking_control_regression_test", LIB / "task_tracking.py")
 tasks = importlib.util.module_from_spec(SPEC)
@@ -80,49 +79,6 @@ class RegressionTestCase(unittest.TestCase):
         text = output.getvalue()
         return json.loads(text) if text.strip() else None
 
-    def classify(self, rid, as_class, session=SESSION):
-        self.call("request", "classify", "--id", rid, "--as", as_class, session=session)
-
-
-class BuiltinTaskTests(RegressionTestCase):
-    def mirror(self, status):
-        task_mirror.record({
-            "session_id": SESSION, "tool_name": "TaskList",
-            "tool_response": {"tasks": [{"id": "1", "subject": "Mirror work", "status": status,
-                                         "blockedBy": []}]}})
-
-    def test_open_mirror_holds_unbound_session(self):
-        self.mirror("pending")
-        result = stop_guard.decide(SESSION, str(self.root), "Progress update.", "claude")
-        self.assertIn("Open built-in tasks remain: 1 (pending)", result)
-        self.assertIn("Mark finished or abandoned tasks completed with TaskUpdate", result)
-        self.assertNotIn("ledger", result)
-
-    def test_completed_mirror_releases_unbound_session(self):
-        self.mirror("completed")
-        self.assertIsNone(stop_guard.decide(SESSION, str(self.root), "Progress update.", "claude"))
-
-    def test_codex_ignores_open_mirror_without_ledger(self):
-        self.mirror("pending")
-        with patch.object(task_mirror, "as_ledger") as fallback:
-            self.assertIsNone(stop_guard.decide(SESSION, str(self.root), "Progress update.", "codex"))
-        fallback.assert_not_called()
-
-    def test_bound_ledger_wins_over_mirror(self):
-        self.ledger()
-        self.mirror("pending")
-        with patch.object(task_mirror, "as_ledger") as fallback:
-            result = stop_guard.decide(SESSION, str(self.root), "Progress update.", "claude")
-        fallback.assert_not_called()
-        self.assertIn("T1", result)
-
-    def test_ledger_error_wins_over_mirror(self):
-        self.mirror("pending")
-        with patch.object(stop_guard, "load_tasks", return_value={"error": "unreadable"}), \
-                patch.object(task_mirror, "as_ledger") as fallback:
-            self.assertIsNone(stop_guard.decide(SESSION, str(self.root), "Progress update.", "claude"))
-        fallback.assert_not_called()
-
 
 class DefectATests(RegressionTestCase):
     """(a) a later unrelated prompt used to erase a pause/approval; a durable control no longer can be."""
@@ -132,13 +88,11 @@ class DefectATests(RegressionTestCase):
         hold = self.hook("stop everything, I need to re-plan this work")
         rid = request_inbox.capture(hold)
         stop_guard.record_prompt(hold)
-        self.classify(rid, "pause")
         self.call("control", "set", "--kind", "pause", "--scope", "project", "--request", rid,
                   "--quote", "stop everything, I need to re-plan this work")
         unrelated = self.hook("what does the P1 row actually depend on")
         rid2 = request_inbox.capture(unrelated)
         stop_guard.record_prompt(unrelated)
-        self.classify(rid2, "status")
         self.assertIsNone(stop_guard.decide(SESSION, str(self.root), "Progress update.", "claude"))
 
 
@@ -253,7 +207,6 @@ class FailClosedTests(RegressionTestCase):
         hook = self.hook("stop everything right now")
         rid = request_inbox.capture(hook)
         stop_guard.record_prompt(hook)
-        self.classify(rid, "status")
         with patch.object(task_controls, "active_controls", side_effect=OSError("boom")), \
              patch.object(task_controls, "unresolved_session_candidate", side_effect=OSError("boom")):
             result = stop_guard.decide(SESSION, str(self.root), "Progress update.", "claude")
@@ -303,7 +256,6 @@ class RowScopedPauseApprovalTests(RegressionTestCase):
         hook = self.hook("go ahead and ship T1, T2 still needs review")
         rid = request_inbox.capture(hook)
         stop_guard.record_prompt(hook)
-        self.classify(rid, "status")
         self.call("control", "set", "--kind", "approval", "--scope", "rows", "--rows", "T1", "--request", rid,
                   "--quote", "go ahead and ship")
         result = stop_guard.decide(SESSION, str(self.root), "Progress update.", "claude")
@@ -316,13 +268,11 @@ class RowScopedPauseApprovalTests(RegressionTestCase):
         hook1 = self.hook("let's pause on T1 specifically for now")
         rid1 = request_inbox.capture(hook1)
         stop_guard.record_prompt(hook1)
-        self.classify(rid1, "status")
         self.call("control", "set", "--kind", "pause", "--scope", "rows", "--rows", "T1", "--request", rid1,
                   "--quote", "pause on T1 specifically")
         hook2 = self.hook("stop everything right now")
         rid2 = request_inbox.capture(hook2)
         stop_guard.record_prompt(hook2)
-        self.classify(rid2, "status")
         self.call("control", "dismiss", "--request", rid2, "--kind", "pause", "--reason", "covered by the raw flag")
         result = stop_guard.decide(SESSION, str(self.root), "Progress update.", "claude")
         self.assertIsNone(result)
@@ -365,7 +315,6 @@ class AdditionalCandidateAndRecoveryTests(RegressionTestCase):
         hook = self.hook("stop everything, let's replan")
         rid = request_inbox.capture(hook)
         stop_guard.record_prompt(hook)
-        self.classify(rid, "status")
         result = stop_guard.decide(SESSION, str(self.root), "Progress update.", "claude")
         self.assertIn("classify the possible pause", result)
 
@@ -374,7 +323,6 @@ class AdditionalCandidateAndRecoveryTests(RegressionTestCase):
         hook = self.hook("here is a status update, nothing to approve yet")
         rid = request_inbox.capture(hook)
         stop_guard.record_prompt(hook)
-        self.classify(rid, "status")
         self.call("control", "set", "--kind", "approval", "--scope", "project", "--request", rid,
                   "--quote", "status update, nothing to approve yet")
         result = stop_guard.decide(SESSION, str(self.root), "Approve the plan and I'll start?", "claude")
@@ -390,27 +338,14 @@ class AdditionalCandidateAndRecoveryTests(RegressionTestCase):
 
 
 class CoordinationNoticeTests(RegressionTestCase):
-    """(10) SessionStart carries one coordination line for open requests and a capture-failure warning."""
+    """(10) SessionStart warns when a prompt could not be recorded, and says nothing about recorded prompts."""
 
-    def test_coordination_line_previews_own_requests_and_counts_others(self):
-        rid1 = request_inbox.capture(self.hook("investigate why the build is red", session="S2"))
-        rid2 = request_inbox.capture(self.hook("not sure what this means", session="S1"))
-        self.classify(rid2, "ambiguous", session="S1")
-        output = task_lifecycle._session_start({"session_id": "S2", "source": "startup", "cwd": str(self.root)})
-        self.assertIn("Coordination:", output)
-        self.assertIn("1 open request(s):", output)
-        self.assertIn(f'{rid1} unclassified "investigate why the build is red"', output)
-        self.assertIn("1 open request(s) of other sessions (theirs to classify): `fsa-task request list --all`", output)
-        self.assertNotIn(rid2, output)
-        self.assertNotIn("not sure what this means", output)
-
-    def test_coordination_line_is_silent_once_every_request_is_classified(self):
-        rid = request_inbox.capture(self.hook("here is a status update", session="S1"))
-        self.classify(rid, "status", session="S1")
+    def test_a_recorded_prompt_adds_no_session_start_line(self):
+        request_inbox.capture(self.hook("here is a status update", session="S1"))
         output = task_lifecycle._session_start({"session_id": "S2", "source": "startup", "cwd": str(self.root)})
         self.assertIsNone(output)
 
-    def test_coordination_line_warns_when_a_capture_failed_marker_exists(self):
+    def test_session_start_warns_when_a_capture_failed_marker_exists(self):
         coordination_log.mark_capture_failed(str(self.root))
         output = task_lifecycle._session_start({"session_id": "S2", "source": "startup", "cwd": str(self.root)})
         self.assertIn("a request may be missing (capture failed)", output)

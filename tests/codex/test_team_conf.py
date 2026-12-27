@@ -1,4 +1,5 @@
 """team_conf: the one parser for <repo>/.claude/fsa-team.conf, never evaluated as shell."""
+import os
 import subprocess
 import sys
 import tempfile
@@ -178,6 +179,26 @@ class TeamConfTests(unittest.TestCase):
             capture_output=True, text=True)
         self.assertEqual(result.returncode, 0)
         self.assertEqual(result.stdout, "")
+
+
+class RunsDirTests(unittest.TestCase):
+    def test_binding_env_and_argument_order_and_existing_legacy_dirs(self):
+        import runs_dir
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "repo/.claude").mkdir(parents=True)
+            (base / "legacy").mkdir()
+            (base / "repo/.claude/fsa-team.conf").write_text(
+                f"runs_dir={base / 'primary'}\nlegacy_runs_dirs={base / 'legacy'}:{base / 'missing'}\n")
+            env = {key: value for key, value in os.environ.items() if key != "FSA_CODEX_RUNS_DIR"}
+            with patch.dict(os.environ, env, clear=True):
+                primary = runs_dir.runs_dir(base / "repo")
+                self.assertEqual(primary, base / "primary")
+                self.assertEqual(runs_dir.read_dirs(base / "repo", primary), [primary, base / "legacy"])
+                os.environ["FSA_CODEX_RUNS_DIR"] = str(base / "env")
+                self.assertEqual(runs_dir.runs_dir(base / "repo"), base / "env")
+                self.assertEqual(runs_dir.runs_dir(base / "repo", explicit=str(base / "arg")), base / "arg")
 
 
 if __name__ == "__main__":

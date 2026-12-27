@@ -10,7 +10,7 @@ Claude audits bounded diffs through `scripts/handoff.py`. Read only relevant
 skill sections once. Existing user authorization wins over historical approval
 steps. Native Codex roles replace Claude tools/dispatchers/hooks below. Bundle
 paths resolve from the bundle; skill paths resolve beside `SKILL.md`. Validate
-explicitly; do not assume historical hooks or dashboards are running.
+explicitly; do not assume historical hooks are running.
 
 # Python WebSocket
 

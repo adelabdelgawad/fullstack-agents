@@ -71,20 +71,6 @@ class SessionStartDeliveryTests(unittest.TestCase):
         self.assertIn("**Plugin scripts:**", full)
         self.assertTrue(full.startswith(core.split("\n\n[fullstack-agents] CONTEXT INCOMPLETE")[0]))
 
-    def test_essential_rules_survive_a_board_at_its_cap(self):
-        fake = self.case.base / "plugin"
-        subprocess.run(["cp", "-r", str(PLUGIN), str(fake)], check=True)
-        write(fake / "scripts" / "team-board", "#!/bin/sh\npython3 -c \"print('note ' * 3000)\"\n", 0o755)
-        env = {**self.case.env, "CLAUDE_CONFIG_DIR": str(self.case.base / "cfg"), "TMPDIR": str(self.case.base),
-               "FSA_STATE_HOME": str(self.case.base / "state")}
-        proc = subprocess.run(["bash", str(fake / "hooks/session-start")], input='{"session_id":"s1","source":"startup"}',
-                              capture_output=True, text=True, cwd=self.case.root, env=env)
-        core = json.loads(proc.stdout)["hookSpecificOutput"]["additionalContext"]
-        self.assertLess(len(core), 4500)
-        self.assertIn("You are the session lead", core)
-        self.assertIn("board truncated", core)
-        self.assertNotIn("CONTEXT INCOMPLETE", core)
-
     def test_policy_hook_silent_without_profile_and_warns_on_invalid(self):
         self.assertEqual(run("session-policy", self.case), "")
         self.case.binding(policy_profile="no-such-profile")

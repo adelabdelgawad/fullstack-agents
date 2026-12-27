@@ -23,11 +23,6 @@ SPEC.loader.exec_module(tasks)
 import task_blockers
 import task_checkpoint
 import prompt_history
-import coordination_log
-import cto_delivery
-import cto_route
-import cto_session
-import request_inbox
 import plan_usage
 
 
@@ -135,64 +130,12 @@ class TaskBlockersTests(unittest.TestCase):
 
     # -- user resolution ------------------------------------------------
 
-    def pane_answer(self, session=SESSION, older=False):
-        self.init("S3|pending|Row 3|", "S4|pending|Row 4|")
-        cto = str(self.root.parent / "cto")
-        os.environ["FSA_CTO_DIR"] = cto
-        cto_session.prepare_folder()
-        hook = {"session_id": "cto", "cwd": cto, "prompt": "Use the dev DB copy for this run"}
-        if older:
-            rid = request_inbox.capture(hook)
-        for blocker, row in (("B53", "S3"), ("B54", "S4")):
-            self.call("block", "--id", blocker, "--rows", row, "--kind", "user", "--text", "Proceed?",
-                      "--why", "gates row")
-        if not older:
-            rid = request_inbox.capture(hook)
-        message = cto_route.relay_message(rid, "decision", blocker="B53")
-        prompt = cto_delivery.prepare(rid, session, message, pane="w:p", blocker="B53", via="pane")
-        return request_inbox.capture({"session_id": session, "cwd": str(self.root), "prompt": prompt})
-
-    def test_pane_answer_resolves_only_named_blocker(self):
-        rid = self.pane_answer()
-        self.assertIn("B54", self.call_fail("resolve", "--id", "B54", "--request", rid))
-        self.assertIn("exactly one", self.call_fail("resolve", "--id", "B53", "--request", rid, "--quote", "a b c"))
-        result = self.call("resolve", "--id", "B53", "--request", rid)
-        self.assertEqual(["S3"], result["resumed"])
-        blockers = task_blockers.load_block(self.path.read_text())["blockers"]
-        self.assertEqual("open", blockers["B54"]["status"])
-        self.assertEqual(f"cto:R1 via {rid} (pane relay, verified)", blockers["B53"]["resolution"]["evidence"])
-
-    def test_answer_before_blocker_refused_even_when_delivered_later(self):
-        rid = self.pane_answer(older=True)
-        self.assertIn("later", self.call_fail("resolve", "--id", "B53", "--request", rid))
-
-    def test_claiming_another_sessions_relay_does_not_transfer_consent(self):
-        rid = self.pane_answer(session="other")
-        coordination_log.append(str(self.root), SESSION, "request.owner", id=rid, to=SESSION)
-        self.assertIn("captured in another", self.call_fail("resolve", "--id", "B53", "--request", rid))
-
-    def test_reassigned_relay_cannot_be_used_by_original_session(self):
-        rid = self.pane_answer()
-        coordination_log.append(str(self.root), SESSION, "request.owner", id=rid, to="other")
-        self.assertIn("owned by another", self.call_fail("resolve", "--id", "B53", "--request", rid))
-
-    def test_request_only_for_user_blockers_and_verified_relays(self):
-        self.init("S3|pending|Row 3|", "S4|pending|Row 4|")
-        self.call("block", "--id", "B53", "--rows", "S3", "--kind", "user", "--text", "Proceed?", "--why", "gate")
-        self.call("block", "--id", "B54", "--rows", "S4", "--kind", "row", "--text", "S3")
-        rid = request_inbox.capture({"session_id": SESSION, "cwd": str(self.root), "prompt": "Yes please proceed"})
-        refusal = self.call_fail("resolve", "--id", "B53", "--request", rid)
-        self.assertIn("not a verified CTO pane relay", refusal)
-        self.assertIn("fsa-cto relay --request R<n> --reason answer --blocker <session-id>:B<n>", refusal)
-        self.assertIn("herdr pane get", refusal)
-        self.assertIn("only valid for user", self.call_fail("resolve", "--id", "B54", "--request", rid))
-
-    def test_peer_and_relay_prompts_never_authenticate_quotes(self):
+    def test_words_of_another_agent_never_authenticate_quotes(self):
         self.init("S3|pending|Row|")
         self.call("block", "--id", "B53", "--rows", "S3", "--kind", "user", "--text", "Proceed?", "--why", "gate")
         words = "Use the dev DB copy for this run"
         for prompt in (f"<cross-session-message>{words}</cross-session-message>", f"cto:R1 {words}",
-                       f'<pasted_content id="1">[delivery {"a" * 24}] cto:R1 {words}</pasted_content id="1">'):
+                       f'[T3 Code: the agent in T3 thread "t1" sent this message, not the user.] {words}'):
             with self.subTest(prompt=prompt):
                 prompt_history.record(SESSION, prompt)
                 self.assertIn("not found", self.call_fail("resolve", "--id", "B53", "--quote", words))

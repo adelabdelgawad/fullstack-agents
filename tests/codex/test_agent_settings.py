@@ -81,6 +81,15 @@ class StoreTests(unittest.TestCase):
                 agent_config.set_implementer("s1", bad)
         self.assertIn("gpt-6.3-astra", agent_config.model_choices()["codex"])
 
+    def test_codex_choices_come_from_its_visible_models(self):
+        from unittest.mock import patch
+        (Path(self.tmp.name) / "models_cache.json").write_text(json.dumps({"models": [
+            {"slug": "gpt-6-sol", "visibility": "list"}, {"slug": "gpt-reserve", "visibility": "hide"}]}))
+        with patch.dict(os.environ, {"CODEX_HOME": self.tmp.name}):
+            self.assertEqual(agent_config.model_choices()["codex"], ["gpt-6.3-astra", "gpt-6-sol"])
+        with patch.dict(os.environ, {"CODEX_HOME": str(Path(self.tmp.name) / "none")}):
+            self.assertIn("gpt-5.6-sol", agent_config.model_choices()["codex"])
+
     def test_current_session_prefers_the_dispatcher_pin(self):
         self.assertEqual(agent_config.current_session(
             {"FSA_SESSION_PIN": "/x/pins/session-abc.json", "CLAUDE_CODE_SESSION_ID": "other"}), "abc")
@@ -140,8 +149,9 @@ class DispatchTests(unittest.TestCase):
         runs = Path(self.case.manifest(result)["log"]).parent
         return json.loads((runs / f"{self.case.manifest(result)['run']}.meta.json").read_text())
 
-    def test_cto_worker_uses_selected_model_for_one_run_only(self):
-        result = subprocess.run([str(SCRIPTS / "fsa-cto-model"), "implement", "codex/gpt-6.1-sol", str(self.case.brief)],
+    def test_cto_model_flag_applies_to_one_run_only(self):
+        result = subprocess.run([str(SCRIPTS / "codex-task.sh"), "implement", str(self.case.brief),
+                                 "--cto-model", "codex/gpt-6.1-sol"],
                                 cwd=self.case.root, env={**self.case.env, "FSA_IMPLEMENTER": "claude"},
                                 capture_output=True, text=True, timeout=90)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -174,7 +184,8 @@ class DispatchTests(unittest.TestCase):
     def test_t3_refuses_a_brief_or_flag_that_disagrees_with_the_table(self):
         self.route("set", "project", "code", "sonnet")
         t3 = {"T3CODE_THREAD_ID": "t1"}
-        cto = subprocess.run([str(SCRIPTS / "fsa-cto-model"), "implement", "codex/gpt-6.3-astra", str(self.case.brief)],
+        cto = subprocess.run([str(SCRIPTS / "codex-task.sh"), "implement", str(self.case.brief),
+                              "--cto-model", "codex/gpt-6.3-astra"],
                              cwd=self.case.root, env={**self.case.env, **t3}, capture_output=True, text=True, timeout=90)
         self.case.brief.write_text("IMPLEMENTER: codex\n" + self.case.brief.read_text())
         for result in (cto, self.case.dispatch(env=t3)):

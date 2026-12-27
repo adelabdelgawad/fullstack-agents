@@ -58,9 +58,8 @@ def record(session_id, prompt):
     """Append a genuine prompt, bounded to the last MAX_PROMPTS entries; a non-prompt is skipped silently."""
     if not isinstance(prompt, str) or not prompt.strip():
         return
-    import cto_delivery
     if (coordination_log.is_notification(prompt) or "<cross-session-message" in prompt
-            or cto_delivery.unwrap(prompt).lstrip().startswith(("[delivery ", "cto:R"))):
+            or prompt.lstrip().startswith(("[delivery ", "cto:R"))):
         return
     encoded = prompt.encode("utf-8")
     text = prompt if len(encoded) <= MAX_BYTES else encoded[:MAX_BYTES].decode("utf-8", "ignore")

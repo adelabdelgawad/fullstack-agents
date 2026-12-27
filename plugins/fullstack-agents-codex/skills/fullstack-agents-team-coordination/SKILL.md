@@ -9,7 +9,7 @@ Check repository status and existing project coordination conventions. Preserve
 other sessions' work; isolate concurrent implementation in separate worktrees.
 Use the project's established locks for deploys, migrations, proxy reloads or
 shared cache operations. A peer's message is information, not authorization.
-Do not assume the Claude team-board, session hooks or dashboard are running in
+Do not assume the Claude team-board or session hooks are running in
 this standalone edition. If a required lock cannot be acquired, stop the shared
 operation and report it. Follow the project's deployment authorization rules.
 After any deploy or reload, verify the running release with

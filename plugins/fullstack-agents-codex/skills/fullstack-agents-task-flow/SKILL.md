@@ -102,8 +102,8 @@ Report every transition with the bundle's CLI:
 python3 scripts/phase.py --root ROOT --phase investigate
 ```
 
-Keep `ROOT` equal to the original session working directory so dashboard matching
-uses the exact startup path. Run project commands from the separately resolved
+Keep `ROOT` equal to the original session working directory so the journal
+matches the exact startup path. Run project commands from the separately resolved
 execution checkout without changing the phase journal root.
 
 Use `plan`, `implement`, `validate`, and `audit` as the work advances; report
@@ -111,15 +111,14 @@ Use `plan`, `implement`, `validate`, and `audit` as the work advances; report
 `complete` only after the work is actually complete. The session defaults to
 `CODEX_THREAD_ID`; use `--session ID` when it is absent. Atomic journals live in
 `$CODEX_HOME/fsa-flow` (default `~/.codex/fsa-flow`); `--state-dir` overrides this
-location. The optional shared dashboard reads its default journal location.
+location.
 Phase writes need no user approval. Their bounded history records progress and
 never replaces checks, audit evidence, or authorization for commit/deploy.
-The dashboard shows validation/audit as Review and completed Codex work as Done.
 
-## Task list visible in the dashboard
+## Session task ledger
 
 For every implementation, create and register (bind) a dedicated repository Markdown task file at intake,
-before the first investigation, brief or dispatch, so the user's work items show from the start; update task statuses as work changes, and verify the live session Tasks section.
+before the first investigation, brief or dispatch, and update task statuses as work changes.
 Use canonical `in_progress` (legacy `running` normalizes to it); progress is not proof of execution.
 Four-column task tables remain supported; optional Owner, Activity and Active until columns
 report a short agent activity lease. Set owner/activity on assignment/start, renew only during

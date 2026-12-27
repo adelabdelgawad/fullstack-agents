@@ -1,4 +1,4 @@
-"""Token usage, cost, redaction, totals and activity feed read from synthetic transcripts."""
+"""Token usage, cost, redaction and plan windows read from synthetic transcripts."""
 import json
 import os
 import sys
@@ -8,7 +8,6 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins/fullstack-agents/scripts/lib"))
-import activity
 import context_handoff
 import plan_usage
 import usage
@@ -167,50 +166,6 @@ class UsageTests(unittest.TestCase):
         self.assertEqual(out["r"], "redis://:[redacted]@cache:6379")
         self.assertEqual(json.loads(out["said"]), {"password": "[redacted]", "tokens": 12})
         self.assertNotIn(b"hunter22x", usage.redact(json.dumps({"password": "hunter22x"}).encode()))
-
-
-class ActivityTests(unittest.TestCase):
-    def state(self, sstate="working", compactions=0, runs=(), events=()):
-        return {"events": list(events), "cards": [{"key": "k", "title": "Card", "runs": list(runs),
-                "sessions": [{"id": "s1", "usage": {"compactions": compactions, "fill": 0.5}}],
-                "now": [{"id": "s1", "name": "lead", "state": sstate, "agents": []}]}]}
-
-    def test_feed_reports_changes_not_the_first_snapshot(self):
-        feed = activity.ActivityFeed()
-        self.assertEqual(feed.update(self.state()), [])
-        events = feed.update(self.state("waiting", compactions=1))
-        self.assertEqual([e["text"] for e in events], ["context compacted (1×)", "waiting on you"])
-
-    def test_failed_run_carries_its_cause(self):
-        feed = activity.ActivityFeed()
-        run = {"id": "implement-1", "mode": "implement", "unit": "u1", "state": "running"}
-        feed.update(self.state(runs=[run]))
-        events = feed.update(self.state(runs=[{**run, "state": "failed", "cause": "error[E0382]: borrow"}]))
-        self.assertEqual(events[0]["text"], "implement u1 failed: error[E0382]: borrow")
-        self.assertEqual(events[0]["tone"], "bad")
-
-    def test_board_events_are_seeded_once(self):
-        feed = activity.ActivityFeed()
-        ev = {"at": "2026-10-17T08:44:07Z", "session": "x", "name": "peer", "text": "deployed"}
-        feed.update(self.state(events=[ev]))
-        self.assertEqual(len(feed.update(self.state(events=[ev]))), 1)
-
-    def test_run_cause_prefers_last_error_line(self):
-        with tempfile.NamedTemporaryFile("w", suffix=".log", delete=False) as f:
-            f.write("compiling\nerror: first\nwarning: x\nerror: last one\ndone\n")
-        try:
-            self.assertEqual(activity.run_cause(f.name, None), "error: last one")
-        finally:
-            os.unlink(f.name)
-
-    def test_totals_count_shown_but_spend_every_session(self):
-        now = time.time()
-        u = {"blowout": True, "today": {"cost": 2.0, "tokens": 10}, "tpm": 5}
-        shown = [{"state": "waiting", "updated": now, "usage": u, "agents": [{"state": "running"}]}]
-        every = shown + [{"state": "idle", "updated": now - 90_000, "usage": {**u, "blowout": False}}]
-        t = activity.totals(shown, every, [{"state": "failed"}], now)
-        self.assertEqual((t["live"], t["waiting"], t["workers"], t["failed"], t["blowouts"]), (1, 1, 1, 1, 1))
-        self.assertEqual((t["cost_today"], t["tokens_today"]), (4.0, 20))
 
 
 class PlanUsageTests(unittest.TestCase):

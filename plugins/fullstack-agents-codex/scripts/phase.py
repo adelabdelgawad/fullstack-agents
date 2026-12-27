@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Record explicit Codex workflow progress for the optional shared dashboard."""
+"""Record explicit Codex workflow progress in an atomic session journal."""
 import argparse
 import json
 import math

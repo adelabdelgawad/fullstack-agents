@@ -15,7 +15,6 @@ sys.path.insert(0, str(SCRIPTS / 'lib'))
 import workflow
 import t3_routing
 import request_inbox
-import worker_cards
 
 
 def job(name, path, kind='write', **changes):
@@ -111,28 +110,8 @@ class Workflow(unittest.TestCase):
         result = workflow.schedule(self.root, dict(jobs=active+[job('new', 'new.rs')]))
         self.assertEqual(result['ready']['new'], 'delegate')
 
-    def test_worker_timeout_retries_without_losing_result(self):
-        card = dict(source='worker', started_by='owner', cwd=str(self.root), run='r1', worker_role='test')
-        with patch.object(worker_cards.scope_cards, 'read', return_value=card), \
-                patch.object(worker_cards.scope_cards, 'write'), \
-                patch('coordination_log.append', side_effect=[TimeoutError(), {}]) as emit:
-            worker_cards.finish('child')
-            self.assertEqual(card['state'], 'done')
-            self.assertFalse(card['finish_reported'])
-            worker_cards.finish('child')
-            worker_cards.finish('child')
-            self.assertTrue(card['finish_reported'])
-            self.assertEqual(emit.call_count, 2)
-
-    def test_real_worker_finish_is_separate_from_user_text(self):
+    def test_a_prompt_quoting_a_worker_notice_is_still_recorded(self):
         with patch.dict(os.environ, {'FSA_TASKS_DIR': str(self.root / 'tasks')}):
-            card = dict(source='worker', started_by='owner', cwd=str(self.root), run='r1', worker_role='test')
-            with patch.object(worker_cards.scope_cards, 'read', return_value=card), \
-                    patch.object(worker_cards.scope_cards, 'write'), \
-                    patch('coordination_log.append') as emit:
-                worker_cards.finish('child')
-                worker_cards.finish('child')
-                self.assertEqual(emit.call_count, 1)
             rid = request_inbox.capture(dict(session_id='owner', cwd=str(self.root),
                                              prompt='Delegated task child [completed]: stop and inspect'))
             self.assertIsNotNone(rid)

@@ -4,7 +4,6 @@ on compact, re-acquires ownership on resume, and notices a parked task on clear/
 from datetime import datetime, timedelta, timezone
 import hashlib
 import importlib.util
-from importlib.machinery import SourceFileLoader
 import json
 import os
 from pathlib import Path
@@ -25,11 +24,9 @@ SPEC = importlib.util.spec_from_file_location("task_tracking", LIB / "task_track
 tasks = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(tasks)
 import task_checkpoint as checkpoint
-_dash_loader = SourceFileLoader("fsa_dashboard", str(PLUGIN / "scripts/fsa-dashboard"))
-dash = importlib.util.module_from_spec(importlib.util.spec_from_loader("fsa_dashboard", _dash_loader))
-_dash_loader.exec_module(dash)
 import task_ownership as ownership
 import task_lifecycle as lifecycle
+import task_rules
 
 STALE_PID = 2**22 + 7
 
@@ -391,58 +388,6 @@ class ClearForkOfferTests(LifecycleTestCase):
         self.assertTrue(proc.stdout.strip().endswith(f"`{command}` runs."))
 
 
-class CandidatesNoticeTests(LifecycleTestCase):
-    def free_ledger(self, name, old_session):
-        path = self.root / name
-        path.write_text("# " + name + "\n\n" + tasks.START + tasks._render([tasks._item("T1", "pending", "T", "")])
-                        + tasks.END + "\n")
-        old = {k: os.environ.get(k) for k in ("FSA_TASKS_DIR", "CLAUDE_PID")}
-        os.environ["FSA_TASKS_DIR"], os.environ["CLAUDE_PID"] = str(self.state), str(os.getpid())
-        try:
-            tasks.bind_tasks(old_session, self.root, path)
-            ownership.release(old_session, self.root, path)
-        finally:
-            for key, value in old.items():
-                if value is None:
-                    os.environ.pop(key, None)
-                else:
-                    os.environ[key] = value
-        return path
-
-    def test_clear_with_no_binding_lists_candidate_and_binds_nothing(self):
-        path = self.free_ledger("TASKS.md", "sess-old")
-        proc = self.run_session_start({"session_id": "sess-new", "source": "clear", "cwd": str(self.root)})
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertIn("most recently changed first", proc.stdout)
-        self.assertIn(str(path.relative_to(self.root)), proc.stdout)
-        self.assertIn("fsa-task bind --root", proc.stdout)
-        self.assertIn("Nothing is bound.", proc.stdout)
-        self.assertFalse((self.state / "sess-new.json").exists())
-
-    def test_startup_with_no_binding_lists_candidate(self):
-        self.free_ledger("TASKS.md", "sess-old")
-        proc = self.run_session_start({"session_id": "sess-new", "source": "startup", "cwd": str(self.root)})
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertIn("fsa-task bind --root", proc.stdout)
-        self.assertIn("Nothing is bound.", proc.stdout)
-
-    def test_startup_with_a_binding_shows_no_candidates(self):
-        self.bind("sess-1")
-        proc = self.run_session_start({"session_id": "sess-1", "source": "startup", "cwd": str(self.root)})
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertEqual(proc.stdout, "")
-
-    def test_four_eligible_candidates_shows_three_plus_count(self):
-        for index in range(4):
-            self.free_ledger(f"T{index}.md", f"sess-{index}")
-        proc = self.run_session_start({"session_id": "sess-new", "source": "startup", "cwd": str(self.root)})
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertEqual(proc.stdout.count("fsa-task bind --root"), 3)
-        self.assertIn("and 1 more: python3 -I", proc.stdout)
-        self.assertIn("--cwd " + str(self.root), proc.stdout)
-        self.assertIn("Nothing is bound.", proc.stdout)
-
-
 class CompactTests(LifecycleTestCase):
     def test_recovery_printed_and_owner_record_unchanged(self):
         self.bind("sess-1")
@@ -591,71 +536,11 @@ class PruneTests(LifecycleTestCase):
         self.assertFalse(expired.exists())
 
 
-class WaitingRowTests(unittest.TestCase):
-    """A row whose open blockers are all worker blockers or row dependencies reads as waiting, not blocked."""
-
-    def test_row_wait_blocks_only_on_user_or_external_blockers(self):
-        wait = dash.task_rules.row_wait
-        self.assertEqual(wait([{"kind": "worker", "text": "lead backend check running"}]), ("waiting_worker", "worker"))
-        self.assertEqual(wait([{"kind": "row", "text": "H1a"}]), ("waiting_row", "H1a"))
-        self.assertEqual(wait([{"kind": "row", "text": "H1a"}, {"kind": "worker", "text": "r1"}]),
-                         ("waiting_row", "H1a, worker"))
-        self.assertIsNone(wait([{"kind": "worker", "text": "r1"}, {"kind": "user", "text": ""}]))
-        self.assertIsNone(wait([{"kind": "external", "class": "capacity", "text": ""}]))
-        self.assertIsNone(wait([]))
-
-    def test_apply_display_status_moves_only_waiting_rows_out_of_blocked(self):
-        t = {
-            "items": [
-                {"id": "S1", "status": "blocked"},
-                {"id": "S2", "status": "blocked"},
-                {"id": "S3", "status": "blocked"},
-                {"id": "S4", "status": "in_progress"},
-                {"id": "S5", "status": "blocked"},
-            ],
-            "blockers": {
-                "W1": {"kind": "worker", "text": "lead backend check running", "rows": ["S1"], "status": "open"},
-                "R1": {"kind": "row", "text": "S4", "rows": ["S2"], "status": "open"},
-                "Q1": {"kind": "user", "text": "", "rows": ["S3"], "status": "open"},
-                "E1": {"kind": "external", "class": "capacity", "text": "", "rows": ["S5"], "status": "open"},
-            },
-            "counts": {"pending": 0, "in_progress": 1, "verifying": 0, "blocked": 4, "done": 0, "skipped": 0,
-                       "canceled": 0},
-        }
-        dash.task_rules.apply_display_status(t)
-        by_id = {item["id"]: item for item in t["items"]}
-        self.assertEqual((by_id["S1"]["display_status"], by_id["S1"]["waiting_on"]), ("waiting_worker", "worker"))
-        self.assertEqual((by_id["S2"]["display_status"], by_id["S2"]["waiting_on"]), ("waiting_row", "S4"))
-        self.assertNotIn("display_status", by_id["S3"])
-        self.assertNotIn("display_status", by_id["S5"])
-        self.assertEqual(t["counts"]["blocked"], 2)
-        self.assertEqual(t["counts"]["waiting"], 2)
-        self.assertEqual(t["counts"]["in_progress"], 1)
-
-    def test_waiting_rows_never_count_as_in_progress(self):
-        """A ledger of seven blocked rows, six of them only waiting on a row or a worker, has nothing in progress."""
-        rows = ["WC1", "WC2", "WC3", "WC4", "WC5", "WC6", "WC7"]
-        t = {
-            "items": [{"id": "WC0", "status": "done"}] + [{"id": row, "status": "blocked"} for row in rows],
-            "blockers": {
-                "B12": {"kind": "worker", "text": "DB test run in background", "rows": ["WC3", "WC4"], "status": "open"},
-                "B5": {"kind": "row", "text": "WC4", "rows": ["WC5", "WC2"], "status": "open"},
-                "B6": {"kind": "row", "text": "WC2", "rows": ["WC6"], "status": "open"},
-                "B7": {"kind": "external", "class": "other", "text": "peer edits", "rows": ["WC7"], "status": "open"},
-                "B8": {"kind": "row", "text": "WC2", "rows": ["WC1"], "status": "open"},
-            },
-            "counts": {"pending": 0, "in_progress": 0, "verifying": 0, "blocked": 7, "scheduled": 0, "done": 1,
-                       "skipped": 0, "canceled": 0},
-        }
-        dash.task_rules.apply_display_status(t)
-        self.assertEqual((t["counts"]["in_progress"], t["counts"]["waiting"], t["counts"]["blocked"]), (0, 6, 1))
-
-
 class RowDetailTests(unittest.TestCase):
-    """A lead row shows its running shell as activity; a note the row's checks moved past is flagged stale."""
+    """A note the row's checks moved past is flagged stale."""
 
     def test_mark_stale_notes_needs_age_and_later_progress(self):
-        rules = dash.task_rules
+        rules = task_rules
         log = ["- 2026-12-07T10:00:00Z D1 note", "- 2026-12-07T10:20:00Z D1 check_start check=\"c\" run=\"r\"",
                "- 2026-12-07T10:00:00Z D2 note", "- 2026-12-07T10:05:00Z D3 note",
                "- 2026-12-07T10:30:00Z D3 status from=\"pending\" to=\"in_progress\" reason=\"\""]
@@ -670,16 +555,6 @@ class RowDetailTests(unittest.TestCase):
         fresh = [{"id": "D1", "status": "in_progress", "note": "planning"}]
         rules.mark_stale_notes(fresh, log, rules._epoch("2026-12-07T10:10:00Z"))
         self.assertNotIn("note_stale", fresh[0])
-
-    def test_apply_live_shell_fills_only_lead_rows_without_activity(self):
-        t = {"items": [{"id": "A", "status": "in_progress", "owner": "lead", "activity": ""},
-                       {"id": "B", "status": "in_progress", "owner": "lead", "activity": "Reading"},
-                       {"id": "C", "status": "in_progress", "owner": "claude", "activity": ""},
-                       {"id": "D", "status": "pending", "owner": "", "activity": ""}]}
-        dash.task_rules.apply_live_shell(t, ["shell · fsa-task check run", "shell · older"])
-        self.assertEqual([item.get("live_activity") for item in t["items"]],
-                         ["shell · fsa-task check run", None, None, None])
-        dash.task_rules.apply_live_shell(t, [])
 
 
 if __name__ == "__main__":

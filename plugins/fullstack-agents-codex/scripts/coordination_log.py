@@ -11,10 +11,12 @@ import time
 import portable_lock
 
 MARKERS = ("<task-notification", "SYSTEM NOTIFICATION", "<teammate-message", "Another Claude session sent a message")
+T3_AGENT_MESSAGE = "[T3 Code: the agent in T3 thread"
 
 
 def is_notification(text):
-    return isinstance(text, str) and any(marker in text for marker in MARKERS)
+    return isinstance(text, str) and (any(marker in text for marker in MARKERS)
+                                      or text.lstrip().startswith(T3_AGENT_MESSAGE))
 
 
 def _state_dir():

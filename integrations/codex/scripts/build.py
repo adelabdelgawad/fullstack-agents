@@ -41,7 +41,7 @@ Claude audits bounded diffs through `scripts/handoff.py`. Read only relevant
 skill sections once. Existing user authorization wins over historical approval
 steps. Native Codex roles replace Claude tools/dispatchers/hooks below. Bundle
 paths resolve from the bundle; skill paths resolve beside `SKILL.md`. Validate
-explicitly; do not assume historical hooks or dashboards are running.
+explicitly; do not assume historical hooks are running.
 
 """
 
@@ -129,8 +129,8 @@ def write(path, content):
 
 LIB_ENTRIES = {
     "t3_routing", "task_tracking", "task_format", "task_evidence", "task_evidence_cli", "task_brief",
-    "task_blockers", "prompt_history", "coordination_log", "request_inbox", "goals",
-    "task_controls", "task_revisions", "result_outbox", "deploy_hold", "liveness",
+    "task_blockers", "prompt_history", "coordination_log", "request_inbox",
+    "task_controls", "task_revisions", "deploy_hold", "liveness",
     "task_rules", "task_ownership", "task_checkpoint", "task_recovery", "stop_guard",
     "claude_cli", "team_conf", "code_map", "portable_lock", "procinfo", "code_map_joins",
 }
@@ -226,9 +226,6 @@ def render(output):
     workflow_names = []
     for path in sorted((SOURCE / "commands").glob("*.md")):
         metadata, body = frontmatter(path.read_text())
-        if path.stem == "dashboard":
-            # The existing dashboard consumes Claude transcripts and is not ported.
-            continue
         body = adapt(body, skill_names)
         body = re.sub(r"/(review)\b", lambda match: "$" + PREFIX + match[1], body)
         write(output / "commands" / path.name, RUNTIME + body)

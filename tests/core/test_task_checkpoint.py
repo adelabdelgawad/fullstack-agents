@@ -33,7 +33,7 @@ def payload(**overrides):
         "constraints": ["AGENTS.md binding"],
         "done": [{"text": "Wrote schema", "evidence": "task_checkpoint.py"}],
         "next": {"action": "Write tests", "owner": "claude"},
-        "evidence": ["tests/dashboard/test_task_checkpoint.py"],
+        "evidence": ["tests/core/test_task_checkpoint.py"],
         "verification": [{"command": "python3 -m unittest", "result": "pass", "log": "scratch/log.txt",
                            "run_at": "2026-10-19T20:05:00Z", "paths": ["task_checkpoint.py"]}],
         "status": "active",

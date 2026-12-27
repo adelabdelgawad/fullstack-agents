@@ -60,7 +60,6 @@ class WorkerSessions(unittest.TestCase):
         self.case = case = fixture.case
         self.runs = fixture.runs
         self.calls = case.base / "closed.calls"
-        self.scopes = case.base / "scopes"
         self.prompt = case.base / "worker prompt.md"
         write(self.prompt, "Run the build\nSecond line")
         engine = case.base / "bin/fake claude"
@@ -72,7 +71,7 @@ echo noise
 echo '{"type":"result","result":"build complete"}'
 exit "${ENGINE_EXIT:-0}"
 """, 0o755)
-        case.env.update(FSA_SCOPES_DIR=str(self.scopes), FSA_WORKER_CLAUDE=str(engine),
+        case.env.update(FSA_WORKER_CLAUDE=str(engine),
                         SESSION="lead-session", FAIL="", WATCH_ONLY="0", TITLE="")
 
     def interactive(self, engine):
@@ -91,27 +90,25 @@ exit "${ENGINE_EXIT:-0}"
                                "--prompt-file", self.prompt, *extra], cwd=self.case.root,
                               env=self.case.env, stdin=subprocess.DEVNULL, text=True, capture_output=True, timeout=30)
 
-    def card(self):
-        path, = self.scopes.glob("*.json")
-        card = json.loads(path.read_text())
-        self.assertEqual(("worker", "done"), (card["role"], card["state"]))
-        return card
+    def record(self):
+        path, = self.runs.glob("worker-*.result.json")
+        return json.loads(path.read_text())
 
     def test_t3_test_worker(self):
         self.case.env["T3CODE_THREAD_ID"] = "t3-test"
         result = self.worker("--headless")
         self.assertEqual(0, result.returncode, result.stderr)
-        runner = (self.runs / (self.card()["run"] + ".runner.sh")).read_text()
+        runner = (self.runs / (self.record()["id"] + ".runner.sh")).read_text()
         self.assertIn("--model claude-haiku-5-5 --effort medium", runner)
 
     def test_headless(self):
         result = self.worker("--headless")
         self.assertEqual(0, result.returncode, result.stderr)
-        card = self.card()
-        self.assertEqual("worker test-runner: Run the build", card["scope"])
-        self.assertIn("session_id=" + card["session_id"], result.stdout)
+        record = self.record()
+        self.assertEqual(("test-runner", 0), (record["role"], record["exit"]))
+        self.assertIn("session_id=" + record["session_id"], result.stdout)
         self.assertTrue(result.stdout.endswith("\nbuild complete\n"))
-        run = card["run"]
+        run = record["id"]
         self.assertEqual("build complete", (self.runs / f"{run}.result.md").read_text())
         self.assertEqual(self.prompt.read_text(), (self.case.home / "input").read_text())
         self.assertIn(f"export FSA_RUN_ID={run}", (self.runs / f"{run}.runner.sh").read_text())
@@ -128,7 +125,7 @@ exit "${ENGINE_EXIT:-0}"
         self.assertNotIn("-p", args)
         self.assertIn("--label lead-session", self.calls.read_text())
         self.assertIn("tab create --workspace w0 --label generic my-worker", self.calls.read_text())
-        self.assertEqual("w0:p2", self.card()["pane"])
+        self.assertEqual("w0:p2", self.record()["pane"])
 
     def test_rejects_invalid_arguments(self):
         for role in ("unknown", "fullstack-agent", "cto"):
@@ -147,9 +144,7 @@ exit "${ENGINE_EXIT:-0}"
     def test_engine_failure(self):
         self.case.env["ENGINE_EXIT"] = "17"
         self.assertEqual(17, self.worker().returncode)
-        card = self.card()
-        meta = json.loads((self.runs / (card["run"] + ".result.json")).read_text())
-        self.assertEqual(17, meta["exit"])
+        self.assertEqual(17, self.record()["exit"])
         self.assertEqual(1, len((self.case.home / "worker.calls").read_text().splitlines()))
 
     def test_tab_failure(self):
@@ -157,7 +152,7 @@ exit "${ENGINE_EXIT:-0}"
         result = self.worker()
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn("headless", result.stderr)
-        self.assertEqual("", self.card()["pane"])
+        self.assertEqual("", self.record()["pane"])
         self.assertEqual(1, len((self.case.home / "worker.calls").read_text().splitlines()))
 
     def dispatch_interactive(self, engine):
@@ -165,8 +160,8 @@ exit "${ENGINE_EXIT:-0}"
         result = self.case.dispatch(timeout=30)
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn("pane run", self.calls.read_text())
-        self.assertEqual("w0:p2", self.card()["pane"])
         run = self.case.manifest(result)["run"]
+        self.assertEqual("w0:p2", json.loads((self.runs / f"{run}.result.json").read_text())["herdr_pane"])
         args, = self.case.call_log()
         for flag in ("-p", "exec", "--output-format", "--verbose", "--json-schema", "-o"):
             self.assertNotIn(flag, args)
@@ -215,7 +210,8 @@ exit "${ENGINE_EXIT:-0}"
         result = self.case.dispatch("--headless")
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertFalse(self.calls.exists())
-        self.assertEqual("", self.card()["pane"])
+        run = self.case.manifest(result)["run"]
+        self.assertNotIn("herdr_pane", json.loads((self.runs / f"{run}.result.json").read_text()))
 
     def test_codex_fallback(self):
         self.case.env["FAIL"] = "tab"

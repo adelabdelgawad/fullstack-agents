@@ -117,7 +117,7 @@ def post(payload):
 ROUTING = ("Codex leads: reuse the cached scan and skills, route by service/lane, search before bounded reads. Follow "
            "fullstack-agents-task-flow: investigate, plan, implement, validate, bounded read-only Opus audit, scoped Codex "
            "repair. For implementation, record actual phase transitions with scripts/phase.py from this bundle and register a "
-           "repository Markdown task list with scripts/tasks.py and update statuses for the dashboard Tasks section; complete "
+           "repository Markdown task list with scripts/tasks.py and update its statuses; complete "
            "only when the work is done. Do not add approval rounds for already authorized work. Batch independent reads into "
            "one call; start every spawn_agent worker with fork_turns \"none\" and a self-contained brief.")
 

@@ -191,11 +191,6 @@ def inherit(sid, from_sid):
     return save(sid, cfg)
 
 
-def implementer_models():
-    """Engine -> the implement model its switch sets, for the Office's read-only model text."""
-    return {engine: model for engine, (_, model) in IMPLEMENTER_PRESETS.items()}
-
-
 def set_implementer(sid, engine):
     """Switch a session (None: the CTO default) to a preset implementer; every other setting is kept."""
     if not isinstance(engine, str) or engine not in IMPLEMENTER_PRESETS:

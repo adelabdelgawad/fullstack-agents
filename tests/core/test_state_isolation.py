@@ -9,7 +9,7 @@ import sys
 import tempfile
 import unittest
 
-DASHBOARD = Path(__file__).resolve().parent
+SUITES = Path(__file__).resolve().parent
 FILES = ("test_deploy_hold.py", "test_task_controls.py", "test_control_regressions.py")
 LEAK_ENV_VARS = ("FSA_TASKS_DIR", "CLAUDE_CONFIG_DIR", "FSA_STOP_GUARD_DIR")
 
@@ -33,7 +33,7 @@ class StateIsolationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="fsa-state-isolation-home-") as home:
             env = {key: value for key, value in os.environ.items() if key not in LEAK_ENV_VARS}
             env["HOME"] = home
-            paths = [str(DASHBOARD / name) for name in FILES]
+            paths = [str(SUITES / name) for name in FILES]
             result = subprocess.run([sys.executable, "-c", RUNNER, *paths], env=env, capture_output=True, text=True,
                                      timeout=120)
             self.assertEqual(result.returncode, 0, result.stderr)
