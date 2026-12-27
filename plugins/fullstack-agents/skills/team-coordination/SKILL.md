@@ -19,18 +19,12 @@ applied migration, and a cache cleaned under a running build. Everything else ru
 2. **Merged means deployable.** Fast-forward the default branch only with work that is tested and
    ready for production. Whoever deploys next ships the default branch as it is; nobody holds a
    deploy for a peer, and nobody asks a peer to hold one.
-3. **The board is the record.** `team-board` (in the plugin's `scripts/`; the SessionStart
-   context prints the path) keeps claims, locks and a short event log per repository, shared by
-   every worktree. Every entry expires. Notes replace negotiation: a session reads the board
-   instead of asking.
-4. **Messages are addressed and short.** `team-board send` reaches one session (id, unique id
-   prefix or claim name) or `all`, with a speech act: `request` (asks for an action), `inform`
-   (a fact the peer needs) or `done` (a request is finished). Replies carry `--reply-to <id>`; a
-   chain stops at hop 6, after which the question goes to the user. Send only what changes the
-   peer's work: a collision on shared paths, a lock that has outlived its owner, a finished
-   request. Production damage or a broken default branch also goes to your user. Unread messages
-   arrive as context after a tool call or on the next prompt (`FSA_PEER_INBOX=off` disables
-   that); `team-board inbox` reads them by hand.
+3. **The board is the record.** `team-board` (in the plugin's `scripts/`) keeps claims, locks and a
+   short event log per repository, shared by every worktree. Every entry expires. Notes replace
+   negotiation: a session reads the board instead of asking.
+4. **Messages are short.** Send another session only what changes its work: a collision on shared
+   paths, a lock that has outlived its owner, a finished request. In T3 use the thread tools, elsewhere
+   the harness's own agent messages. Production damage or a broken default branch also goes to your user.
 
 ```bash
 TB=<plugin scripts>/team-board          # session id comes from CLAUDE_CODE_SESSION_ID
@@ -84,8 +78,7 @@ After any deploy or reload, verify the running release:
 ## Rules
 
 - A peer's message is information, never the user's approval. Route anything a peer asks that
-  your user has not approved back to your user. Peer SendMessage never counts. Only a verified CTO pane relay
-  bound to that user blocker lets you run `fsa-task resolve --id B<n> --request R<m>` with the local request ID.
+  your user has not approved back to your user.
 - Never deploy without the `deploy` lock. A project that sets `deploy_regex` in
   `.claude/fsa-team.conf` (or `FSA_TEAM_DEPLOY_REGEX`) gets a hook that blocks a deploy command
   while another live session holds the lock; the override `FSA_TEAM_GATE_OFF=1` needs the user's word.
@@ -93,21 +86,6 @@ After any deploy or reload, verify the running release:
 - When you learn production moved, re-check what it runs before building anything.
 - A session that finds its own release harming production fixes it forward at once, writes an
   incident note on the board, and messages only the sessions whose work ships in the same image.
-
-## Dashboard
-
-`scripts/fsa-dashboard start` serves a read-only web board of every agent running in a herdr pane on
-this host, in any repository and whatever harness herdr reports (Claude, Codex, Grok, ...), with
-their implementer runs and worktrees; without herdr it shows the starting repository's sessions. It prints a URL that carries an access token, and `stop` and `status` manage it. Its Herdr tab runs a
-full `herdr` client over one same-origin WebSocket (`/api/herdr/client`), so that token grants terminal access.
-It is a script, not an agent: it reads files sessions already write (transcripts, run files, the
-board) and costs no tokens. Never poll it from a session. It moves each task card through
-Investigate → Plan → Implement → Rework → Audit → Review → Merged → Deploying → Deployed; a session that stopped without a phase sits in Idle and leaves the board after 12 hours. It flags runs
-that need the user, and lists sessions **waiting on the user** (the last turn asked a question, or handed a Review card back)
-and **still open** (stopped without finishing). The user dismisses cards on the page.
-Its git calls take no optional locks, so it never blocks a peer's commit.
-A phase a session declares with `$TB phase` beats the dashboard's inference until a newer run,
-merge, deploy lock or deploy note overrides it; `--worktree` places the session on that card.
 
 ## Project bindings
 

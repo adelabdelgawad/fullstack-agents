@@ -1,5 +1,7 @@
 # A real CTO: one chat that routes work to scoped sessions
 
+> **Retired in the simplified FSA (R4321).** The code this page describes is removed; the page is kept as history.
+
 Status: **approved by the user 2026-12-10 (request R292); decisions in §6 settled. Build U1 → U2a → U2b → U2c.** Ledger: [tasks/cto-router.md](tasks/cto-router.md) (D1 design, U1 task
 list, U2 router). Written 2026-12-10. Labels: **[V]** verified in this repository or on this host, **[W]** public source
 (URL in §7), **[P]** proposal.

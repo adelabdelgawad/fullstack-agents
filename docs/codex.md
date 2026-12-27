@@ -86,10 +86,6 @@ skills have explicit Codex overrides. `inventory.json` records source hashes.
 Generated skill entry points are short section indexes; full engineering guides
 live in references and are read in targeted ranges. Native role instructions
 also point to their guide instead of embedding every example in the agent config.
-The optional shared dashboard shows Codex sessions from `$CODEX_HOME/sessions`
-rollouts beside Claude sessions and other harnesses herdr reports. It reads
-validated `$CODEX_HOME/fsa-flow` journals for explicit Codex progress without
-calling a model classifier, and displays the configured lead model and history.
 `plugins/fullstack-agents-codex/` is the checked-in generated release package;
 `.agents/plugins/marketplace.json` exposes it without changing the Claude
 marketplace. Regenerate the package from adapter/shared sources for releases.
@@ -133,7 +129,7 @@ task>` also releases the turn because task notifications wake Claude.
 ## Claude launcher (`cc` alias)
 
 Every Claude call the plugins make (Codex audits in `handoff.py`, the Haiku
-classifier, dashboard-started sessions) runs through the user's `cc` shell
+classifier) runs through the user's `cc` shell
 alias, normally `alias cc='claude --dangerously-skip-permissions'`. Scripts do
 not see shell aliases and `/usr/bin/cc` is the C compiler, so
 `plugins/fullstack-agents/scripts/lib/claude_cli.py` reads the alias from an
@@ -258,8 +254,7 @@ affected tests required by the saved plan. Missing checks are not passes.
 Hook feedback and instructions do not guarantee that a skill was read or
 prevent arbitrary shell writes. Explicit checks and Claude audits remain part
 of the completion contract. The original Claude transcript-based pre-edit
-gate, team guard and reply classifier are not claimed as ported. The optional
-shared dashboard supports explicit Codex workflow journals.
+gate, team guard and reply classifier are not claimed as ported.
 
 Official runtime references: [skill discovery](https://learn.chatgpt.com/docs/build-skills),
 [native agents](https://learn.chatgpt.com/docs/agent-configuration/subagents),
@@ -322,19 +317,16 @@ Use `plan`, `implement`, `validate`, and `audit` as the work advances; report
 `complete` only after the work is actually complete. The session defaults to
 `CODEX_THREAD_ID`; use `--session ID` when it is absent. Atomic journals live in
 `$CODEX_HOME/fsa-flow` (default `~/.codex/fsa-flow`); `--state-dir` overrides this
-location. The optional shared dashboard reads its default journal location.
+location.
 Phase writes need no user approval. Their bounded history records progress and
 never replaces checks, audit evidence, or authorization for commit/deploy.
-The dashboard shows validation/audit as Review and completed Codex work as Done.
 
 Workers and bounded audits register their originating `CODEX_THREAD_ID` in private,
 atomic `$CODEX_HOME/fsa-flow/runs/<session>/<run_id>.json` records. Missing session
 IDs disable registration; telemetry failures are reported without changing the task
 result. Records include artifacts, actual worker thread IDs, model (null when unknown),
 summary and terminal state. Audit verdicts appear only after handoff validation;
-failed or malformed audits remain incomplete. The dashboard groups registered runs
-and recursive native descendants under their lead, without attributing shared
-app-server processes to unrelated sessions.
+failed or malformed audits remain incomplete.
 
 The phase CLI accepts repeatable `--check TEXT` and `--summary TEXT` to record
 lead-reported verification and result text. These are reports, not proof of a
@@ -342,7 +334,4 @@ passing check. Omitted fields retain validated evidence for the same session and
 cwd; explicit checks replace the list. `investigate` clears prior task evidence.
 `--auditor-model MODEL` records selected intent, defaulting to
 `FSA_CLAUDE_AUDIT_MODEL` or `opus`; registered audit runs remain authoritative
-for the actual model, state and verdict. Information shows the latest eight phase
-transitions and keeps older recorded transitions in a collapsed disclosure.
-When no transcript model is available, the dashboard reads the exact thread's
-model from the latest Codex state database in read-only mode, without config guesses.
+for the actual model, state and verdict.

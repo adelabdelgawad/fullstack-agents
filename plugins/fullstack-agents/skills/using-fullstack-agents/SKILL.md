@@ -84,6 +84,5 @@ Markdown links are relocated.
 
 ## Task progress
 
-For multi-step work, follow `task-flow` task tracking: a dedicated repository Markdown file,
-session registration and status updates reflected in the dashboard Tasks section. Workflow
-phase reporting is separate from task completion.
+Follow the `task-flow` tier: no bookkeeping for simple work, the native task list for one deliverable, and the
+repository Markdown ledger for complex work.

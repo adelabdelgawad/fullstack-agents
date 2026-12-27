@@ -1,5 +1,7 @@
 # CTO decisions
 
+> **Retired in the simplified FSA (R4321).** The code this page describes is removed; the page is kept as history.
+
 The Claude plugin hosts the board. Codex and Opus contribute advice through their local CLIs.
 The web dashboard and terminal share the existing CTO coordination log on each host.
 From the repository root, make the commands available for the current shell.

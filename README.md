@@ -13,8 +13,6 @@ goes only where it is needed.
 
 There is also a version for Codex: see [Codex setup](docs/codex.md).
 
-![The dashboard: every AI session as a live card, with cost, context use and who is waiting on you](docs/images/dashboard-agents.png)
-
 ## The rules
 
 1. **One lead is responsible.** The lead finds the cause, makes the plan, checks the work and gives
@@ -33,10 +31,6 @@ There is also a version for Codex: see [Codex setup](docs/codex.md).
    each other. If you say "do not deploy", nothing deploys until you say so.
 
 ## The workflow
-
-Common single English questions such as “How does the dashboard work?” stay in the request
-history and skip manual classification. Mixed prompts, commands and follow-ups flagged as
-mid-turn still use the usual checks.
 
 | Path | When | What happens |
 |------|------|--------------|
@@ -70,7 +64,8 @@ Lead (strongest model) ── finds the cause · plans · reviews · decides
   fixes it stops and reports.
 - **Code review on demand**: `/review` runs four review agents — quality, patterns, performance and
   security.
-- **Watch live**: say "use herdr" to see each helper work in its own window.
+- **Watch live**: in T3 every helper is its own thread. In a terminal, say "use herdr" to see each helper work in its
+  own window.
 
 More: [Agents](docs/agents.md).
 
@@ -93,47 +88,11 @@ hands the task to a fresh conversation with nothing lost.
 - **Your instructions carry over**: a "do not deploy" stays in force in the new conversation.
 - **Survives restarts**: after a restart or a shortened conversation, the task list comes back.
 
-## The dashboard
-
-Use the view menu at the top left to switch between CTO, Agents, Herdr, History and Office.
-Choose **CTO** to plan and delegate work on the selected host. Choose **Agents** to work directly with a session.
-Open **Options** for favourites, activity, host management and wall mode. **Show summary**
-expands the usage cards. Saved visibility preferences carry over.
-
-Open **CTO → Decisions** or **Agents → Decisions** to review waiting sessions, consult Codex and Claude Opus together, answer CTO questions and inspect reported evidence. The [CLI and dashboard guide](docs/CTO_DECISIONS.md) covers the same workflow from a terminal.
-
-Type `/dashboard` to open one page that shows every AI session on your machine.
-
-- **One card per session**: what it is doing, its stage, its cost, how full its memory is, and a
-  clear **Respond** button when it waits on you.
-- **Top strip**: sessions running, sessions waiting on you, helpers at work, and how much of each
-  plan (Claude, Codex, Grok) is used.
-- **Live activity feed**: every start, finish and question, newest first.
-
-### Best with Herdr
-
-[Herdr](https://github.com/ogulcancelik/herdr) runs many AI sessions side by side in one terminal.
-The dashboard is built for it: open any card and the **Terminal** tab shows that session's real,
-live terminal in the browser. You can read it, type into it and answer it from the same page — no
-switching windows. The **Herdr** view opens your whole Herdr workspace in the browser, so you can
-watch and drive every session from any machine on your network.
-
-![A card opened on its Terminal tab: the session's live Herdr terminal inside the dashboard](docs/images/dashboard-herdr-terminal.png)
-
-### Linked hosts
-
-**+ Host** in the header links another machine's dashboard: paste its full URL (`http://<ip>:<port>/?t=<token>`). The
-host picker then switches the whole page to that machine, the **Office** keeps one CTO with an
-office per host beside him ("Local host", then each linked host), and a new session asks which host and which workspace (an existing one, or a folder you pick
-on that host). The token is kept only on your machine, in `~/.config/fullstack-agents/nodes.json`;
-the browser never sees it. Links use plain HTTP, so use them on a trusted network or over an SSH
-tunnel or VPN.
-
 ## A task list you can see
 
-Bigger tasks keep a written task list, one line per piece of work. It shows on the dashboard, it
-moves to the new conversation at a hand-over, and **the AI cannot just stop while items are still
-open** — it must finish them or say what it is waiting for.
+Bigger tasks keep a written task list, one line per piece of work. It moves to the new conversation at a
+hand-over, and **the AI cannot just stop while items are still open** — it must finish them or say what it is
+waiting for. Smaller tasks use the task list built into Claude Code or Codex.
 
 ## It saves money
 
@@ -174,17 +133,14 @@ More: [Token efficiency](docs/token-efficiency.md).
 
 ### On Windows
 
-The task list, team board, file locks and dashboard also run on native Windows (Python 3.11 or newer). Linux
-needs nothing extra; Windows needs one package to read running processes, and a second, optional one for the
-**Herdr** view:
+The task list, team board and file locks also run on native Windows (Python 3.11 or newer). Linux needs nothing
+extra; Windows needs one package to read running processes:
 
 ```powershell
 python -m pip install psutil      # required: session and process discovery
-python -m pip install pywinpty    # optional: the Herdr view (without it the view shows this install line)
 ```
 
-Start the dashboard with `python <plugin>\scripts\fsa-dashboard start` (or `serve` to keep it in the window).
-The **Console** works with Herdr's Windows beta and needs no extra package. Hooks and dispatch scripts still run
+Hooks and dispatch scripts run
 in Git Bash, which Claude Code on Windows already requires. Windows support is new and has not yet been tested
 on a real Windows machine; please report anything that breaks.
 
@@ -197,8 +153,6 @@ add a "deleted" flag to products and hide deleted products from the list
 the campaigns page takes 4 seconds to open, find out why
 /review security src/api/
 ```
-
-`/dashboard` opens a live view of every AI session and helper on your machine.
 
 ## What it knows
 

@@ -167,12 +167,12 @@ def save(sid, cfg):
 
 
 def snapshot(sid):
-    """Give a new session its own copy of the CTO default; an existing session file is never replaced."""
+    """Give a new session its own copy of the saved default; an existing session file is never replaced."""
     if path_of(sid).exists():
         return load(sid)
     cfg = load() or {}
     if os.environ.get("T3CODE_THREAD_ID"):
-        # Leave these routes live. Copying Office defaults would hide later T3 project and session changes.
+        # Leave these routes live. Copying saved defaults would hide later T3 project and session changes.
         cfg.pop("implementer", None)
         for key in ("codex_implement", "codex_investigate", "codex_plan"):
             cfg.get("models", {}).pop(key, None)
@@ -192,7 +192,7 @@ def inherit(sid, from_sid):
 
 
 def set_implementer(sid, engine):
-    """Switch a session (None: the CTO default) to a preset implementer; every other setting is kept."""
+    """Switch a session (None: the saved default) to a preset implementer; every other setting is kept."""
     if not isinstance(engine, str) or engine not in IMPLEMENTER_PRESETS:
         raise ValueError("implementer must be one of " + ", ".join(IMPLEMENTER_PRESETS))
     key, model = IMPLEMENTER_PRESETS[engine]

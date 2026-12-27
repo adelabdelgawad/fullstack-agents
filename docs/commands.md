@@ -6,7 +6,7 @@ skills by the session lead.
 | Command | Description |
 |---------|-------------|
 | `/review` | Review code for quality, security, performance or pattern compliance |
-| `/dashboard` | Start, stop or show the host-level agent dashboard |
+| `/implementer` | Show or switch this session's implementer engine |
 
 ---
 
@@ -52,25 +52,11 @@ Review code for quality, security, and performance issues.
 
 ---
 
-## /dashboard
-
-Start, stop or show the read-only, host-level agent dashboard. It survives the session that
-started it.
-
-```bash
-/fullstack-agents:dashboard start
-/fullstack-agents:dashboard status
-/fullstack-agents:dashboard stop
-```
-
----
-
 ## /implementer
 
 Show or switch this session's implementer engine, the one `scripts/codex-task.sh` dispatches through.
 `claude` sets implement model `claude-sonnet-5-6`; `codex` sets `gpt-6.1-sol`. Every other agent setting is kept.
 In T3 it shows and sets the Code row of the `/fsa` routing table for the current thread instead.
-It is the same switch as the Office Agent settings Implementer control (`agent_config.set_implementer`).
 
 ```bash
 /fullstack-agents:implementer          # show

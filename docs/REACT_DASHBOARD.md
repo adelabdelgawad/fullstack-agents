@@ -1,5 +1,7 @@
 # React dashboard port
 
+> **Retired in the simplified FSA (R4321).** The code this page describes is removed; the page is kept as history.
+
 The agent dashboard (`plugins/fullstack-agents/scripts/lib/dashboard.html`, `fleet.js`, `orchestrators.js`,
 `fleet.css`) is ported 1:1 to React 18 + TypeScript, built with Vite. Nothing is redesigned: every id, class, text,
 style, API call, poll interval, localStorage key and keyboard shortcut stays as it is.
