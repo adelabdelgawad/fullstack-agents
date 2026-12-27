@@ -606,6 +606,46 @@ class WhoseWordsTests(ControlsTestCase):
         rid = self.capture(f"{handoff}{part}{self.WORDS}")
         self.assertTrue(self.call("lift", "--id", control, "--request", rid, "--quote", self.WORDS)["lifted"])
 
+    PART = "\n\nUser message:\n"
+    # T3 0.1.18 prefixes that can quote an agent, each followed by the user's own message.
+    PREFIXES = ("You are in a side chat beside the main thread. Answer the user's questions; do not continue or redo the "
+                "main thread's task.\n\nMain thread activity since this side chat's starting point:\n- Assistant: ",
+                "Note: T3 Code stopped your previous turn because of a server error, not because of the user.\n\n"
+                "The preceding assistant response in this thread came from a separate scheduled run.\n",
+                "Note: Stop on this thread also stopped these delegated tasks before they finished:\n- ",
+                "Note: the T3 server restarted, and this background work was lost:\n- ")
+
+    def test_a_t3_prefix_proves_only_the_message_after_it(self):
+        control = self.hold()
+        for prefix in self.PREFIXES:
+            with self.subTest(prefix=prefix[:40]):
+                rid = self.capture(f"{prefix}{self.WORDS}{self.PART}What is the status of {prefix[:9]}?")
+                self.assertIn("does not occur", self.lift_fails(control, rid))
+                self.assertEqual(coordination_log.possible_words(f"{prefix}x{self.PART}hello"), "hello")
+                self.assertEqual(coordination_log.own_words(f"{prefix}x{self.PART}{self.WORDS}"), self.WORDS)
+        for text in (f"An unknown prefix {self.WORDS}{self.PART}hello", f"See {self.MACHINE[0]}x{self.PART}{self.WORDS}"):
+            self.assertEqual(coordination_log.own_words(text), "")
+
+    def test_a_named_tag_without_an_end_hides_no_hold(self):
+        for number, tag in enumerate(("<cross-session-message>", '<agent-message from="x">'), 1):
+            text = f"The {tag} tag is parsed wrong. Do not deploy it."
+            rid = self.capture(text)
+            self.assertEqual(rid, f"R{number}")
+            self.assertIn("Do not deploy it.", coordination_log.possible_words(text))
+            self.assertNotIn("deploy", coordination_log.own_words(text))
+        self.assertIsNone(self.capture(f'<agent-message from="x">\n{self.WORDS}'))
+
+    def test_a_machine_text_pasted_inside_a_line_proves_nothing(self):
+        for lead in ("Look at this: ", "- ", "> "):
+            self.assertNotIn(self.WORDS, coordination_log.own_words(f"{lead}{self.MACHINE[0]}{self.WORDS}"))
+
+    def test_an_oversized_hold_between_peer_messages_can_be_set_and_never_lifts(self):
+        control = self.hold()
+        peer = f'<cross-session-message from="x">{"x" * 70000}</cross-session-message>'
+        rid = self.capture(f"{peer} Do not deploy it. {peer}")
+        self.call("set", "--kind", "deploy_hold", "--scope", "project", "--request", rid, "--quote", "Do not deploy it.")
+        self.assertIn("does not occur", self.lift_fails(control, self.capture(f"{peer} {self.WORDS} {peer}")))
+
     def test_a_steer_joined_to_a_machine_text_proves_only_the_users_own_part(self):
         child = self.MACHINE[0] + self.WORDS
         for joint in ("\n\n", "\n"):

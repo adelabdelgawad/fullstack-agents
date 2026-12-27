@@ -215,8 +215,15 @@ class Delivery(unittest.TestCase):
                 submit(form("child", brief.replace("audit", "test")), "rollout-child", "ROUTE: audit or ROUTE: review")
                 submit(form("child", "Implement the retry fix")[:-1] + form("child", brief), "rollout-child", "T3 review child")
                 submit(form("lead", brief), "rollout-lead", "independent reviewer")
-                submit(form("child", "# AGENTS.md instructions for /repo\n\nrules")[:-1] + form("child", brief), "rollout-child")
+                rules = form("child", "# AGENTS.md instructions for /repo\n\nrules")[:-1] + form("child", brief)
+                submit(rules, "rollout-child", None if form is codex else "T3 review child")
                 submit(form("child", brief), "rollout-child")
+        image = {"type": "user", "sessionId": "child", "message": {"role": "user", "content": [{"type": "image"}]}}
+        submit([image, *claude("child", brief)], "rollout-child", "T3 review child")
+        result = {"type": "user", "sessionId": "child",
+                  "message": {"role": "user", "content": [{"type": "tool_result", "content": "x"}]}}
+        submit([result, *claude("child", brief)], "rollout-child")
+
 
 
 if __name__ == "__main__":

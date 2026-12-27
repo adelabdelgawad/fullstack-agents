@@ -25,14 +25,19 @@ MACHINE = (
     r"|Continue where you left off\. Your last turn was cut short|Handoff succeeded\. You're in the new worktree\."
     r"|Your steer to thread \S+ may not have been delivered|Background task completed\.\s*\Z)")
 NOT_THE_USER = re.compile(r"\s*" + MACHINE)
-MACHINE_PART = re.compile(r"\n[ \t]*" + MACHINE)
-CONTEXT = re.compile(r"\s*(?:Context handoff \([\w /,]+\)(?::\n|\. \d+ handoff records)"
-                     r"|The preceding assistant response in this thread came from a separate scheduled run\.)")
+MACHINE_PART = re.compile(MACHINE)
+# What T3 Code puts before the user's own message; an agent may have written parts of it.
+PREAMBLE = re.compile(r"\s*(?:Context handoff \([\w /,]+\)(?::\n|\. \d+ handoff records)"
+                      r"|The preceding assistant response in this thread came from a separate scheduled run\."
+                      r"|You are in a side chat beside the main thread\."
+                      r"|Note: (?:the T3 server restarted|the agent runtime process exited), and this background work "
+                      r"|Note: Stop on this thread also stopped |Note: T3 Code stopped your previous turn )")
 USER_PART = "\n\nUser message:\n"
 OPENING = re.compile(r"<(?:cross-session|agent)-message\b")
 CLOSING = r"</(?:cross-session|agent)-message>"
 WHOLE_ENVELOPES = re.compile(OPENING.pattern + ".*" + CLOSING, re.DOTALL)
-EACH_ENVELOPE = re.compile(OPENING.pattern + r".*?(?:" + CLOSING + r"|\Z)", re.DOTALL)
+EACH_ENVELOPE = re.compile(OPENING.pattern + r".*?" + CLOSING, re.DOTALL)
+UNCLOSED_ENVELOPE = re.compile(r"\s*" + OPENING.pattern + r"\s+\w+=")
 REPLY = "<send_user_message_question_reply>"
 
 
@@ -49,8 +54,8 @@ def _answers(text):
 
 def own_words(text, truncated=False):
     """STRICT: only text that is certainly the user's, for proof. Whatever another author could have written is dropped."""
-    if CONTEXT.match(text):
-        if truncated or text.count(USER_PART) != 1:
+    if USER_PART in text or PREAMBLE.match(text):
+        if truncated or text.count(USER_PART) != 1 or not PREAMBLE.match(text):
             return ""
         text = text.partition(USER_PART)[2]
     if NOT_THE_USER.match(text):
@@ -68,11 +73,11 @@ def own_words(text, truncated=False):
 
 def possible_words(text):
     """LENIENT: all text that may be the user's, for a hold or a pause, where missing his words is the worse error."""
-    if CONTEXT.match(text):
-        text = text.partition(USER_PART)[2]
-    if NOT_THE_USER.match(text):
-        text = text.partition(USER_PART)[2]
-    return _answers(text) or EACH_ENVELOPE.sub(" ", text)
+    for machine in (PREAMBLE, NOT_THE_USER):
+        if machine.match(text):
+            text = text.partition(USER_PART)[2]
+    text = _answers(text) or EACH_ENVELOPE.sub(" ", text)
+    return "" if UNCLOSED_ENVELOPE.match(text) else text
 
 
 def _is_worker_brief(text):

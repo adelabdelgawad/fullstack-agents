@@ -77,7 +77,7 @@ continue the authorized request without repeating the handoff.
 - Edit a coherent change directly within the project's enforced budget. Preserve enforced write allowlists and explicit
   project restrictions; other file budgets are sizing guidance, not approval gates.
 - Fix compiler, lint and test failures as a batch, then run the affected checks once. Measure a failing or timing-out
-  check (state, logs, timings) before rerunning it.
+  check (state, logs, timings) before rerunning it, and rerun it at most once without new evidence.
 - Format only the files you changed, unless the project declares its tree format-clean.
 - Keep full logs on disk. Return summaries, precise citations and failing lines.
 - One focused Claude audit per completed deliverable; re-audit only a repair or new evidence.
@@ -88,7 +88,8 @@ continue the authorized request without repeating the handoff.
 
 Skills use `$fullstack-agents-<name>` or normal skill selection; there is no Claude `Skill` tool. Relative `references/`
 and `scripts/` paths resolve beside that skill; bundle paths (`skills/`, `agents/`, `scripts/`) resolve from this bundle,
-not from the application root. If a custom role is unavailable, give its guide to a built-in Codex worker.
+not from the application root. If a custom role is unavailable, give its guide to a built-in Codex worker
+and never install project configuration silently. A hook does not prove that a skill was read.
 
 Lifecycle hooks inject this guide and give per-file lint feedback once trusted in `/hooks`. They do not police shell
 writes, so explicit validation and audit remain required. Run checks from detected service roots, using project scripts

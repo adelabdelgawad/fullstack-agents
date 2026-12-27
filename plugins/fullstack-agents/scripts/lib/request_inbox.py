@@ -93,8 +93,9 @@ def capture(hook):
     if coordination_log.is_notification(text):
         return None
     oversized = len(text.encode("utf-8")) > CAP_BYTES
-    # The head of an oversized text may be all handoff or peer text, so the user's own words are kept instead.
-    capped = _cap(coordination_log.own_words(text).strip() or text) if oversized else text
+    # The head of an oversized text may be all handoff or peer text, so the user's words are kept instead.
+    certain = coordination_log.own_words(text).strip()
+    capped = _cap(certain or coordination_log.possible_words(text).strip()) if oversized else text
     digest = _digest(capped)
     host_id = hook.get("prompt_id")
     host_id = host_id if isinstance(host_id, str) and host_id else None
@@ -110,6 +111,7 @@ def capture(hook):
             fields = {"id": rid, "text": capped, "text_sha256": digest, "host_id": host_id}
             if oversized:
                 fields["truncated"] = True
+                fields["uncertain"] = not certain
             if host_id is not None and _mid_turn(events, session, host_id):
                 fields["mid_turn"] = True
             coordination_log.append_locked(path, session, "request.received", **fields)
@@ -125,7 +127,8 @@ def _fold(events):
     return {event["id"]: {"id": event["id"], "seq": event.get("seq"), "session": event.get("session"),
                           "at": event.get("at"), "text": event.get("text", ""),
                           "text_sha256": event.get("text_sha256"), "host_id": event.get("host_id"),
-                          "mid_turn": bool(event.get("mid_turn")), "truncated": bool(event.get("truncated"))}
+                          "mid_turn": bool(event.get("mid_turn")), "truncated": bool(event.get("truncated")),
+                          "uncertain": bool(event.get("uncertain"))}
             for event in events if event.get("type") == "request.received" and isinstance(event.get("id"), str)}
 
 
@@ -133,7 +136,8 @@ def user_prompts(events):
     """Requests the user wrote, by id in log order; `own` is the part that proves his words. Earlier releases also
     logged host, agent and peer messages."""
     entries = sorted(_fold(events).values(), key=lambda entry: entry["seq"])
-    return {entry["id"]: {**entry, "own": coordination_log.own_words(entry["text"], entry["truncated"])}
+    return {entry["id"]: {**entry, "own": "" if entry["uncertain"] else
+                          coordination_log.own_words(entry["text"], entry["truncated"])}
             for entry in entries if not coordination_log.is_notification(entry["text"])}
 
 

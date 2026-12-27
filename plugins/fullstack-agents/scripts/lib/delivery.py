@@ -205,13 +205,18 @@ def _message_text(content):
     return "\n".join(part["text"] for part in parts if isinstance(part, dict) and isinstance(part.get("text"), str))
 
 
+def _only_tool_results(content):
+    return isinstance(content, list) and all(isinstance(part, dict) and part.get("type") == "tool_result"
+                                             for part in content)
+
+
 AGENT_BRIEF = "[T3 Code: the agent in T3 thread"
 HOST_CONTEXT = ("# AGENTS.md instructions", "<environment_context>", "<user_instructions>")
 
 
 def t3_child(rows):
     """(session id, first real user message, last answer) of a T3 child, from its Claude or Codex transcript."""
-    child, brief, answer = "", "", ""
+    child, brief, answer = "", None, ""
     for row in rows:
         payload = row.get("payload") or {}
         if row.get("type") == "session_meta":
@@ -220,11 +225,13 @@ def t3_child(rows):
             child = row.get("sessionId") or child
         message = payload if payload.get("type") == "message" else row.get("message") or {}
         said = _message_text(message.get("content")) if not row.get("isSidechain") else ""
-        if message.get("role") == "user" and not brief and not row.get("isMeta") and not said.startswith(HOST_CONTEXT):
+        host = row.get("isSidechain") or row.get("isMeta") or _only_tool_results(message.get("content")) \
+            or (message is payload and said.startswith(HOST_CONTEXT))
+        if message.get("role") == "user" and brief is None and not host:
             brief = said.strip()
         elif message.get("role") == "assistant" and said.strip():
             answer = said
-    return child, brief, answer
+    return child, brief or "", answer
 
 
 def t3_review(path, current, sessions):
@@ -347,6 +354,12 @@ def claims_completion(message):
     text = re.sub(r"[*#_\x60]", "", text).strip()
     # A progress count ("Completed tasks: 3 / 64") reports progress; it never claims the work is finished.
     text = re.sub(r"(?im)^[^\w\n]*(?:completed|done|finished) tasks?\s*[:=]?\s*\d+\s*(?:/|of)\s*\d+.*$", "", text)
+    # A heading over a list of finished steps ("Done while waiting") names a period, not the whole work.
+    text = re.sub(r"(?im)^[^\w\n]*(?:completed|done|finished) (?:so far|meanwhile|in the meantime|while (?:waiting|you|the)\b"
+                  r"|(?:this|in this) (?:turn|session|step)\b|since (?:(?:the|my|our|your) )?(?:last|previous|handover|"
+                  r"handoff|update|report|checkpoint|restart)\b)[^.!?;,\n]{0,40}:?[ \t]*$", "", text)
+    if re.search(r"(?i)(?:^|\n)\W*(?:waiting on|blocked|paused): .*\Z", text):
+        text = re.sub(r"(?im)^[^\w\n]*(?:completed|done|finished):?[ \t]*$(?=\n+[ \t]*(?:-|\d+\.) )", "", text)
     return bool(re.search(
         r"(?im)\bm\d+\s*[-–]\s*m\d+ (?:implemented and committed|complete[d]?)\b|"
         r"^(?:I(?: have|['’]ve)? (?:completed|finished)\b|all .*? (?:are |were )?(?:complete[d]?|done)$)|"
