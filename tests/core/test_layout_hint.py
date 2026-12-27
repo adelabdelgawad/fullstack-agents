@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import sys
 import unittest
@@ -21,13 +22,17 @@ class LayoutHintTests(unittest.TestCase):
             self.assertIsNone(layout_hint.decode(prompt), prompt)
 
     def test_hook_blocks_with_the_meant_command(self):
-        def run(prompt):
+        base = {k: v for k, v in os.environ.items() if k != "T3CODE_THREAD_ID"}
+
+        def run(prompt, **env):
             return subprocess.run(["bash", str(PLUGIN / "hooks/layout-hint")], input=json.dumps({"prompt": prompt}),
+                                  env={**base, **env},
                                   capture_output=True, text=True, timeout=10, check=False).stdout
         out = json.loads(run("ظؤخحغ"))
         self.assertEqual(out["decision"], "block")
         self.assertIn("/copy", out["reason"])
         self.assertEqual(run("مساء النور"), "")
+        self.assertEqual(run("ظؤخحغ", T3CODE_THREAD_ID="t1"), "")
 
 
 if __name__ == "__main__":

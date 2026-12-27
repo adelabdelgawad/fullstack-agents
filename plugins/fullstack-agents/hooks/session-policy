@@ -21,8 +21,10 @@ if ! policy_name=$("$PYTHON_BIN" -I "${PLUGIN_ROOT}/scripts/lib/team_conf.py" ge
 elif [ -z "$policy_name" ]; then
     exit 0
 elif [ -f "${PLUGIN_ROOT}/policies/${policy_name}.md" ]; then
+    profile=$(cat "${PLUGIN_ROOT}/policies/${policy_name}.md")
+    worker_mode && profile="${profile%%$'\n## Lead'*}"
     text="**Policy profile ${policy_name}:**
-$(cat "${PLUGIN_ROOT}/policies/${policy_name}.md")"
+${profile}"
 else
     text="WARNING: policy_profile=${policy_name} is set but plugins/fullstack-agents/policies/${policy_name}.md does not exist."
 fi

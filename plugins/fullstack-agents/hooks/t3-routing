@@ -1,3 +1,4 @@
 #!/usr/bin/env bash
 [ -n "${T3CODE_THREAD_ID:-}" ] || exit 0
+case "${FSA_ROLE:-}" in worker|implementer) exit 0 ;; esac
 exec python3 -I "$(dirname "$0")/../scripts/lib/t3_routing.py" hook

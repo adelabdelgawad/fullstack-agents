@@ -4,7 +4,7 @@ gate="$(cd "$(dirname "$0")" && pwd)/worker-gate"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export HOME="$tmp"
-unset FSA_INPROCESS_AGENTS CLAUDE_PROJECT_DIR
+unset T3CODE_THREAD_ID FSA_INPROCESS_AGENTS CLAUDE_PROJECT_DIR
 repo="$tmp/test repo"
 mkdir -p "$repo/.claude"
 git -C "$repo" init -q
@@ -29,6 +29,7 @@ for kind in fullstack-agents:{bounded-extractor,diff-reviewer,web-researcher} cl
   check 0 "$kind"
 done
 FSA_INPROCESS_AGENTS=1 check 0 Explore
+T3CODE_THREAD_ID=t1 check 0 general-purpose
 echo worker_sessions=off > "$repo/.claude/fsa-team.conf"
 check 0 Explore
 echo worker_sessions=invalid > "$repo/.claude/fsa-team.conf"

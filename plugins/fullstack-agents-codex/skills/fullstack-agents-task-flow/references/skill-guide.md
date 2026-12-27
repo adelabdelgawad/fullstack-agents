@@ -1,12 +1,11 @@
 # Agent task flow
 
-Operating flow for a repository where Codex (the lead, pinned to the configured Codex model) orchestrates — it plans and reviews — and a
-headless Codex the configured Codex model implements (the plugin's `scripts/codex-task.sh`, model
-`FSA_CLAUDE_MODEL_IMPLEMENT`). Grok through opencode (`grok`) and Codex (`codex`) are the
-alternatives. When the user asks for another engine, for one task or for the rest of the session,
-put `IMPLEMENTER: grok` (or `codex`) in every brief it covers; the brief line wins over `FSA_IMPLEMENTER`, which only a
-user's environment sets, because the lead's shell state does not persist between calls. Every engine reads the same `CLAUDE.md`, `AGENTS.md` and `.claude/rules/`, so both sides work
-to one set of project conventions.
+Operating flow for a repository where the lead plans and reviews and an implementer supplies the labour. In T3 the
+`/fsa` routing table names the engine and model of every role. Outside T3 the headless implementer is
+`scripts/codex-task.sh`: Codex by default, Codex the configured Codex model or Grok through opencode (`grok`) as alternatives. When the
+user asks for another engine, put `IMPLEMENTER: grok` (or `claude`) in every brief it covers; the brief line wins over
+`FSA_IMPLEMENTER`, because the lead's shell state does not persist between calls. Every engine reads the same
+`CLAUDE.md`, `AGENTS.md` and `.claude/rules/`, so both sides work to one set of project conventions.
 Everything above **Project bindings** is project-independent; the bindings come from the project.
 
 ## Roles
@@ -16,16 +15,14 @@ Everything above **Project bindings** is project-independent; the bindings come 
 | 1. Investigate | Orchestrator | Lane skill loaded first; for latency, server vs client time measured first. Then root cause with `file:line`, the command/event path, minimal fix shape |
 | 2. Plan | Orchestrator (saved plan first; no extra user approval for authorized work) | ≤ 40 lines: outcome, files with `file:line`, minimum test set, verification commands, deploy class, risks |
 | 3. Implement | Codex by default | Source changes, repairs and first drafts |
-| 4. Audit | Orchestrator (the configured Codex model) | Review the diff against the brief and architecture docs. Check accessibility on UI diffs. Read the saved test logs and cite evidence for each `ACCEPTANCE:` item. Use `diff-reviewer` for extra evidence when warranted. |
+| 4. Audit | Orchestrator | Review the diff against the brief and architecture docs. Check accessibility on UI diffs. Read the saved test logs and cite evidence for each `ACCEPTANCE:` item. Use `diff-reviewer` for extra evidence when warranted. |
 | 5. Loop | Orchestrator | Re-brief with raw output; after two failed repairs of one approach, find the root cause and change the approach; record a blocker only when progress is genuinely prevented |
 
-the configured Codex model owns the plan, briefs, review, verification and conclusion. Start with one grep.
-Send delegated triage scans to Codex (`codex-task.sh investigate`). Use
-`fullstack-agents-bounded-extractor` if Codex is unavailable.
-Run a short scoped batch directly. For longer checks use one test-runner per verification group
-(`scripts/fsa-worker run --role test-runner`, the configured Codex model), exact `COMMANDS:` and a `LOGS:` directory. Include database tests
-through the project's test script. the configured Codex model reads the summary and failure lines from the saved logs.
-A single quick compile or lint check may stay inline in Bash.
+The lead owns the plan, briefs, review, verification and conclusion. Start with one grep.
+Standalone triage scans go to Codex (`codex-task.sh investigate`), or to `fullstack-agents-bounded-extractor` when
+Codex is unavailable. Run a short scoped check batch directly. For longer checks use one test-runner per verification
+group (the T3 test target, or `scripts/fsa-worker run --role test-runner`), exact `COMMANDS:` and a `LOGS:` directory.
+Include database tests through the project's test script. The lead reads the summary and failure lines from the logs.
 
 ## The size threshold
 
@@ -191,13 +188,12 @@ independent units: the test binaries are already built, so new edits no longer r
 
 ## Visible workers (worker sessions)
 
-Delegated labour never runs inside the lead's process. Inside herdr (`HERDR_ENV=1`) each worker
-opens its own tab in a workspace named for the lead's session; outside herdr it runs headless.
-Either way it is its own session, with its own id, scope card (`role: worker`, never routed to
-by the CTO) and entry in the dashboard sessions list. `--headless` or `FSA_WORKER_VISIBLE=0` hides it.
+Outside T3 only; in T3 a delegate is a child task of the thread. Inside herdr (`HERDR_ENV=1`) each worker opens its own
+tab in a workspace named for the lead's session; outside herdr it runs headless, as its own session.
+`--headless` or `FSA_WORKER_VISIBLE=0` hides it.
 
 - **Implementer and scans.** `scripts/codex-task.sh investigate|implement <brief>`; `--herdr`
-  is now the default inside herdr. The brief, snapshot and result file are as before.
+  is the default inside herdr. The brief, snapshot and result file are as before.
 - **Test runs and other labour.** `scripts/fsa-worker run --role test-runner|generic|<agent>
   --prompt-file <file>` from Bash with `run_in_background`; it prints the session id, pane, log
   and the worker's final answer when it exits. Only `bounded-extractor`, `diff-reviewer` and
@@ -228,8 +224,7 @@ Any observed change (a new file, a growing session record, a live engine step) d
 Stop the run by its **engine process** (the child whose working
 directory is the worktree), not only the wrapper script: a surviving child can wake later and
 overwrite files a re-dispatched run wrote. Sending SIGTERM to `codex-task.sh` does this for the runner's process group and every
-process carrying `FSA_RUN_ID`, and records `cancelled` with the touched paths. A second hang goes to the user, not a silent retry; tell any peer session
-waiting on the result (`team-board send --to <session> --act inform`).
+process carrying `FSA_RUN_ID`, and records `cancelled` with the touched paths. A second hang goes to the user, not a silent retry; tell any session waiting on the result.
 
 A run ends in one recorded state in `<run>.result.json`: `succeeded`, `engine_failed`, `invalid_output`, `scope_violation`,
 `no_changes` or `cancelled`. `succeeded` means the engine finished with a valid, in-scope result; it is never acceptance. With
@@ -322,7 +317,7 @@ it. Take the cheapest rung that answers the question:
    If Codex is unavailable, use `fullstack-agents-bounded-extractor` (the configured Codex model).
    Grok investigation is opt-in (`FSA_IMPLEMENTER=grok FSA_GROK_INVESTIGATE=1`).
 
-**Code map (opt-in: `code_map=on` in `.claude/fsa-team.conf`).** On a full-path cross-layer or impact question, after grep,
+**Code map (opt-in: `code_map=on` in `.claude/fsa-team.conf`).** On a complex cross-layer or impact question, after grep,
 run the plugin's `scripts/lib/code_map.py` (the Codex bundle ships it as `scripts/code_map.py`) from the project root:
 `python3 <plugin>/scripts/lib/code_map.py --seed <route|env key|table|task> [--seed ...]`. It refreshes a per-worktree
 index outside the tree and prints at most 40 rows of `kind | key | from | to | relation | provenance | fresh`. It joins
@@ -348,47 +343,9 @@ the whole log. Deny agent reads of dependency, build and archive directories.
 Batch test execution at the integration boundary — one run per workspace, never per edit or per
 task. Write the cases as you go; run them once.
 
-Execution after a large investigation re-reads all of it on every call. On a full-path task the `context-handoff` hook
+Execution after a large investigation re-reads all of it on every call. On a complex task the `context-handoff` hook
 gives `PLAN-HANDOFF:` on the first edit once context passes 100k; hand over then, with the fixed plan in the resume
 plan, unless the user still has to approve that plan.
-
-## Reporting the phase
-
-The dashboard shows the user where each task stands, and only the lead knows four of its phases.
-Declare each one the moment it starts, with the plugin's `scripts/team-board`:
-
-| When | Command |
-|---|---|
-| Intake, and again once the task's worktree exists | `team-board phase investigate --worktree <path>` |
-| The plan or first brief is written | `team-board phase plan` |
-| An implementer run returns and the audit begins | `team-board phase audit` |
-| The result goes back to the user (report, question or merge decision) | `team-board phase review --note "<one line>"` |
-| The task is finished: answered with nothing left to do | `team-board phase complete --note "<one line>"` (refused while the bound ledger has open work; the card moves to Done until the session's next working turn) |
-
-Two transitions are automatic (`hooks/auto-phase`): a successful `git push` from the remote's default
-branch (or a branch in `FSA_DONE_BRANCHES`) declares `review` (a push never establishes completion), and the user's next real prompt after
-`review` or `complete` declares `investigate`. Plan, Build and Review are derived by the dashboard from
-briefs, implementer runs and edits; declare them explicitly when no brief or run exists.
-
-A reply that needs the user to approve, decide, answer or act: with a v2 ledger, `fsa-task block --kind user --text
-"<exact question>" --why "<what it blocks>"` (the dashboard shows it); otherwise the `reply-classify` hook marks it
-(`team-board wait "<need>"` yourself only when `FSA_WAIT_CLASSIFIER=off`).
-
-The card also shows the lead's own steps, so the user can follow investigation, design and
-planning work that no implementer run records. At intake, list the task's steps in plain words
-(3–8, each one outcome the user would recognise, e.g. "Find where the dashboard builds the task
-list"), then keep them current:
-
-| When | Command |
-|---|---|
-| Intake (replace the list whenever the plan changes; matching texts keep their state) | `team-board steps set "<step>" "<step>" …` |
-| A step starts | `team-board steps active <n>` |
-| A step ends | `team-board steps done <n> --note "<what it found or produced>"` |
-| A step is dropped / a new one appears | `team-board steps skipped <n>` / `team-board steps add "<step>"` |
-
-Implement, Rework, Merged, Deploying and Deployed come from run files, git and the board's
-deploy lock and note; never declare them. The command never blocks, but on its own it costs a model call that
-re-reads the whole context: chain it onto the next command you run anyway (`team-board phase audit && git diff …`).
 
 ## Working alongside other sessions
 
@@ -436,7 +393,7 @@ A binding the project leaves unset means that route is unavailable, not that a d
 | Binding | Value |
 |---|---|
 | Orchestrator | `fullstack-agents-fullstack-agent` as session lead (activated by the plugin) |
-| Implementer | *(In T3 the `/fsa` routing table alone sets engine and model. Elsewhere `scripts/codex-task.sh` runs Codex by default. The brief's `IMPLEMENTER:` takes precedence over session settings, then `FSA_IMPLEMENTER`. Select Codex the configured Codex model with `FSA_IMPLEMENTER=claude` or `/fullstack-agents-implementer claude`. A new session copies the CTO default. Session settings also carry engine models and the Grok scan switch. The Office edits only the implementer and subagent models.)* |
+| Implementer | *(In T3 the `/fsa` routing table alone sets engine and model. Elsewhere `scripts/codex-task.sh` runs Codex by default. The brief's `IMPLEMENTER:` takes precedence over session settings, then `FSA_IMPLEMENTER`. Select Codex the configured Codex model with `FSA_IMPLEMENTER=claude` or `/fullstack-agents-implementer claude`. A new session copies the saved default. Session settings also carry engine models and the Grok scan switch.)* |
 | Wide read-only scan | *(Use `codex-task.sh investigate` (Codex) by default. If Codex is unavailable, use `fullstack-agents-bounded-extractor`. Use Grok only with `FSA_IMPLEMENTER=grok FSA_GROK_INVESTIGATE=1`. Each scan needs a `FILES:` block and a `REPORT:` line.)* |
 | Bounded extraction | `fullstack-agents-bounded-extractor` — narrowed file list, mechanical only |
 | Read guard | *(hook refusing unranged dumps of gated files)* |

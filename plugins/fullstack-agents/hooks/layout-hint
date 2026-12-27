@@ -1,3 +1,4 @@
 #!/usr/bin/env bash
 # layout-hint (UserPromptSubmit): a slash command typed with the Arabic keyboard layout is stopped with the command it meant.
+[ -n "${T3CODE_THREAD_ID:-}" ] && exit 0
 exec python3 -I "$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)/../scripts/lib/layout_hint.py"

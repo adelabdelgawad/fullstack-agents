@@ -3,6 +3,7 @@
 set -uo pipefail
 
 source "$(dirname "$0")/lib.sh"
+worker_mode && exit 0
 
 HOOK_INPUT="$(cat)"
 case "$HOOK_INPUT" in *"SYSTEM NOTIFICATION - NOT USER INPUT"*|*"<task-notification>"*) exit 0 ;; esac
@@ -11,7 +12,7 @@ case "$HOOK_INPUT" in *"SYSTEM NOTIFICATION - NOT USER INPUT"*|*"<task-notificat
 mapfile -t ROUTE < <(printf '%s' "$HOOK_INPUT" | python3 -I "$(dirname "$0")/../scripts/lib/route.py" classify --lines 2>/dev/null)
 [ "${#ROUTE[@]}" -ge 7 ] || exit 0
 intent="${ROUTE[0]}"; lane="${ROUTE[1]}"; prohibited="${ROUTE[2]}"; words="${ROUTE[3]}"
-session_id="${ROUTE[5]}"; transcript_path="${ROUTE[6]}"
+session_id="${ROUTE[5]}"; transcript_path="${ROUTE[6]}"; paths="${ROUTE[7]:-}"
 [ "${words:-0}" -gt 0 ] || exit 0
 
 skill_loaded() { session_has_skill "$transcript_path" "fullstack-agents:$1"; }
@@ -27,6 +28,22 @@ lane_core_skill() {
 # Routing: FSA_ROUTER=auto (default) classifies by clause and calls the Haiku router only when nothing matched and
 # the prompt has at least FSA_ROUTER_MIN_WORDS words; FSA_ROUTER=haiku always calls Haiku (about 5 s per prompt);
 # FSA_ROUTER=regex never does.
+# Existing repository paths named by the request decide the lane skills exactly; words only guess them.
+path_skills=""
+if [ -n "$paths" ]; then
+    root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+    path_skills=$(for p in $paths; do p="${p#"$root"/}"; [ -f "$root/$p" ] && printf '%s\n' "$p"; done |
+        python3 -I "$(dirname "$0")/../scripts/fsa-skill-map" --root "$root" 2>/dev/null | paste -sd, - | sed 's/,/, /g')
+    if [ -z "$lane" ]; then
+        case "$path_skills" in
+            rust-*)                             lane=rust ;;
+            nextjs*|data-table*|fetch-*)        lane=frontend ;;
+            fastapi*|celery*|websocket*)        lane=python ;;
+            docker*)                            lane=infra ;;
+        esac
+    fi
+fi
+
 router="${FSA_ROUTER:-auto}"
 routed=""
 if [ "$router" = "haiku" ]; then
@@ -55,7 +72,7 @@ case "$intent" in
     implement)   skills="task-flow (size threshold decides direct edit or delegation), senior-engineer" ;;
     review)      skills="task-flow (Audit), review" ;;
     investigate+implement) skills="task-flow (Investigate first: establish the cause before any change; then the size threshold decides direct edit or delegation), debug" ;;
-    question)    skills="none required: answer from the source (grep and bounded reads); load task-flow only if the answer needs an investigation or a change; if it needs any tool call, record it on the Workflow pane first (ledger row or TaskCreate) and close it when answered" ;;
+    question)    skills="none required: answer from the source (grep and bounded reads); load task-flow only if the answer needs an investigation or a change" ;;
     research)    skills="none required: delegate web sources to fullstack-agents:web-researcher (no FILES: block needed) and repository facts to grep; load task-flow only when the research turns into a change" ;;
     deploy)      skills="task-flow (deploy class), the project's deploy rules in CLAUDE.md" ;;
     *)           skills="the lane skill for the code in question" ;;
@@ -68,7 +85,8 @@ case "$lane" in
     frontend) lane_skills="nextjs (read references/data-freshness.md + client-performance.md for tables, fetching, mutations, filters, live data or navigation; live-updates.md for streams), data-table for list pages, fetch-architecture for the fetch layer" ;;
     *)        lane_skills="" ;;
 esac
-[ "$intent" = "performance" ] && [ "$lane" != "rust" ] && [ "$lane" != "python" ] && [ "$lane" != "infra" ] \
+[ -n "$path_skills" ] && lane_skills="${path_skills} (from the paths in the prompt)"
+[ -z "$path_skills" ] && [ "$intent" = "performance" ] && [ "$lane" != "rust" ] && [ "$lane" != "python" ] && [ "$lane" != "infra" ] \
     && project_has_lane frontend && lane_skills="nextjs (read references/client-performance.md, data-freshness.md; live-updates.md for streams), data-table for list pages"
 
 line="[fullstack-agents] intent: ${intent:-general}, lane: ${lane:-any} -> invoke via the Skill tool (fullstack-agents:*): ${skills}"

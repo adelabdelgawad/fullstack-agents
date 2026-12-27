@@ -4,6 +4,7 @@ set -uo pipefail
 
 hook="$(cd "$(dirname "$0")" && pwd)/prompt-scan"
 export FSA_ROUTER=regex
+unset FSA_ROLE FSA_IMPLEMENTER_RUN
 fail=0
 # Lane nags only apply inside a project of that lane: run from a stub Next.js + Rust + Docker repo.
 proj="$(mktemp -d)"
@@ -126,6 +127,20 @@ expect "Rename old_name to compute_base in app/a.py and update its callers in ap
 expect "fix the bug in src/worker.rs. do not deploy." "lane: rust"
 check "question skips Haiku in auto mode" "$([ "$(haiku_used auto 'what does the edit budget gate count in this repository?')" = 0 ] && echo 1 || echo 0)"
 check "research skips Haiku in auto mode" "$([ "$(haiku_used auto 'research online how other plugins size their hook output')" = 0 ] && echo 1 || echo 0)"
+
+# Named paths choose the lane skills exactly, and a requested action is never reported as prohibited.
+mkdir -p "$proj/src/routes" "$proj/app/users"
+echo 'fn x() {}' > "$proj/src/routes/users.rs"; echo 'export {}' > "$proj/app/users/page.tsx"
+expect "change the limit in src/routes/users.rs" "lane: rust-correctness, rust-axum-api, rust-quality-gates, rust-nextjs-contract (from the paths in the prompt)"
+expect "tidy app/users/page.tsx" "lane: nextjs, data-table (from the paths in the prompt)"
+none_of "change the limit in src/routes/missing.rs" "from the paths in the prompt"
+expect "Implement and verify in isolation. No cutover. Do not change or update the live settings." "intent: implement"
+none_of "Implement and verify in isolation. No cutover. Do not change or update the live settings." "Prohibited"
+expect "verify the latest official release and implement the routing. No release or deploy." "Prohibited by the prompt (constraints, not intents): deploy"
+none_of "verify the latest official release and implement the routing. No release or deploy." "intent: deploy"
+none_of "explain each component of the rate limiter design" "lane: frontend"
+none_of "what does the edit budget gate count?" "TaskCreate"
+check "worker session -> silent" "$([ -z "$(FSA_ROLE=worker route_all "$fe" "$tmp/empty.jsonl")" ] && echo 1 || echo 0)"
 
 reject "change the campaign form label"
 reject "add a feature flag for exports"

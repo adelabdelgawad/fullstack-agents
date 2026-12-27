@@ -19,6 +19,13 @@ find_python() {
     return 1
 }
 
+# worker_mode: this session is a dispatched worker or implementer, so lead guidance does not apply to it.
+worker_mode() {
+    [ -n "${FSA_IMPLEMENTER_RUN:-}" ] && return 0
+    case "${FSA_ROLE:-}" in worker|implementer) return 0 ;; esac
+    return 1
+}
+
 # json_fields JSON_STRING FIELD_PATH...
 #   Read several dotted field paths with ONE interpreter start. Sets the array
 #   JSON_FIELDS, one element per path ("" when absent; booleans as true/false).

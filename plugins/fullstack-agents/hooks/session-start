@@ -9,6 +9,13 @@ PLUGIN_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 source "${SCRIPT_DIR}/lib.sh"
 
+if worker_mode; then
+    if [ -f AGENTS.md ] && ! grep -qx '@AGENTS.md' CLAUDE.md 2>/dev/null; then
+        printf '%s\n' "Read \`AGENTS.md\` before acting; it holds this repository's binding rules."
+    fi
+    exit 0
+fi
+
 # --- Read hook input (may be empty when invoked outside Claude Code) ---
 hook_input=""
 if [ ! -t 0 ]; then
@@ -106,7 +113,11 @@ fi
 if [ -n "$PYTHON_BIN" ] && ! cc_hint=$("$PYTHON_BIN" -I "${PLUGIN_ROOT}/scripts/lib/claude_cli.py" 2>&1 >/dev/null); then
     essential="${essential}${nl}${nl}**Claude launcher missing:** ${cc_hint} Tell the user this before any audit, classifier or Claude worker run."
 fi
-essential="${essential}${nl}${nl}**Plugin scripts:** \`${PLUGIN_ROOT}/scripts\` — \`codex-task.sh\` (Codex dispatch, \`--herdr\` for a visible pane) \`herdr-watch.sh\` (live view of a background worker's transcript) and \`team-board\` (shared claims, locks and notes for the sessions on this repository). The policy profile, when the project sets one, arrives as a separate context block."
+if [ -n "${T3CODE_THREAD_ID:-}" ]; then
+    essential="${essential}${nl}${nl}**Plugin scripts:** \`${PLUGIN_ROOT}/scripts\`"
+else
+    essential="${essential}${nl}${nl}**Plugin scripts:** \`${PLUGIN_ROOT}/scripts\` — \`codex-task.sh\` (Codex dispatch, \`--herdr\` for a visible pane) \`herdr-watch.sh\` (live view of a background worker's transcript) and \`team-board\` (shared claims, locks and notes for the sessions on this repository). The policy profile, when the project sets one, arrives as a separate context block."
+fi
 
 session_context="$essential"
 

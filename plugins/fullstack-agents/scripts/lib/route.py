@@ -38,7 +38,7 @@ INTENTS = [  # most specific first; every pattern matches base forms only, so "c
 LANES = [
     ("rust", r"\brust\b|\bcargo\b|\baxum\b|\bsqlx\b|\bclippy\b|borrow checker|\blifetime|\btokio\b|\.rs\b"),
     ("python", r"\bfastapi\b|\bpydantic\b|\bsqlalchemy\b|\bcelery\b|\balembic\b|\bpython\b|\.py\b"),
-    ("frontend", r"next\.?js|\breact\b|\bcomponent|\.tsx?\b|\bfrontend\b|data.?table|\bpages?\b|\bui\b|nav ?bar|"
+    ("frontend", r"next\.?js|\breact\b|\.tsx?\b|\bfrontend\b|data.?table|\bpages?\b|\bui\b|nav ?bar|"
                  r"sidebar|skele?ton|\bbrowser\b|\bclick|eventsource|\bsse\b|router\.refresh|\bfacets?\b"),
     ("infra", r"\bdocker\b|\bcompose\b|\bnginx\b|\bssl\b|\bcontainer"),
 ]
@@ -119,6 +119,10 @@ def classify(prompt):
             m = re.search(pattern, lower)
             if m and not (negated and negated.start() < m.start()) and name not in lanes:
                 lanes.append(name)
+    if "deploy" in prohibited and len(found) > 1:
+        found = [name for name in found if name != "deploy"]
+    # An intent both requested and negated is scoped by its own words; only a deploy prohibition always stands.
+    prohibited = [name for name in prohibited if name == "deploy" or name not in found]
     stripped = request.strip()
     words = len(prompt.split())
     order = [name for name, _ in INTENTS]
@@ -132,7 +136,8 @@ def classify(prompt):
     if asks and not lanes and len(stripped.split()) <= 40 and intent in ("", "investigate", "review"):
         intent = "question"
     return {"intent": intent, "lane": lanes[0] if lanes else "", "prohibited": sorted(set(prohibited)),
-            "polish": needs_polish(prompt, intent), "words": words}
+            "polish": needs_polish(prompt, intent), "words": words,
+            "paths": [m.group(0).rstrip(".") for m in PATH_TOKEN.finditer(request)][:20]}
 
 
 def needs_polish(prompt, intent):
@@ -165,7 +170,8 @@ def main():
     if "--lines" in sys.argv:
         # One field per line for `mapfile` in the hooks; values never contain newlines.
         fields = [out["intent"], out["lane"], " ".join(out["prohibited"]), str(out["words"]),
-                  "1" if out["polish"] else "0", out["session_id"], out["transcript_path"]]
+                  "1" if out["polish"] else "0", out["session_id"], out["transcript_path"],
+                  " ".join(out["paths"])]
         print("\n".join(str(f).replace("\n", " ") for f in fields))
     else:
         print(json.dumps(out))

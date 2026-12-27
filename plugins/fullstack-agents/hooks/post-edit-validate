@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# PostToolUse hook (Write|Edit): fast per-file validation of edited Python files.
+# PostToolUse hook (Write|Edit): fast per-file validation of edited files.
 #
 # Exit 0  = pass, skip, or tooling unavailable (never break the session).
 # Exit 2  = lint violations found; stderr is fed back to Claude as blocking
 #           feedback so the violation is fixed immediately (this is the
 #           harness-enforced half of the generate→review→validate chain).
 #
-# TypeScript files are intentionally NOT checked here: tsc has no fast
-# single-file mode. Run whole-project `tsc --noEmit` manually before shipping.
+# TypeScript files get the project's own ESLint as advice, never as a block (FSA_SKIP_ESLINT=1 opts out). tsc has
+# no fast single-file mode: run whole-project `tsc --noEmit` before shipping.
 
 set -uo pipefail
 
@@ -62,6 +62,20 @@ format_rust() {
     rm -f "$formatted"
 }
 
+# Prints ESLint errors for one file from the nearest installed eslint; silent when clean, missing, slow or misconfigured.
+lint_typescript() {
+    local file dir output rc
+    file=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
+    dir=$(dirname "$file")
+    until [ -x "$dir/node_modules/.bin/eslint" ]; do
+        [ "$dir" = / ] && return 0
+        dir=$(dirname "$dir")
+    done
+    output=$(cd "$dir" && timeout "${FSA_ESLINT_TIMEOUT:-20}" node_modules/.bin/eslint "$file" 2>/dev/null)
+    rc=$?
+    [ "$rc" -eq 1 ] && printf '%s' "$output" | head -c 3000
+}
+
 file_path=$(json_get_field "tool_input.file_path" "$input")
 [ -n "$file_path" ] || exit 0
 
@@ -78,6 +92,14 @@ case "$file_path" in
             } >&2
             exit 2
         fi
+        ;;
+    *.ts|*.tsx)
+        [ "${FSA_SKIP_ESLINT:-0}" = 1 ] && exit 0
+        output=$(lint_typescript "$file_path")
+        [ -n "$output" ] && printf '%s' "[fullstack-agents] ESLint errors in the edited file:
+$output" | "$(find_python)" -I -c 'import json, sys
+print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": sys.stdin.read()}}))'
+        exit 0
         ;;
     *.rs)
         # Auto-format the edited Rust file in its crate's own edition (never block here). Run

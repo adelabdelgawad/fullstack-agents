@@ -1,6 +1,6 @@
 # Session task tracking
 
-For a multi-step implementation, maintain a dedicated Markdown task file in the repository the work changes (normally `docs/tasks/<task>.md`), even when the session runs from another checkout: plugin work started from a project directory is tracked in the plugin repository, and project work in the project. Pass that repository's root as `--root`; a root other than the session's cwd must be a git repository root. Keep its scope, acceptance criteria and evidence there. Register it to the actual lead session and original session working directory. A phase journal reports workflow activity; it does not replace the task list.
+For complex-tier work (`task-flow`, Three tiers), maintain a dedicated Markdown task file in the repository the work changes (normally `docs/tasks/<task>.md`), even when the session runs from another checkout: plugin work started from a project directory is tracked in the plugin repository, and project work in the project. Pass that repository's root as `--root`; a root other than the session's cwd must be a git repository root. Keep its scope, acceptance criteria and evidence there. Register it to the actual lead session and original session working directory. A phase journal reports workflow activity; it does not replace the task list.
 
 Use the bundled helper to initialize, bind or update the file. Codex runs `python3 scripts/tasks.py`; Claude runs `scripts/fsa-task` from its plugin. The examples below show the Codex form:
 
@@ -13,7 +13,7 @@ python3 scripts/tasks.py bind --root /absolute/project --file docs/tasks/example
 
 Codex phase reporting can bind the file with `scripts/phase.py --root /absolute/project --phase plan --tasks docs/tasks/example.md`. Once registered, every phase reads its current counts, and `complete` is refused while any task is pending, in_progress or blocked, or the registered file is invalid. No task is automatically marked done by a phase change.
 
-The helper defaults to `CODEX_THREAD_ID` or `CLAUDE_SESSION_ID`; pass `--session` when the lead ID is known and not exported. Do not invent a session ID. The registration lives outside the repository; the Markdown file stays versioned with the project. `FSA_TASKS_DIR` overrides the shared registry directory for tools and dashboard together.
+The helper defaults to `CODEX_THREAD_ID` or `CLAUDE_SESSION_ID`; pass `--session` when the lead ID is known and not exported. Do not invent a session ID. The registration lives outside the repository; the Markdown file stays versioned with the project. `FSA_TASKS_DIR` overrides the shared registry directory for the tools.
 
 The task table is bounded by `<!-- fsa:tasks:start -->` and `<!-- fsa:tasks:end -->`. `init` creates the **v2** format
 (below); `init --format legacy` and existing files use the **legacy** format. Existing four-column tables remain supported:
@@ -41,11 +41,7 @@ Task progress and active execution are separate. `in_progress` means unfinished 
 
 Use `set --owner NAME --activity DESCRIPTION --active-for SECONDS` to report current work. `--active-for 0` clears the lease; positive leases are limited to 1–300 seconds. Let the helper write Active until. On assignment, record the responsible owner and activity; leave queued work inactive until it starts. At start, set a short lease with the actual activity. Renew only while that work is occurring, updating Activity when it changes. Clear the lease with `--active-for 0` when a worker exits, work enters a waiting state, or a shell command completes. Record the waiting dependency or next action rather than renewing an idle lease. If verified work continues, start a new lease for that activity; do not infer activity from an unfinished status or mark a task done merely because its worker or command exited.
 
-Update the file when work starts, finishes, blocks or changes scope, including after worker results are verified. The dashboard rereads the file and displays a dedicated Tasks section with counts, per-task status and a link to the Markdown. It shows an error for an invalid or missing registered file; it never turns unreadable work into completion. Do not duplicate a manually maintained task list in phase summaries.
-
-After wiring a task file or changing dashboard support, verify the live session shows it and invite the user to check the dashboard UI. Do not claim a dashboard update based only on a file write.
-
-The dashboard renders task status as an icon with an accessible name and hover label. Owner/activity text stays visible; progress and expiring execution counts remain separate.
+Update the file when work starts, finishes, blocks or changes scope, including after worker results are verified. An invalid or missing registered file is an error, never completion. Do not duplicate a manually maintained task list in phase summaries.
 
 ## Delivery against the original request
 
@@ -173,7 +169,7 @@ another session's edit to a scoped file makes it stale. It cannot see a change m
 outside the declared scope (build caches, toolchains, databases, services, undeclared environment), or a change in the
 moment after the gate passes. The evidence identifies what was tested; it does not guarantee the result still holds.
 
-**Completion kinds.** `show` and the dashboard distinguish `done` with evidence, with baseline failures, and *unrecorded*
+**Completion kinds.** `show` distinguishes `done` with evidence, with baseline failures, and *unrecorded*
 (closed without passing the gate: before L2, or carried over by `upgrade`). The kind is stamped only when the gate passes
 and cleared on every reopen. A malformed evidence block never prevents a reasoned reopen (`set --status in_progress
 --reason …`): the block is left byte-for-byte for diagnosis and the log records `evidence_malformed`; completion and every
@@ -181,7 +177,7 @@ evidence command stay refused until the block is repaired. `show` and other stat
 
 **Compatibility.** Legacy files keep their behaviour; the only changes are duplicate-ID refusal and recovery no longer
 listing `skipped`/`canceled` rows as open. `fsa-task upgrade` converts a legacy file to v2 (every row a deliverable; nothing
-is inferred from IDs). Releases before v2 reject the v2 header: their dashboard shows an error and their Codex `phase.py`
+is inferred from IDs). Releases before v2 reject the v2 header: their Codex `phase.py`
 refuses `complete`, so old tools never report v2 work as finished.
 
 **Rollback.** Before reinstalling an older release, run `fsa-task downgrade`. It refuses while any row is `verifying` or `scheduled`, or has
@@ -293,7 +289,6 @@ wording:
 | `fsa-task block --rows S2 --kind external --class capacity --engine codex --until <reset> [--offer "<alternative needing approval>"]` | an implementer's quota is exhausted |
 | `fsa-task block --rows S5 --kind worker --text <run id>` / `--kind external --class infrastructure --text "<condition>"` / `--kind row --text <row>` | a running worker, unavailable infrastructure, a prerequisite row |
 | `fsa-task resolve --id B1 --quote "<user's words>"` / `--evidence <file>` | `user`: the quote (at least three words) must occur in one prompt this session recorded (only salted word-hashes of the last 30 prompts are kept, never the text); `worker`: the run's `result.json`; `external`: an evidence file and `--reason`; `capacity`: refused while the engine's window still reads ≥ 100 %; a `row` blocker clears when its row is done |
-| `fsa-task resolve --id B<n> --request R<m>` | Use the local request ID only for a verified CTO pane relay bound to this session and user blocker. Peer SendMessage never counts, even with `--quote`. |
 | `fsa-task withdraw --id B1 --reason …` | the blocker was wrong |
 
 - Session state: `executable` (some open row is unblocked and not held by a live worker) → keep working; otherwise
@@ -318,16 +313,14 @@ wording:
   Updating a row's note does not resolve a blocker. Clear the activity lease when execution ends, then record
   `in_progress` or `verifying` as appropriate; mark done only after the evidence gate passes. If a separate
   external blocker remains, the row correctly stays blocked until that blocker is also resolved.
-- `team-board phase complete` is refused while the ledger has open work; a push declares `review`, never `complete`.
 
 **Continuing.** In the same session nothing is needed: the next prompt receives a one-line status (state, blockers,
 failing checks, next action) from the existing binding; never ask the user for a path the binding already holds. After a
-`/clear` or restart, session start lists up to three resumable ledgers of this checkout (open work, valid ledger, active
-or no checkpoint, owner free or stale; newest first, with a count of any more and the command to list them all). Nothing
-binds automatically. When the user asks to continue a task and exactly one candidate matches, bind it with the command
-the list shows (`--takeover` only for a stale owner, on that instruction); when several match, ask which. A generic new
+restart nothing is listed and nothing binds automatically. When the user asks to continue a task, find its ledger
+(normally under `docs/tasks/`), read it with `show`, then `adopt` it from its previous session (or `bind`;
+`--takeover` only for a stale owner, on that instruction). When several match, ask which. A generic new
 request starts fresh. Do not recommend `/clear` or a new session for context size or cost; write the checkpoint instead.
-The one exception is the `HANDOFF:` or `PLAN-HANDOFF:` handover (the latter at the plan boundary of a full-path task, never
+The one exception is the `HANDOFF:` or `PLAN-HANDOFF:` handover (the latter at the plan boundary of a complex task, never
 over a plan the user still has to approve): the lead writes the checkpoint and asks the user to approve a short resume
 plan that names the adopt command; approving it with a cleared context is the user's request to continue. Where the
 plugin approves it automatically (the `auto-handoff` hook in a herdr or tmux pane), the user's standing request is that approval.
@@ -359,25 +352,9 @@ The offer is a convenience, not a requirement. To continue a task later, or afte
 
 **Finishing:** `scripts/fsa-task close` marks the checkpoint completed and releases ownership. It is refused while rows are open. `release` gives up ownership without closing.
 
-## Built-in task list (Claude Code)
+## Native task list
 
-Claude Code's own task tools (`TaskCreate`, `TaskUpdate`, `TaskList`; enabled for current models with
-`CLAUDE_CODE_ENABLE_TODO_TOOLS=1` in the user settings `env`) are the light way to track a multi-step turn. Only the lead
-has them; implementer subagents never do. The plugin observes them through hooks and never reads Claude Code's task files.
-
-- **Mirror.** A PostToolUse hook on `TaskCreate|TaskUpdate|TaskList` records successful results per session
-  (`scripts/lib/task_mirror.py`; state under `FSA_TASKS_DIR`/`mirror/`). A `TaskList` result replaces the mirror, so
-  calling it repairs any missed event.
-- **Dashboard and stop-guard.** With no ledger bound, the session's Tasks section and the stop-guard read the mirror:
-  open built-in tasks hold the turn the same way open ledger rows do. A bound ledger always wins.
-- **`/clear`.** Claude Code keeps the list across `/clear` under a new session id; the SessionEnd and SessionStart hooks
-  copy the mirror to the new id so the dashboard and stop-guard keep seeing it.
-- **Done gate.** Name a task after its ledger deliverable (`B1: mirror module`). When that row has an accepted
-  evidence spec (`fsa-task accept`), the `TaskCompleted` hook runs the same report as `fsa-task verify` and refuses the
-  completion with the blocking lines until the evidence passes. Rows without a spec, steps and unrelated tasks are
-  never gated.
-- **What stays in the ledger.** Evidence specs, blockers, checkpoints, approvals and ownership live only in the
-  Markdown ledger; a full-path task keeps one, and Codex sessions use the ledger alone.
+Medium work uses the native list (Claude's task tools, Codex's plan tool) and no ledger. Nothing mirrors or gates it.
 
 ## Codex edition limits
 
@@ -390,34 +367,12 @@ The Codex bundle has no SessionEnd or compaction-recovery hook. In Codex:
 
 ## Requests, controls and revisions (coordination log)
 
-The plugin saves every genuine user message as a request (`R<n>`) in a per-project log before any ledger row exists, and the
-stop guard holds the current owner's turn while a request is unclassified. The lead classifies each request.
+The plugin saves every genuine user message as a prompt record (`R<n>`) in a per-project log. The record is proof of the
+user's words for controls, delivery maps and `resolve --quote`; nothing has to be classified, linked or closed.
 `--root` (and `--session`) go before the action word for `request` and `control`.
 
-- `fsa-task request --root <root> list` shows requests this session received or currently owns.
-  Add `--open` for unfinished requests. Add `--all` to either view to see every session's requests.
-  In the plain list with `--all`, `session` identifies the current owner.
-- Handover carries unfinished Issues and unfinished unclassified or ambiguous requests to the successor.
-  The stop guard follows the new owner. Use `--any-session` with `classify`, `link` or `done` only to take
-  over a predecessor's request after a handover when it is missing from your own list.
-- Classify your own requests with the following command.
-  `fsa-task request --root <root> classify --id R3 --as supplementary|queued|correction|status|pause|cancel|approval|answer|other|ambiguous [--rows A,B] [--note "..."]`.
-  `queued` means new independent work: it creates a per-session Issue and requires `--note` to state your understanding
-  of the user's prompt. Fixes and amendments of the running task are `supplementary` or `correction`.
-  A read-only follow-up (a question, a lookup, more research) is `answer`: `supplementary` counts as work, so the stop guard
-  then checks a reply that reads as a completion claim against it.
-  A supplementary or queued request never replaces the current objective. `ambiguous` keeps it open: report the uncertainty to
-  the user instead of guessing. Link it to rows with `request link`, close it with `request done` (`--dropped --reason` when it
-  will not be done).
-- List unfinished Issues with `request list --issues [--session <owner>]` (`--all` includes closed Issues).
-  Start one with `request start --id R3`; claim one with `request claim --id R3 [--to <session>]` (default: this session).
-  Close it with `request done --id R3` when its work is done. Starting or linking it does not close it.
-  `/clear` carries owned unfinished Issues to the new session best effort within 300 seconds; ledger adoption transfers
-  them too. After current ledger/mirror work is finished, owned unfinished Issues hold the turn within the stop guard's cap.
-- Business goals (`G<n>`) live in the same log and show on the dashboard's Goals tab, with progress taken from linked
-  cards. Record one only when the user names a goal: `fsa-task goal --root <root> add --title "..." [--owner CTO]`.
-  Link work with `goal link --id G1 [--requests R3,R4] [--sessions <id>]` (with neither, it links the current session). Change
-  it with `goal set --id G1 [--status active|done|dropped] [--title ...] [--owner ...]`. List goals with `goal list`.
+- `fsa-task request --root <root> list` shows this session's prompts, newest first; `--all` adds every session's.
+  `request --root <root> show --id R3` prints one in full.
 - A pause, an approval or a deploy hold is a control with a scope. Hooks only flag candidates; you record the control from the
   user's own words: `fsa-task control --root <root> set --kind deploy_hold|pause|approval --scope project|task|rows [--rows A,B] --request R4 --quote "<words from that request>"`.
   Use `project` only when the user asked for everything; otherwise `task` or `rows`. A candidate that is not a control:
@@ -429,5 +384,4 @@ stop guard holds the current owner's turn while a request is unclassified. The l
   corrected brief. A run that ends `STATUS=STALE_REVISION` must be reconciled (`revise --reconciled <run-id> --note`) before
   dependent work.
 - After a handover no prompt hook fires: read the SessionStart "Active controls" line and treat it as binding.
-- A finished report goes through the outbox before the reply: `fsa-task report --root <root> save --file <md> [--request R4]`, then put the printed marker line and the report in the turn's final reply. A report listed as pending or uncertain at session start is offered again with `fsa-task report --root <root> show O<n>`; never rerun the work to repeat a report.
 - While a worker or a long test run is active, keep the row `in_progress` (a brief's `TASK:` line keeps it shown as executing); record a blocker only when the row truly cannot move.

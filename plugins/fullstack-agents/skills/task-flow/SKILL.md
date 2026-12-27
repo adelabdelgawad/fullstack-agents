@@ -1,38 +1,40 @@
 ---
 name: task-flow
-description: Lead operating flow — light or full path, direct edit or delegation, briefs, scans, audit and retries. Before the first source edit, delegation or wide scan.
+description: Lead operating flow — the three work tiers, direct edit or delegation, briefs, scans, audit and retries. Before the first source edit, delegation or wide scan.
 ---
 
 # Agent task flow
 
-Codex handles implementation, repairs, triage scans and first drafts by default.
-Select Claude Sonnet with `FSA_IMPLEMENTER=claude` or `/fullstack-agents:implementer claude`.
-`IMPLEMENTER:` in a brief wins over `FSA_IMPLEMENTER`. In T3 the `/fsa` routing table is the only
-engine and model source, and a brief line or flag that disagrees with it is refused. Opus leads, writes plans and briefs,
-reads diffs and logs, reviews the work and draws the conclusion.
-Run a short focused batch directly. For delegated checks use one test-runner per stable group
-(`scripts/fsa-worker run --role test-runner --prompt-file <file>`, Bash `run_in_background`),
-exact `COMMANDS:` and a `LOGS:` directory. Delegated labour always runs as its own
-session (its own herdr tab, session id and scope card); only bounded-extractor,
-diff-reviewer and web-researcher stay in-process Agent calls (`worker-gate` hook).
-Include database tests through the project's test script. Read the summary and failure
-lines from the saved logs yourself. A short scoped check batch may stay inline
-in Bash. The project's `CLAUDE.md` supplies bindings and wins over defaults.
+The lead plans, writes briefs, reads diffs and logs, and draws the conclusion. Implementers supply labour.
+In T3 the `/fsa` routing table is the only engine and model source: delegate with `delegate_task` on the
+checked target, and a brief line or flag that disagrees with the table is refused. Outside T3,
+`scripts/codex-task.sh` runs Codex by default; an `IMPLEMENTER:` line in a brief wins over `FSA_IMPLEMENTER`,
+and `FSA_IMPLEMENTER=claude` or `/fullstack-agents:implementer claude` selects Claude Sonnet. Tests and other
+standalone labour go through `scripts/fsa-worker run --role test-runner|generic --prompt-file <file>` (Bash
+`run_in_background`) with exact `COMMANDS:` and a `LOGS:` directory; bounded-extractor, diff-reviewer and
+web-researcher stay in-process. Run a short focused check batch directly. Include database tests through the
+project's test script, and read the summary and failure lines from the saved logs yourself.
+The project's `CLAUDE.md` supplies bindings and wins over defaults.
 
-## Light path and full path
+## Three tiers
 
-Pick the path at intake and say which in one line. **Light** is the default for:
-questions and read-only research without implementation or release claims.
-On the light path, skip the task ledger, `fsa-usage` calls and detailed guide.
-A single focused check may run inline. Tee its output to a log. Skip manual
-`team-board` calls (the `reply-classify` Stop hook marks a waiting reply). Lane
-skills, the evidence rules and the audit of your own diff still apply.
+Pick the tier at intake and say it in one line. Move up the moment a higher tier's trigger appears.
 
-Use **full** for all implementation. Escalate the moment any of these holds: a delegated implementer or
-parallel workers; a carve-out path; more files than the budget; a migration,
-deploy, service reload or production action; a wire-contract or ownership change;
-another session working on the same paths; or the user asks for tracking. The
-full path is everything below, including the ledger and team-board lifecycle.
+| | Simple | Medium | Complex |
+|---|---|---|---|
+| When | Question, lookup, read-only investigation, report, doc-only edit | One deliverable within the edit budget, no carve-out | Any trigger below |
+| Tracking | None | The native task list only | The repository ledger only |
+| Plan | None | One line | Written, at most 40 lines |
+| Delegation | Read-only helpers only | None by default | Per unit, only when the lead cannot finish within budget |
+| Checks | None beyond the evidence | Lint after each edit, focused tests, one final scoped run | Impact-selected tests per unit, one final run by one owner |
+| Review | None | Self-audit; independent only when the project requires it | Independent review plus lead verification |
+
+An edit to a gated file makes a simple task medium. Complex triggers: a delegated implementer or parallel
+workers; a carve-out path; more files than the budget; a migration, deploy, service reload or production action;
+a wire-contract, ownership or architecture change; another session working on the same paths; or the user asks for
+tracking. Simple and medium work skip the ledger, `fsa-usage` calls, the detailed guide and `team-board` calls.
+In every tier the safeguards, the deploy hold, the lane skills, the evidence rules and the audit of your own diff
+still apply. Never keep the same task in two stores.
 
 ## Always-loaded contract
 
@@ -50,7 +52,7 @@ full path is everything below, including the ledger and team-board lifecycle.
    browser time for latency. Establish causes from source/reproduction.
 2. Plan first in Claude: at most 40 lines; outcome, files/sites, acceptance,
    minimum tests/commands, deploy class (bare-metal: the services to reload), risks.
-   A full-path plan with a migration, wire-contract or ownership change,
+   A complex-tier plan with a migration, wire-contract or ownership change,
    is saved and given one `diff-reviewer` `LENS: plan` pass (plan or brief, plus cited files) before
    dispatch; its findings are hypotheses you verify, as in the audit. Fix a confirmed `gap:` in
    the saved plan or brief text before dispatch, never by answering the reviewer.
@@ -121,12 +123,9 @@ Read these detailed guide sections when their condition applies:
   Frontend changes require the real first-paint trace; lists need list-loading
   rules. Performance complaints load the guide's sweep requirements first.
 - Wide reads: Scanning wide. Narrow before spending a model.
-- Worker sessions: Visible workers. Inside herdr every worker gets its own tab;
-  outside herdr it runs headless as its own session.
-- Intake/progress/replies: Reporting the phase; Working alongside other sessions.
-  Chain team-board phase/step updates onto a command you already run, never a call
-  of their own; `reply-classify` marks a reply needing the user. Locks cover only
-  shared operation windows, not builds/peer work.
+- Standalone worker sessions (outside T3): Visible workers.
+- Shared repository: Working alongside other sessions. Locks cover only shared
+  operation windows, not builds/peer work.
 - Missing/changed project values: Project bindings. An unset binding means the
   route is unavailable; do not invent project defaults.
 
@@ -141,32 +140,29 @@ Read shared requirements and relevant sections before acting. Use bounded reads
 sections still in context. Prose/code paths resolve beside this `SKILL.md`;
 Markdown links are relocated.
 
-- Line 12: Roles
-- Line 30: The size threshold
-- Line 61: Briefs
-- Line 171: Parallel implementation
-- Line 192: Visible workers (worker sessions)
-- Line 208: Watching a run
-- Line 242: Auditing
-- Line 312: Scanning wide
-- Line 342: Cost discipline
-- Line 355: Reporting the phase
-- Line 393: Working alongside other sessions
-- Line 404: Project bindings
+- Line 11: Roles
+- Line 27: The size threshold
+- Line 58: Briefs
+- Line 168: Parallel implementation
+- Line 189: Visible workers (worker sessions)
+- Line 204: Watching a run
+- Line 237: Auditing
+- Line 307: Scanning wide
+- Line 337: Cost discipline
+- Line 350: Working alongside other sessions
+- Line 361: Project bindings
 
-## Task list visible in the dashboard
+## Task tracking
 
-For full-path multi-step implementation, create and register (bind) a dedicated repository Markdown task file at
-intake (also for single edits), as soon as the path is full and before the first investigation, brief or dispatch, so the user's work items
-show from the start; update task statuses as work changes, and verify the live session Tasks section. Read
+Medium: use the native task list (Claude's task tools, Codex's plan tool). Nothing mirrors it.
+Complex: create and register (bind) one dedicated repository Markdown task file at intake, before the first
+investigation, brief or dispatch, and update statuses as work changes. Read
 [task tracking](references/task-tracking.md) for the helper, format and completion rules.
-Before edits bind original decisions with `delivery --input`. Give the existing diff-reviewer one DELIVERY packet
-with source and actual scenario evidence. Import its independent verdict with `delivery --review` before final done.
+Before edits bind original decisions with `delivery --input`. Give the independent reviewer one DELIVERY packet
+with source and actual scenario evidence. Import its verdict with `delivery --review` before final done.
 Keep one row per deliverable; repairs and checks stay in that row until its checks and audit pass,
-never a follow-up row and never one row per phase (its "Granularity and update cadence"). A brief's `TASK: <ledger.md>#<ROW-ID>` line lets the dispatcher update that row.
-Claude Code's built-in task tools (`TaskCreate`/`TaskUpdate`) also show on the dashboard and hold the turn when no
-ledger is bound; name a task `<ROW-ID>: …` and its completion is gated on that row's evidence (task-tracking,
-"Built-in task list").
+never a follow-up row and never one row per phase (its "Granularity and update cadence"). A brief's
+`TASK: <ledger.md>#<ROW-ID>` line lets the dispatcher update that row.
 
 ## Keep work moving
 
