@@ -162,6 +162,59 @@ class Delivery(unittest.TestCase):
         self.phases("evidence missing or altered")
         self.stops("Task complete")
 
+    def say(self, session, text):
+        self.call(sys.executable, CODEX / "hook.py", "prompt",
+                  data={"cwd": str(self.root), "session_id": session, "prompt": text})
+
+    def test_requests_of_every_handed_over_session_count(self):
+        self.check()
+        self.task("adopt", "--from", "lead", "--takeover", "lead", "--session", "b")
+        self.say("b", "Also cover the cancelled enrollment")
+        self.task("adopt", "--from", "b", "--takeover", "b", "--session", "c")
+        self.task("delivery", "--session", "c", error="later user request R1")
+
+    def test_confirming_later_requests_needs_a_reason_and_makes_a_review_stale(self):
+        self.check()
+        before = json.loads(self.task("delivery"))["delivery_digest"]
+        self.say("lead", "Also cover the cancelled enrollment")
+        again = ("delivery", "--input", "-")
+        self.task(*again, data={"retry": self.rule}, error="R1 are not in the requirements")
+        self.task(*again, "--reason", "same scenario", data={"retry": self.rule})
+        packet = json.loads(self.task("delivery"))
+        self.assertNotEqual(packet["delivery_digest"], before)
+        self.assertEqual([(entry["requests"], entry["reason"], entry["texts"]) for entry in packet["confirmed"]],
+                         [(["R1"], "same scenario", {"R1": "Also cover the cancelled enrollment"})])
+
+    def test_a_t3_review_child_is_accepted_only_as_an_independent_reviewer_of_this_packet(self):
+        self.check()
+        digest = json.loads(self.task("delivery"))["delivery_digest"]
+        verdict = json.dumps({"delivery_digest": digest, "verdict": "PASS", "findings": [],
+                              "coverage": {"retry": "scenario.py retry/e2e counted one enrollment twice"}})
+        marker = '[T3 Code: the agent in T3 thread "t" sent this message, not the user.]'
+
+        def claude(child, brief):
+            return [{"type": kind, "sessionId": child, "message": {"role": kind, "content": content}} for kind, content in
+                    (("user", brief), ("assistant", [{"type": "text", "text": verdict}]))]
+
+        def codex(child, brief):
+            return [{"type": "session_meta", "payload": {"id": child}},
+                    *({"type": "response_item", "payload": {"type": "message", "role": role, "content": [{"text": text}]}}
+                      for role, text in (("user", brief), ("assistant", verdict)))]
+
+        def submit(rows, name, error=None):
+            path = self.root / f"{name}.jsonl"
+            path.write_text("\n".join(map(json.dumps, rows)))
+            self.task("delivery", "--review", path, error=error)
+
+        brief = f"{marker}\n\nReview {digest}"
+        for form in (claude, codex):
+            with self.subTest(form=form.__name__):
+                submit(form("child", brief), "rollout-other", "T3 review child")
+                submit(form("child", f"Review {digest}"), "rollout-child", "T3 review child")
+                submit(form("child", f"{marker} Review 123"), "rollout-child", "does not name this delivery digest")
+                submit(form("lead", brief), "rollout-lead", "independent reviewer")
+                submit(form("child", brief), "rollout-child")
+
 
 if __name__ == "__main__":
     unittest.main()

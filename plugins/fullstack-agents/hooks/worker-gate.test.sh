@@ -12,7 +12,8 @@ git -C "$repo" init -q
 check() {
   local rc=0 output
   output=$(jq -nc --arg type "$2" --arg cwd "$repo" \
-    '{cwd:$cwd,tool_input:{subagent_type:$type}}' | bash "$gate" 2>&1) || rc=$?
+    --arg model "${MODEL:-}" --arg prompt "${BRIEF:-Do it}" \
+    '{cwd:$cwd,tool_input:({subagent_type:$type,prompt:$prompt} + if $model == "" then {} else {model:$model} end)}' | bash "$gate" 2>&1) || rc=$?
   if [ "$rc" != "$1" ]; then
     echo "FAIL $2 expected $1 got $rc $output" >&2
     exit 1
@@ -29,7 +30,15 @@ for kind in fullstack-agents:{bounded-extractor,diff-reviewer,web-researcher} cl
   check 0 "$kind"
 done
 FSA_INPROCESS_AGENTS=1 check 0 Explore
-T3CODE_THREAD_ID=t1 check 0 general-purpose
+export T3CODE_THREAD_ID=t1
+for kind in Explore Plan fullstack-agents:diff-reviewer; do check 0 "$kind"; done
+check 2 general-purpose BLOCKED inherited
+MODEL=fable check 2 general-purpose BLOCKED fable
+MODEL=opus check 0 general-purpose
+MODEL=opus check 2 fork BLOCKED fork
+MODEL=opus BRIEF="ROUTE: code" check 2 general-purpose BLOCKED opus
+MODEL=fable BRIEF="OWNER OVERRIDE: use Fable" check 0 general-purpose
+unset T3CODE_THREAD_ID
 echo worker_sessions=off > "$repo/.claude/fsa-team.conf"
 check 0 Explore
 echo worker_sessions=invalid > "$repo/.claude/fsa-team.conf"

@@ -1,4 +1,5 @@
 """Routing table, stored overrides, worker instances, and the check before and after a T3 delegation."""
+import hashlib
 import json
 import os
 import subprocess
@@ -34,7 +35,7 @@ class RouteCase(unittest.TestCase):
 
 
 class TableTests(RouteCase):
-    def test_stored_overrides_keep_their_model_and_leave_the_new_rows_alone(self):
+    def test_stored_overrides_keep_their_model_and_move_their_complex_row(self):
         for scope, task, alias in (("project", "research", "sonnet"), ("project", "code", "sonnet"),
                                    ("session", "test", "luna"), ("session", "operate", "sol")):
             t3_routing.change(self.home, scope, task, alias)
@@ -42,7 +43,28 @@ class TableTests(RouteCase):
         rows = t3_routing.effective(self.home)
         self.assertEqual((rows["research"], rows["code"], rows["test"], rows["operate"]),
                          (("sonnet", "project"), ("sonnet", "project"), ("luna", "session"), ("sol", "session")))
-        self.assertEqual((rows["code-complex"], rows["research-complex"]), (("astra", "FSA"), ("astra", "FSA")))
+        self.assertEqual((rows["code-complex"], rows["research-complex"]), (("sonnet", "project"), ("sonnet", "project")))
+        t3_routing.change(self.home, "project", "code-complex", "opus")
+        self.assertEqual(t3_routing.effective(self.home)["code-complex"], ("opus", "project"))
+
+    def test_a_project_route_applies_in_its_subfolders_and_an_older_key_is_still_read(self):
+        repo, sub = self.home / "repo", self.home / "repo/sub"
+        sub.mkdir(parents=True)
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        t3_routing.change(repo, "project", "code", "opus")
+        self.assertEqual(t3_routing.effective(sub)["code"], ("opus", "project"))
+        projects = next((self.home / ".fullstack-agents/t3-routing").glob("*/projects"))
+        older = projects / hashlib.sha256(str(sub.resolve()).encode()).hexdigest()
+        older.mkdir()
+        (older / "test").write_text("sonnet")
+        self.assertEqual(t3_routing.effective(sub)["test"], ("sonnet", "project"))
+        t3_routing.change(sub, "project", "test", None)
+        self.assertEqual(t3_routing.effective(sub)["test"][1], "FSA")
+
+    def test_a_worker_instance_that_cannot_run_children_is_not_used(self):
+        host = self.capabilities("codex", "codexWorker")
+        host["providers"][1]["canRunChildTask"] = False
+        self.assertEqual(t3_routing.checked_target("design", "astra", host)["target"]["providerInstanceId"], "codex")
 
     def capabilities(self, *names, driver="codex"):
         options = [{"id": "reasoningEffort", "values": ["medium", "high"]}]
@@ -82,8 +104,13 @@ class GateTests(RouteCase):
         self.assertIn("OWNER OVERRIDE", self.gate(OPUS, "ROUTE: code\nOWNER OVERRIDE: use Opus for this")[1])
         self.assertIn("BLOCKED", self.gate(OPUS, "ROUTE: code\nOWNER OVERRIDE:\nDo it")[0])
 
-    def test_no_route_and_no_role_is_allowed_and_said(self):
-        self.assertIn("not checked", self.gate(OPUS)[1])
+    def test_no_route_and_no_role_must_still_match_the_table(self):
+        self.assertEqual(self.gate(OPUS), ("", ""))
+        self.assertIn("BLOCKED", self.gate({"model": "claude-fable-5-1", "options": {"effort": "max"}})[0])
+
+    def test_a_route_of_another_role_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "belongs to role"):
+            self.gate(OPUS, "ROUTE: audit\nDo it", role="implementation")
 
     def test_a_stored_override_moves_the_expected_model(self):
         t3_routing.change(self.home, "session", "code", "opus")

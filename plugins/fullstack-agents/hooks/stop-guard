@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
 # stop-guard — Stop/UserPromptSubmit hook: open ledger tasks keep the turn going unless it names what it waits on.
-case "${FSA_ROLE:-}" in worker|implementer) exit 0 ;; esac
+case "${FSA_ROLE:-}" in
+  implementer) exit 0 ;;
+  worker)  # The user may type in a worker thread: record his words, print no lead text and never hold the turn.
+    [ "${1:-}" = prompt ] || exit 0
+    exec python3 -I "$(dirname "$0")/../scripts/fsa-stop-guard" prompt >/dev/null ;;
+esac
 exec python3 -I "$(dirname "$0")/../scripts/fsa-stop-guard" "$@"

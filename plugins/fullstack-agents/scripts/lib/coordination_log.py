@@ -5,18 +5,30 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import time
 
 import portable_lock
 
-MARKERS = ("<task-notification", "SYSTEM NOTIFICATION", "<teammate-message", "Another Claude session sent a message")
-T3_AGENT_MESSAGE = "[T3 Code: the agent in T3 thread"
+NOT_THE_USER = re.compile(
+    r"\s*(?:<task-notification|\[?SYSTEM NOTIFICATION|<teammate-message|Another Claude session sent a message"
+    r"|\[Cross-session (?:idle|delivery) notice\]|\[T3 Code: [^\n]*\bnot (?:from )?the user\b)")
+PEER_OPEN = "<cross-session-message"
+PEER_ENVELOPE = re.compile(r"<cross-session-message\b.*</cross-session-message>", re.DOTALL)
+
+
+def own_words(text):
+    """The text without peer envelopes. Greedy, so a closing tag inside a peer's message frees none of its text."""
+    return PEER_ENVELOPE.sub(" ", text)
 
 
 def is_notification(text):
-    return isinstance(text, str) and (any(marker in text for marker in MARKERS)
-                                      or text.lstrip().startswith(T3_AGENT_MESSAGE))
+    """True when a host, a schedule or another session wrote the text; a prompt that only quotes one is the user's."""
+    if not isinstance(text, str) or not text.strip():
+        return False
+    own = own_words(text).strip()
+    return bool(NOT_THE_USER.match(text)) or not own or own.startswith(PEER_OPEN)
 
 
 def _state_dir():

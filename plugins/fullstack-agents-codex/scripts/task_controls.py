@@ -223,11 +223,12 @@ def _require_control(controls, cid):
 
 
 def _quote_against_request(events, rid, quote):
-    requests = request_inbox._fold(events)
-    if rid not in requests:
+    if rid not in request_inbox._fold(events):
         raise ValueError(f"Unknown request id: {rid}")
-    entry = requests[rid]
-    if not quote_ok(entry["text"], quote):
+    entry = request_inbox.user_prompts(events).get(rid)
+    if entry is None:
+        raise ValueError(f"{rid} was not written by the user, so it cannot set, narrow or lift a control")
+    if not quote_ok(coordination_log.own_words(entry["text"]), quote):
         raise ValueError("--quote does not occur in the captured request text")
     return entry
 

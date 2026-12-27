@@ -78,7 +78,26 @@ def requests(root):
     return request_inbox.requests(root)
 
 
-def bind(args, root, items, block):
+ADOPTED = re.compile(r"^- \S+ adopted by (\S+) from (\S+) \(", re.MULTILINE)
+
+
+def lineage(text, data, session):
+    """Every session whose prompts count for this ledger: the recorded ones, this one, and all it was handed over from."""
+    found = {*data.get("sessions", []), session}
+    for successor, source_session in reversed(ADOPTED.findall(text)):
+        if successor in found:
+            found.add(source_session)
+    return found
+
+
+def unmapped(inbox, data, sessions, sources):
+    """User prompts after the last confirmation that the requirements neither cite nor record as an approval."""
+    known = {*sources, *(entry["request"] for entry in data["changes"])}
+    return [key for key, entry in inbox.items()
+            if entry["session"] in sessions and entry["seq"] > data["watermark"] and key not in known]
+
+
+def bind(args, root, items, block, text):
     contract = evidence._read_input(args.input)
     inbox = requests(root)
     sources = validate(root, items, block, contract, inbox)
@@ -99,9 +118,16 @@ def bind(args, root, items, block):
                 "material change requires a later user approval naming changed IDs and quoting the decision")
         history = [*history, {"request": args.approval, "decision": args.reason,
                              "previous": {k: prior[k] for k in changed}}]
+    sessions = sorted(lineage(text, previous, args.session))
+    watermark = max((e["seq"] for e in inbox.values()), default=0)
+    confirmed = previous.get("confirmed", [])
+    later = unmapped(inbox, {**previous, "changes": history}, sessions, sources) if previous else []
+    if later:
+        require(args.reason and args.reason.strip(), f"later user requests {', '.join(later)} are not in the requirements; "
+                "add them, or give --reason why the requirements already cover them")
+        confirmed = [*confirmed, {"requests": later, "reason": args.reason.strip(), "session": args.session}]
     if contract == prior and not changed:
-        previous["watermark"] = max((e["seq"] for e in inbox.values()), default=0)
-        previous["sessions"] = sorted(set(previous["sessions"]) | {args.session})
+        previous.update(watermark=watermark, sessions=sessions, confirmed=confirmed)
         return
     for row in {rule["row"] for k, rule in contract.items() if k in changed or k not in prior}:
         spec = block["deliverables"][row]
@@ -109,8 +135,7 @@ def bind(args, root, items, block):
         spec.pop("completed", None)
     require(not block["runs"], "finish running checks before changing requirements")
     block["delivery"] = {"requirements": contract, "sources": hashes, "changes": history,
-                         "sessions": sorted(set(previous.get("sessions", [])) | {args.session}),
-                         "watermark": max((e["seq"] for e in inbox.values()), default=0)}
+                         "sessions": sessions, "watermark": watermark, "confirmed": confirmed}
 
 
 def packet(root, path, items, block, session):
@@ -119,14 +144,9 @@ def packet(root, path, items, block, session):
     inbox = requests(root)
     sources = validate(root, items, block, contract, inbox)
     require(data["sources"] == {k: digest(v) for k, v in sources.items()}, "original requirements changed")
-    sessions = set(data["sessions"]) | {session}
-    amendments = {entry["request"] for entry in data["changes"]}
-    for key, entry in inbox.items():
-        if entry["session"] not in sessions or key in sources or key in amendments:
-            continue
-        if entry["seq"] > data["watermark"]:
-            raise ValueError(f"later user request {key} is not in the requirements; add it, or run "
-                             "`delivery --input` again to confirm the requirements still cover it")
+    later = unmapped(inbox, data, lineage(tasks._read(path), data, session), sources)
+    require(not later, f"later user request {', '.join(later)} is not in the requirements; add it, or run "
+            "`delivery --input` again with --reason to confirm the requirements still cover it")
     require(not block["runs"], "checks still running")
     checks = {}
     for row, spec in block["deliverables"].items():
@@ -156,6 +176,9 @@ def packet(root, path, items, block, session):
                 raise ValueError(f"{rid}/{layer}: requested observation missing from evidence")
     payload = {"observations": observations, "original": sources, "changes": data["changes"], "requirements": contract, "checks": checks,
                "criteria": {k: v["criteria"] for k, v in block["deliverables"].items()}}
+    if data.get("confirmed"):
+        payload["confirmed"] = [{**entry, "texts": {key: inbox[key]["text"] for key in entry["requests"]}}
+                                for entry in data["confirmed"]]
     return {"delivery_digest": digest(payload), **payload}
 
 
@@ -175,7 +198,41 @@ def validate_review(review, packet, session):
                 f"{rid}: reviewer must cite each observed requirement/layer")
 
 
-def review_artifact(filename, current, session):
+def _message_text(content):
+    parts = [{"text": content}] if isinstance(content, str) else content or []
+    return "\n".join(part["text"] for part in parts if isinstance(part, dict) and isinstance(part.get("text"), str))
+
+
+def t3_child(rows):
+    """(session id, brief, last answer) of a T3 child, from its Claude or Codex transcript."""
+    child, brief, answer = "", "", ""
+    for row in rows:
+        payload = row.get("payload") or {}
+        if row.get("type") == "session_meta":
+            child = payload["id"]
+        elif row.get("type") in ("user", "assistant") and not row.get("isSidechain"):
+            child = row.get("sessionId") or child
+        message = payload if payload.get("type") == "message" else row.get("message") or {}
+        said = _message_text(message.get("content")) if not row.get("isSidechain") else ""
+        if message.get("role") == "user" and not brief and said.startswith("[T3 Code: the agent in T3 thread"):
+            brief = said
+        elif message.get("role") == "assistant" and said.strip():
+            answer = said
+    return child, brief, answer
+
+
+def t3_review(path, current, sessions):
+    child, brief, answer = t3_child(json.loads(line) for line in path.read_text().splitlines() if line.strip())
+    require(child and path.stem.endswith(child) and brief,
+            "supply handoff.json, a diff-reviewer transcript or a T3 review child's transcript")
+    require(child not in sessions, "independent reviewer required")
+    require(current["delivery_digest"] in brief, "the review brief does not name this delivery digest")
+    review = json.loads(answer)
+    require(isinstance(review, dict), "the reviewer's last message must be the JSON verdict")
+    return {**review, "reviewer": child}
+
+
+def review_artifact(filename, current, session, sessions):
     path = Path(filename).resolve(strict=True)
     files = [path]
     if path.name == "handoff.json":
@@ -191,9 +248,11 @@ def review_artifact(filename, current, session):
                 and response.get("is_error") is False and response["structured_output"] ==
                 {k: review[k] for k in ("verdict", "summary", "findings", "coverage")},
                 "verdict does not match the auditor run")
+    elif path.suffix == ".jsonl" and path.parent.name != "subagents":
+        review = t3_review(path, current, sessions)
     else:
-        require(path.suffix == ".jsonl" and path.parent.name == "subagents"
-                and path.parent.parent.name == session, "supply handoff.json or a diff-reviewer transcript")
+        require(path.suffix == ".jsonl" and path.parent.parent.name == session,
+                "supply handoff.json, a diff-reviewer transcript or a T3 review child's transcript")
         meta = path.with_suffix(".meta.json")
         files.append(meta)
         require(json.loads(meta.read_text())["agentType"].split(":")[-1] == "diff-reviewer",
@@ -216,14 +275,15 @@ def command(args, root, path):
         items, start, end = tasks._parse(text)
         block = evidence.load_block(text)
         if args.input:
-            bind(args, root, items, block)
+            bind(args, root, items, block, text)
             action = "requirements"
         else:
             current = packet(root, path, items, block, args.session)
             if not args.review:
                 return current
             try:
-                block["delivery"]["review"] = review_artifact(args.review, current, args.session)
+                block["delivery"]["review"] = review_artifact(
+                    args.review, current, args.session, lineage(text, block["delivery"], args.session))
             except (StopIteration, IndexError, KeyError) as exc:
                 raise ValueError("incomplete reviewer artifact") from exc
             action = "independent_review"

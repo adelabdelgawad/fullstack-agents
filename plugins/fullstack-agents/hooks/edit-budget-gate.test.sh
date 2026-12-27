@@ -136,6 +136,9 @@ reset_tree; dirty src/a.rs src/b.ts src/c.tsx
 got=$(node -e 'process.stdout.on("error",()=>{});process.stdout.write(JSON.stringify({tool_input:{file_path:process.argv[1]}}))' "$R/services/rustpbx/x.rs" | FSA_IMPLEMENTER_RUN=implement-x bash "$H" >/dev/null 2>&1; echo $?)
 [ "$got" = 0 ] && echo "ok   (0) FSA_IMPLEMENTER_RUN skips the gate" || { echo "FAIL want=0 got=$got :: implementer run"; FAILED=1; }
 
+FSA_ROLE=worker check 0 services/rustpbx/x.rs "a T3 worker is the implementer, so a carve-out is its own work"
+FSA_ROLE=lead check 2 services/rustpbx/x.rs "any other role keeps the gate"
+
 echo "--- a repository path containing a space ---"
 reset_tree; noenv
 check 2 services/rustpbx/src/a.rs "carve-out inside a spaced repo path"

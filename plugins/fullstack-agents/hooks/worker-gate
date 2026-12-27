@@ -2,12 +2,18 @@
 source "$(dirname "$0")/lib.sh"
 
 [ "${FSA_INPROCESS_AGENTS:-}" = 1 ] && exit 0
-[ -n "${T3CODE_THREAD_ID:-}" ] && exit 0  # T3 owns dispatch and shows its own child tasks
-json_fields "$(cat)" tool_input.subagent_type cwd
+input=$(cat)
+json_fields "$input" tool_input.subagent_type cwd
 case "${JSON_FIELDS[0]}" in
   fullstack-agents:bounded-extractor|fullstack-agents:diff-reviewer|fullstack-agents:web-researcher|claude-code-guide|statusline-setup|web-fetch)
     exit 0 ;;
 esac
+
+if [ -n "${T3CODE_THREAD_ID:-}" ]; then  # T3 shows its own child tasks; only the model is checked.
+  case "${JSON_FIELDS[0]}" in Explore|Plan) exit 0 ;; esac
+  printf '%s' "$input" | python3 -I "$(dirname "$0")/../scripts/lib/route_check.py" native
+  exit
+fi
 
 refuse_bad_conf() {
   echo '[fullstack-agents] BLOCKED: invalid .claude/fsa-team.conf value for worker_sessions.' >&2

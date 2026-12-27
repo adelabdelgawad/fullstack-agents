@@ -62,7 +62,9 @@ List each applicable frontend, backend, database, configuration and runtime laye
 conditions and outcomes. Never relabel mocks or print a success marker as a substitute.
 
 Run `delivery` to produce the review packet. One independent review checks originals, actual source and observations.
-Use the host's handoff or diff-reviewer. Import `delivery --review <handoff.json or diff-reviewer subagent .jsonl>` and retain the review artifacts
+Use the host's handoff, a diff-reviewer, or in T3 a `ROUTE: audit` child. Its brief names the packet file and its
+`delivery_digest`, and asks for a last message that is only the JSON verdict (`delivery_digest`, `verdict`, `findings`,
+`coverage`). Import `delivery --review <handoff.json, or the reviewer's .jsonl transcript>` and retain the review artifacts
 through completion. Then set done and complete the phase.
 A baseline, waiver, skipped row or unavailable audit cannot prove delivery. Recheck after changes. Report per ID
 what was implemented, tested and independently verified. Claim deployment or production readiness only with corresponding

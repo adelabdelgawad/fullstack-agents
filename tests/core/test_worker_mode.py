@@ -2,6 +2,7 @@
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -46,6 +47,28 @@ class WorkerModeTests(unittest.TestCase):
             for name, out in self.outputs(event, {"FSA_ROLE": "worker"}):
                 with self.subTest(event=event, hook=name):
                     self.assertEqual(out, "")
+
+    def test_the_users_words_and_controls_still_count_in_a_worker(self):
+        env = {key: value for key, value in os.environ.items() if key not in ("FSA_IMPLEMENTER_RUN", "CLAUDE_CODE_SESSION_ID")}
+        env.update(HOME=str(self.home), FSA_ROLE="worker", FSA_TASKS_DIR=str(self.home / "tasks"),
+                   FSA_STOP_GUARD_DIR=str(self.home / "guard"))
+
+        def run(*command, **payload):
+            result = subprocess.run(command, input=json.dumps({"cwd": str(self.repo), "session_id": "w", **payload}),
+                                    text=True, capture_output=True, cwd=self.repo, env=env, check=False)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return result.stdout
+
+        codex = [sys.executable, str(ROOT / "plugins/fullstack-agents-codex/scripts/hook.py")]
+        hosts = ((["bash", str(PLUGIN / "hooks/stop-guard"), "prompt"], ["bash", str(PLUGIN / "hooks/session-task")]),
+                 ([*codex, "prompt"], [*codex, "start"]))
+        for number, (prompt, start) in enumerate(hosts, 1):
+            with self.subTest(host=number):
+                words = f"stop all work now, reason {number}"
+                self.assertEqual(run(*prompt, prompt=words), "")
+                run(sys.executable, str(PLUGIN / "scripts/fsa-task"), "control", "--root", str(self.repo), "--session", "w",
+                    "set", "--kind", "pause", "--scope", "project", "--request", f"R{number}", "--quote", words)
+                self.assertIn(f"C{number}", run(*start, source="startup"))
 
     def test_the_worker_agent_is_small_and_never_leads(self):
         text = (PLUGIN / "agents/lead/worker.md").read_text()

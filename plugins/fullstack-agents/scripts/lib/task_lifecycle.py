@@ -343,6 +343,10 @@ def main(argv=None):
             output = _session_start(payload)
             if output:
                 print(output)
+        elif command == "session-controls":
+            output = _controls_notice(payload.get("session_id"), payload.get("cwd"))
+            if output:
+                print(output)
     except (OSError, ValueError, TypeError, RuntimeError) as error:
         print(f"task_lifecycle: {error}", file=sys.stderr)
     return 0

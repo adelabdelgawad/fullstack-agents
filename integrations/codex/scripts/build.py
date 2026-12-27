@@ -127,6 +127,7 @@ def write(path, content):
     path.write_text(content)
 
 
+ADAPTER_SCRIPTS = ("hook.py", "handoff.py", "worker.py", "phase.py", "tasks.py")
 LIB_ENTRIES = {
     "t3_routing", "task_tracking", "task_format", "task_evidence", "task_evidence_cli", "task_brief",
     "task_blockers", "prompt_history", "coordination_log", "request_inbox",
@@ -150,7 +151,8 @@ def imported_modules(path):
 
 def copy_lib(scripts):
     modules = {path.stem: path for path in (SOURCE / "scripts/lib").glob("*.py")}
-    pending = LIB_ENTRIES.copy()
+    pending = LIB_ENTRIES | {name for script in ADAPTER_SCRIPTS for name in imported_modules(ADAPTER / "scripts" / script)
+                             if name in modules}
     copied = set()
     while pending:
         name = pending.pop()
@@ -246,7 +248,7 @@ def render(output):
     shutil.copy2(ADAPTER / "AGENTS.md", output / "AGENTS.md")
     shutil.copy2(ADAPTER / "config.toml.example", output / "config.toml.example")
     (output / "scripts").mkdir(exist_ok=True)
-    for name in ("validate.sh", "hook.py", "handoff.py", "worker.py", "phase.py", "tasks.py"):
+    for name in ("validate.sh", *ADAPTER_SCRIPTS):
         shutil.copy2(ADAPTER / "scripts" / name, output / "scripts" / name)
     copy_lib(output / "scripts")
     shutil.copytree(SOURCE / "policies", output / "policies")

@@ -58,7 +58,7 @@ def record(session_id, prompt):
     """Append a genuine prompt, bounded to the last MAX_PROMPTS entries; a non-prompt is skipped silently."""
     if not isinstance(prompt, str) or not prompt.strip():
         return
-    if (coordination_log.is_notification(prompt) or "<cross-session-message" in prompt
+    if (coordination_log.is_notification(prompt)
             or prompt.lstrip().startswith(("[delivery ", "cto:R"))):
         return
     encoded = prompt.encode("utf-8")

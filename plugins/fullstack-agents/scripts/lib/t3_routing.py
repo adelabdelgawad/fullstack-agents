@@ -7,6 +7,9 @@ import sys
 import tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import coordination_log
+
 MODELS = {
     "sol": ("codex", "gpt-6.2-sol"),
     "luna": ("codex", "gpt-6-luna"),
@@ -31,6 +34,8 @@ ROUTES = {
 DEFAULTS = {task: alias for task, (alias, _, _) in ROUTES.items()}
 WORKER_INSTANCES = {"codex": "codexWorker", "claudeAgent": "claudeWorker"}
 SCOPES = ("default", "project", "session")
+# A stored choice for the plain row also moves its complex row, unless that row has its own.
+PLAIN_ROW = {"code-complex": "code", "research-complex": "research"}
 
 
 def locations(cwd):
@@ -38,25 +43,41 @@ def locations(cwd):
         return hashlib.sha256(str(value).encode()).hexdigest()
     home = Path(os.environ.get("T3CODE_HOME") or Path.home() / ".t3").resolve()
     base = Path.home() / ".fullstack-agents" / "t3-routing" / key(home)
-    result = {"default": base / "default", "project": base / "projects" / key(Path(cwd).resolve())}
+    result = {"default": base / "default",
+              "project": base / "projects" / key(coordination_log._project_root(cwd))}
     if thread := os.environ.get("T3CODE_THREAD_ID"):
         result["session"] = base / "threads" / key(thread)
     return result
 
 
+def older_project(cwd):
+    """The project folder of earlier releases, keyed by the exact directory; still read, never written."""
+    return locations(cwd)["project"].with_name(hashlib.sha256(str(Path(cwd).resolve()).encode()).hexdigest())
+
+
+def stored(folder, scope):
+    rows = {}
+    for task in DEFAULTS:
+        path = folder / task
+        if path.is_file():
+            model = path.read_text().strip()
+            if model not in MODELS:
+                raise ValueError(f"Invalid {scope} route for {task}")
+            rows[task] = (model, scope)
+    return rows
+
+
 def effective(cwd, through="session"):
     rows = {task: (model, "FSA") for task, model in DEFAULTS.items()}
     for scope, folder in locations(cwd).items():
-        if folder.is_dir():
-            for task in rows:
-                path = folder / task
-                if path.is_file():
-                    model = path.read_text().strip()
-                    if model not in MODELS:
-                        raise ValueError(f"Invalid {scope} route for {task}")
-                    rows[task] = (model, scope)
+        if scope == "project":
+            rows.update(stored(older_project(cwd), scope))
+        rows.update(stored(folder, scope))
         if scope == through:
             break
+    for task, plain in PLAIN_ROW.items():
+        if rows[task][1] == "FSA" and rows[plain][1] != "FSA":
+            rows[task] = rows[plain]
     return rows
 
 
@@ -65,7 +86,8 @@ def change(cwd, scope, task, model):
     if not folder or model not in (*MODELS, None) or task not in DEFAULTS:
         raise ValueError("Invalid scope, task or model, or missing T3 thread")
     if model is None:
-        (folder / task).unlink(missing_ok=True)
+        for place in (folder, older_project(cwd)) if scope == "project" else (folder,):
+            (place / task).unlink(missing_ok=True)
         return
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(mode="w", dir=folder, delete=False) as tmp:
@@ -81,11 +103,19 @@ def target(task, model, effort=None):
             "target": {"providerInstanceId": provider, "model": slug, "options": {option: effort or default_effort}}}
 
 
-def instance(builtin, providers):
-    """The lean worker instance of the same driver when the host offers one, else the built-in instance."""
-    drivers = {row["providerInstanceId"]: row.get("driverKind") for row in providers}
-    worker = WORKER_INSTANCES[builtin]
-    return worker if worker in drivers and drivers[worker] == drivers.get(builtin, builtin) else builtin
+def runs_children(provider, parent):
+    return bool(parent) and provider.get("canRunChildTask") is True and (
+        parent == provider["providerInstanceId"] or provider.get("canRunCrossProviderChildTask") is True)
+
+
+def instance(builtin, capabilities):
+    """The lean worker instance of the same driver when the host offers one that runs children, else the built-in."""
+    rows = {row["providerInstanceId"]: row for row in capabilities["providers"]}
+    worker = rows.get(WORKER_INSTANCES[builtin])
+    driver = rows.get(builtin, {}).get("driverKind", builtin)
+    usable = (worker and worker.get("driverKind") == driver
+              and runs_children(worker, capabilities.get("inheritedProviderInstanceId")))
+    return worker["providerInstanceId"] if usable else builtin
 
 
 def checked_target(task, model, capabilities, effort=None):
@@ -93,14 +123,11 @@ def checked_target(task, model, capabilities, effort=None):
     request = target(task, model, effort)
     spec = request["target"]
     effort, = spec["options"].values()
-    spec["providerInstanceId"] = instance(spec["providerInstanceId"], capabilities["providers"])
+    spec["providerInstanceId"] = instance(spec["providerInstanceId"], capabilities)
     for provider in capabilities["providers"]:
         if provider["providerInstanceId"] != spec["providerInstanceId"]:
             continue
-        parent = capabilities.get("inheritedProviderInstanceId")
-        cross = parent != provider["providerInstanceId"]
-        if (not parent or provider.get("canRunChildTask") is not True or
-                (cross and provider.get("canRunCrossProviderChildTask") is not True)):
+        if not runs_children(provider, capabilities.get("inheritedProviderInstanceId")):
             raise ValueError(f"Child route disabled or unknown for {task}/{model}: {provider.get('constraints', [])}")
         for entry in provider["models"]:
             if entry["id"] != spec["model"]:

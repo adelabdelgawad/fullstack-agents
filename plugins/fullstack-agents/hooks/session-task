@@ -5,7 +5,11 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 PLUGIN_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 source "${SCRIPT_DIR}/lib.sh"
-worker_mode && exit 0
+command=session-start
+if worker_mode; then
+    [ "${FSA_ROLE:-}" = worker ] && [ -z "${FSA_IMPLEMENTER_RUN:-}" ] || exit 0
+    command=session-controls
+fi
 
 hook_input=""
 [ -t 0 ] || hook_input=$(cat || true)
@@ -14,7 +18,7 @@ session_id=$(printf '%s' "$hook_input" | sed -n 's/.*"session_id"[[:space:]]*:[[
 PYTHON_BIN=$(find_python || true)
 [ -n "$PYTHON_BIN" ] || exit 0
 
-text=$(printf '%s' "$hook_input" | "$PYTHON_BIN" -I "${PLUGIN_ROOT}/scripts/lib/task_lifecycle.py" session-start)
+text=$(printf '%s' "$hook_input" | "$PYTHON_BIN" -I "${PLUGIN_ROOT}/scripts/lib/task_lifecycle.py" "$command")
 
 if [ -n "$text" ]; then
     printf '%s' "$text" | "$PYTHON_BIN" -I "${PLUGIN_ROOT}/scripts/lib/hook_context.py" emit \

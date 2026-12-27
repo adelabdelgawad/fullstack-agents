@@ -11,8 +11,6 @@ CAP_BYTES = 64 * 1024
 DUP_WINDOW = 2.0
 REPLAY_WINDOW = 30 * 60.0
 REPLAY_MIN_CHARS = 40
-HARNESS_NOTICES = ("[Cross-session idle notice]", "[Cross-session delivery notice]")
-PEER_MESSAGE = "<cross-session-message"
 
 
 def _cap(text):
@@ -83,10 +81,6 @@ def _mark_capture_failed(cwd, error):
         pass
 
 
-def _not_a_request(text):
-    return text.lstrip().startswith(HARNESS_NOTICES) or PEER_MESSAGE in text
-
-
 def capture(hook):
     """Append `request.received` for a genuine prompt; idempotent on duplicate hook delivery. The read, duplicate
     check and append share one held lock so concurrent captures never pick the same id. Never raises: a storage
@@ -96,7 +90,7 @@ def capture(hook):
     session, cwd, text = hook.get("session_id"), hook.get("cwd"), hook.get("prompt")
     if not isinstance(session, str) or not isinstance(cwd, str) or not isinstance(text, str) or not text.strip():
         return None
-    if coordination_log.is_notification(text) or _not_a_request(text):
+    if coordination_log.is_notification(text):
         return None
     capped = _cap(text)
     digest = _digest(capped)
@@ -133,10 +127,14 @@ def _fold(events):
             for event in events if event.get("type") == "request.received" and isinstance(event.get("id"), str)}
 
 
+def user_prompts(events):
+    """Requests the user wrote, by id in log order. Earlier releases also logged host, agent and peer messages."""
+    entries = sorted(_fold(events).values(), key=lambda entry: entry["seq"])
+    return {entry["id"]: entry for entry in entries if not coordination_log.is_notification(entry["text"])}
+
+
 def requests(cwd):
-    """The project's prompts by id, in log order, harness and peer notices left out."""
-    entries = sorted(_fold(coordination_log.read(cwd)["events"]).values(), key=lambda entry: entry["seq"])
-    return {entry["id"]: entry for entry in entries if not _not_a_request(entry["text"])}
+    return user_prompts(coordination_log.read(cwd)["events"])
 
 
 def _preview(text):

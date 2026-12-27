@@ -171,7 +171,15 @@ WORKER = ("Fullstack Agents: this is a dispatched {role} run (FSA_ROLE={role}). 
 def worker_hook(mode, payload, role):
     """A dispatched worker never receives lead doctrine and is never held open by the stop guard."""
     if mode == "start":
-        context("SessionStart", WORKER.format(role=role))
+        text = WORKER.format(role=role)
+        if role == "worker":
+            shared_lib()
+            import task_controls
+            controls = task_controls.session_start_line(payload.get("cwd") or os.getcwd(), payload.get("session_id"))
+            text += "\n" + controls if controls else ""
+        context("SessionStart", text)
+    elif mode == "prompt" and role == "worker":
+        guard().record_prompt(payload)
     elif mode == "post":
         post(payload)
     elif mode not in ("prompt", "stop"):

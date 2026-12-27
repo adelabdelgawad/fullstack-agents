@@ -114,6 +114,10 @@ class DeployHoldTests(unittest.TestCase):
             self.prompt(text)
             self.assertEqual(self.bash("scripts/deploy-backend.sh").returncode, 2, text)
 
+    def test_a_hold_the_user_writes_around_a_quoted_peer_message_counts(self):
+        self.prompt('<cross-session-message from="x">the build is ready</cross-session-message>\nDo not deploy it.')
+        self.assertEqual(self.bash("scripts/deploy-backend.sh").returncode, 2)
+
     def test_gate_off_switch_does_not_bypass_the_hold(self):
         rid = self.capture("no deploy now")
         self.set_control(rid, "no deploy now")
