@@ -1,7 +1,6 @@
-"""The Codex bundle hook is role-aware: a dispatched implementer gets no lead doctrine; standalone Codex is unchanged."""
+"""The Codex bundle hook is role-aware: a dispatched implementer gets no lead doctrine; a lead session gets it."""
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -13,7 +12,6 @@ SCRIPTS = REPO / "integrations/codex/scripts"
 sys.path.insert(0, str(SCRIPTS))
 from build import render
 
-BASELINE = "5e78c14"
 SUBSTANTIVE = {"prompt": "Please investigate the slow backend request and fix it", "session_id": "s-roles"}
 
 
@@ -56,18 +54,18 @@ class CodexRoleHookTests(unittest.TestCase):
         result = hook(SCRIPTS / "hook.py", "prompt", SUBSTANTIVE, "worker", self.home)
         self.assertEqual((result.returncode, result.stdout), (0, ""), result.stderr)
 
-    def test_without_a_role_the_hook_output_is_unchanged(self):
-        sandbox = Path(self.tmp.name) / "codex"
-        shutil.copytree(REPO / "integrations/codex", sandbox, ignore=shutil.ignore_patterns("__pycache__"))
-        old = subprocess.run(["git", "-C", str(REPO), "show", f"{BASELINE}:integrations/codex/scripts/hook.py"],
-                             capture_output=True, text=True, check=True).stdout
-        (sandbox / "scripts/hook_baseline.py").write_text(old)
-        for mode, payload in (("start", {"source": "startup"}), ("start", {"source": "resume"}), ("prompt", SUBSTANTIVE)):
-            with self.subTest(mode=mode, payload=payload):
-                new = hook(sandbox / "scripts/hook.py", mode, payload, home=self.home, cwd=self.home)
-                base = hook(sandbox / "scripts/hook_baseline.py", mode, payload, home=self.home, cwd=self.home)
-                self.assertEqual(new.stdout, base.stdout)
-                self.assertEqual(new.returncode, base.returncode)
+    def test_without_a_role_the_lead_gets_the_doctrine_and_the_tiers(self):
+        bundle = Path(self.tmp.name) / "bundle"
+        render(bundle)
+        cases = (("start", {"source": "startup"}, ("Ownership and flow", "Pick the tier at intake")),
+                 ("prompt", SUBSTANTIVE, ("Codex leads", "Pick the tier first")))
+        for mode, payload, expected in cases:
+            with self.subTest(mode=mode):
+                result = hook(bundle / "scripts/hook.py", mode, payload, home=self.home, cwd=self.home)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                text = json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
+                for words in expected:
+                    self.assertIn(words, text)
 
     def test_the_rendered_bundle_carries_the_role_aware_hook(self):
         bundle = Path(self.tmp.name) / "bundle"
