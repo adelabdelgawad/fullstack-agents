@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # agent-model — PreToolUse (Agent|Task): a subagent runs on the model the session's agent settings name for it
-# (set in the Office, copied from the CTO default when the session started). No setting leaves the call unchanged.
+# (copied from the saved default when the session started). No setting leaves the call unchanged.
 set -uo pipefail
 
 source "$(dirname "$0")/lib.sh"

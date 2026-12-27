@@ -314,8 +314,7 @@ def handoff_line(context, at, adopt=None, repeat=False):
     again = (" REPEATED: the handover is still not done. Start no new background agent, shell or worker run until it "
              "is; let the running ones finish (or stop them), then hand over at once." if repeat else "")
     if os.environ.get("T3CODE_THREAD_ID"):
-        checkpoint = ("Write $FSA_CTO_DIR/CHECKPOINT.md via Bash." if os.environ.get("FSA_CTO") == "1" else
-                      "Write `fsa-task checkpoint` for a bound ledger or save a checkpoint at an absolute path.")
+        checkpoint = "Write `fsa-task checkpoint` for a bound ledger or save a checkpoint at an absolute path."
         return (f"HANDOFF: context is at {context:,} tokens (checkpoint size {at:,}). " +
                 t3_handoff(checkpoint, adopt) + again)
     return (f"HANDOFF: context is at {context:,} tokens (checkpoint size {at:,}). At the next safe point (no background "
@@ -326,16 +325,7 @@ def handoff_line(context, at, adopt=None, repeat=False):
             f"paths of the checkpoint and authoritative files).{first} \"Yes, clear context\" continues it in a fresh "
             "context; in a herdr pane the auto-handoff hook selects it. If the plan is kept in context or declined, "
             "continue; automatic compaction summarises the conversation, so reread the ledger, checkpoint and "
-            "authoritative files when needed." + _cto_handoff() + again)
-
-
-def _cto_handoff():
-    """The CTO has Edit and Write disabled: it writes the plan file from Bash, which its write guard allows."""
-    if os.environ.get("FSA_CTO") != "1":
-        return ""
-    return (" CTO: your checkpoint is $FSA_CTO_DIR/CHECKPOINT.md (your open requests stay in your request log). Edit "
-            "and Write are off for you, so after EnterPlanMode write the resume plan with a Bash heredoc to the plan "
-            "file path plan mode names (`cat > ~/.claude/plans/<name>.md <<'EOF'`), then call ExitPlanMode.")
+            "authoritative files when needed." + again)
 
 
 def resume_scan(path, saved):

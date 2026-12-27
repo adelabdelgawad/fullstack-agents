@@ -500,7 +500,6 @@ def _cmd_adopt(args, root, path):
         _parse(text)
         _atomic(path, text)
     _delete_parked_matching(lambda record: record.get("old_session") == args.from_session)
-    request_inbox.transfer_issues(root, args.from_session, args.session)
     settings = _inherit_agent_settings(args.session, args.from_session)
     stale = task_blockers.withdraw_stale_workers(root, path, args.session, args.from_session)
     recovery = task_recovery.render(task_recovery.collect(args.session, str(root)))
@@ -586,17 +585,16 @@ def _parser():
     wave.add_argument("--root", required=True)
     wave.add_argument("--input", required=True)
     import task_evidence, task_evidence_cli, task_blockers, task_controls
-    import task_revisions, result_outbox
+    import task_revisions
     evidence_commands = task_evidence.COMMANDS
     blocker_commands = task_blockers.COMMANDS
-    import goals, scope_cards
-    registrars = {"scope": scope_cards.add_arguments, "goal": goals.add_arguments, "request": request_inbox.add_arguments, "control": task_controls.add_arguments,
-                  "revise": task_revisions.add_arguments, "report": result_outbox.add_arguments}
+    registrars = {"request": request_inbox.add_arguments, "control": task_controls.add_arguments,
+                  "revise": task_revisions.add_arguments}
     for command in ("init", "bind", "set", "batch", "add", "show", "release", "checkpoint", "adopt", "close", "upgrade",
-                     "downgrade", "delivery", "goal", "request", "control", "revise", "report", "scope", *evidence_commands, *blocker_commands):
+                     "downgrade", "delivery", "request", "control", "revise", *evidence_commands, *blocker_commands):
         sub = actions.add_parser(command)
         sub.add_argument("--root", required=True)
-        sub.add_argument("--file", required=command not in ("goal", "request", "control", "revise", "report", "scope"))
+        sub.add_argument("--file", required=command not in registrars)
         sub.add_argument("--session", default=session_default)
         if command == "delivery":
             group = sub.add_mutually_exclusive_group()
@@ -843,21 +841,12 @@ def _dispatch(args, root, path):
         commands[args.command] = lambda: task_blockers.dispatch(args, root, path)
     if args.command == "request":
         commands[args.command] = lambda: request_inbox.dispatch(args, root)
-    if args.command == "scope":
-        import scope_cards
-        commands[args.command] = lambda: scope_cards.dispatch(args, root)
-    if args.command == "goal":
-        import goals
-        commands[args.command] = lambda: goals.dispatch(args, root)
     if args.command == "control":
         import task_controls
         commands[args.command] = lambda: task_controls.dispatch(args, root)
     if args.command == "revise":
         import task_revisions
         commands[args.command] = lambda: task_revisions.dispatch(args, root)
-    if args.command == "report":
-        import result_outbox
-        commands[args.command] = lambda: result_outbox.dispatch(args, root)
     if args.command != "show":
         return commands[args.command]()
     record, state = task_ownership.current_owner(root, path)
@@ -886,7 +875,7 @@ def main(argv=None):
         root = _root(args.root)
         if args.command in ("init", "bind"):
             _binding_path(args.session)
-        no_ledger_path = args.command == "report" or (args.command in ("goal", "request", "control", "revise", "scope") and not args.file)
+        no_ledger_path = args.command in ("request", "control", "revise") and not args.file
         path = None if no_ledger_path else _file(root, args.file, existing=args.command != "init")
         result = _cmd_init(args, root, path) if args.command == "init" else _dispatch(args, root, path)
         if result is None:

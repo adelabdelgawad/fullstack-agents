@@ -6,49 +6,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
-import result_outbox
 import stop_guard
-
-
-def _is_genuine_prompt(entry):
-    """A `user` entry starts a new turn unless its content is a list made only of tool results."""
-    content = (entry.get("message") or {}).get("content")
-    if isinstance(content, list):
-        return not any(isinstance(part, dict) and part.get("type") == "tool_result" for part in content)
-    return True
-
-
-def _assistant_texts(transcript):
-    """Assistant reply texts of the current turn (transcript tail, best effort), oldest first."""
-    try:
-        with open(transcript, "rb") as stream:
-            stream.seek(max(0, os.path.getsize(transcript) - 400000))
-            lines = stream.read().decode("utf-8", "replace").splitlines()
-    except (OSError, TypeError):
-        return []
-    texts = []
-    for line in lines:
-        try:
-            entry = json.loads(line)
-        except ValueError:
-            continue
-        if not isinstance(entry, dict):
-            continue
-        if entry.get("type") == "user" and not entry.get("isSidechain"):
-            if _is_genuine_prompt(entry):
-                texts = []
-            continue
-        if entry.get("type") != "assistant" or entry.get("isSidechain"):
-            continue
-        parts = [part.get("text", "") for part in (entry.get("message") or {}).get("content") or []
-                 if isinstance(part, dict) and part.get("type") == "text"]
-        if parts and parts[-1].strip():
-            texts.append(parts[-1])
-    return texts
-
-
-def _normalize(text):
-    return " ".join(text.split())
 
 
 def last_reply(transcript):
@@ -74,18 +32,6 @@ def last_reply(transcript):
     return ""
 
 
-def _cto_relays(hook):
-    """In the CTO's folder: deliver queued user answers and refuse a quiet stop while one is stale."""
-    try:
-        import request_inbox
-        if not hook.get("cwd") or not request_inbox._in_cto_folder(hook["cwd"]):
-            return None
-        import cto_route
-        return cto_route.stop_check(hook.get("session_id"), bool(hook.get("stop_hook_active")))
-    except Exception:  # noqa: BLE001 - a hook never breaks the turn; the flush output and close refusal still show it
-        return None
-
-
 def main():
     try:
         hook = json.load(sys.stdin)
@@ -100,11 +46,8 @@ def main():
     elif mode == "stop":
         transcript = hook.get("transcript_path")
         message = hook.get("last_assistant_message") or last_reply(transcript)
-        texts = _assistant_texts(transcript)
-        earlier = texts[:-1] if texts and _normalize(texts[-1]) == _normalize(message) else texts
-        result_outbox.record_emission(hook.get("cwd"), hook.get("session_id"), message, earlier)
-        reason = _cto_relays(hook) or stop_guard.decide(hook.get("session_id"), hook.get("cwd"), message, "claude",
-                                                        stop_hook_active=bool(hook.get("stop_hook_active")))
+        reason = stop_guard.decide(hook.get("session_id"), hook.get("cwd"), message, "claude",
+                                   stop_hook_active=bool(hook.get("stop_hook_active")))
         if isinstance(reason, dict):
             print(json.dumps(reason))
         elif reason:

@@ -106,18 +106,9 @@ fi
 if [ -n "$PYTHON_BIN" ] && ! cc_hint=$("$PYTHON_BIN" -I "${PLUGIN_ROOT}/scripts/lib/claude_cli.py" 2>&1 >/dev/null); then
     essential="${essential}${nl}${nl}**Claude launcher missing:** ${cc_hint} Tell the user this before any audit, classifier or Claude worker run."
 fi
-essential="${essential}${nl}${nl}**Plugin scripts:** \`${PLUGIN_ROOT}/scripts\` — \`codex-task.sh\` (Codex dispatch, \`--herdr\` for a visible pane) \`herdr-watch.sh\` (live view of a background worker's transcript) and \`team-board\` (shared claims, locks, notes and addressed messages for the sessions on this repository). The policy profile, when the project sets one, arrives as a separate context block."
+essential="${essential}${nl}${nl}**Plugin scripts:** \`${PLUGIN_ROOT}/scripts\` — \`codex-task.sh\` (Codex dispatch, \`--herdr\` for a visible pane) \`herdr-watch.sh\` (live view of a background worker's transcript) and \`team-board\` (shared claims, locks and notes for the sessions on this repository). The policy profile, when the project sets one, arrives as a separate context block."
 
-# The board is informational and comes last, capped, so it can never push the essential text out of the hook limit.
 session_context="$essential"
-board_summary=$("${PLUGIN_ROOT}/scripts/team-board" --session "${board_session:-none}" status 2>/dev/null | head -12 || true)
-if [ -n "$board_summary" ] && [ "$board_summary" != "board empty" ]; then
-    board_cap=${FSA_BOARD_CONTEXT_MAX:-1000}
-    if [ "${#board_summary}" -gt "$board_cap" ]; then
-        board_summary="${board_summary:0:$board_cap}${nl}... (board truncated; run \`team-board status\` for the rest)"
-    fi
-    session_context="${session_context}${nl}${nl}**Team board** — other Claude sessions on this repository. Invoke 'fullstack-agents:team-coordination' before a deploy, a default-branch merge, a migration or any shared change:${nl}${board_summary}"
-fi
 
 # Session pin: the plugin identity this session started with; dispatches compare against it (scripts/lib/plugin-pin.sh).
 # Resume and compact keep the existing pin, so an active task never silently adopts newer plugin code.
@@ -137,7 +128,7 @@ if [ -n "$board_session" ] && command -v jq > /dev/null 2>&1; then
     fi
 fi
 
-# Agent settings: a new session (startup or /clear) gets its own copy of the CTO default from the Office; resume and
+# Agent settings: a new session (startup or /clear) gets its own copy of the saved default; resume and
 # compact keep the session's file, and a later change to the default never reaches a session already running.
 if [ -n "$board_session" ] && [ -n "$PYTHON_BIN" ] && { [ "$session_source" = "startup" ] || [ "$session_source" = "clear" ]; }; then
     "$PYTHON_BIN" -I "${PLUGIN_ROOT}/scripts/lib/agent_config.py" snapshot "$board_session" > /dev/null 2>&1 || true

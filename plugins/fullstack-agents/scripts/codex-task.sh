@@ -128,12 +128,12 @@ engine=$(sed -nE 's/^IMPLEMENTER:[[:space:]]*([a-z]+).*/\1/p' "$brief" | head -1
 engine_source=brief
 [ -n "$engine" ] || { [ "$session_cfg" = 1 ] && engine_source=session || { [ -n "${FSA_IMPLEMENTER:-}" ] && engine_source=env || engine_source=default; }; }
 engine=${engine:-${FSA_IMPLEMENTER:-codex}}
-# CTO choices apply to this run only. Refuse a conflict with an explicit brief.
+# --cto-model names the engine and model for this run only. Refuse a conflict with an explicit brief.
 if [ "${3:-}" = --cto-model ]; then
   [ "$mode" = implement ] && [ "$#" = 4 ] || exit 2
-  python3 -I "$(dirname "${BASH_SOURCE[0]}")/lib/cto_models.py" "$4" || exit 2
+  python3 -I "$(dirname "${BASH_SOURCE[0]}")/lib/agent_config.py" check-model "$4" || exit 2
   if [ "$engine_source" = brief ] && [ "$engine" != "${4%%/*}" ]; then
-    echo "CTO model conflicts with the brief implementer" >&2; exit 2
+    echo "--cto-model conflicts with the brief implementer" >&2; exit 2
   fi
   engine=${4%%/*}; engine_source=cto
   case "$engine" in
@@ -503,11 +503,6 @@ EOF
   fi
 fi
 
-card_sid=${engine_sid:-$id}
-start_worker_card() {
-  python3 -I "$here/lib/worker_cards.py" start "$card_sid" "$root" "implementer-$mode" \
-    "$task_stem" "$id" "$herdr_pane" 2>/dev/null || true
-}
 wait_for_turn() {
   local status=$1 since=$2 rc output
   local session=()
@@ -536,7 +531,6 @@ run_in_herdr_pane() {
     herdr_pane=$(herdr_worker_pane "$root" "$label") || return 2
   fi
   [ -n "$herdr_pane" ] || return 2
-  start_worker_card
   herdr_terminal=$(herdr_worker_terminal "$herdr_pane") || herdr_terminal=""
   herdr pane rename "$herdr_pane" "$label" > /dev/null
   since=$(date +%s)
@@ -597,7 +591,6 @@ if [ "$herdr_mode" = 1 ]; then
   fi
 fi
 if [ "$herdr_mode" = 0 ]; then
-  start_worker_card
   setsid bash "$runner" > /dev/null &
   runner_pid=$!
   fsa_meta_merge "$runs" "$id" "{\"runner_pid\": $runner_pid, \"runner_pgid\": $runner_pid}"
@@ -606,7 +599,6 @@ if [ "$herdr_mode" = 0 ]; then
   codex_exit=$?
   stop_row_renew
 fi
-python3 -I "$here/lib/worker_cards.py" finish "$card_sid" 2>/dev/null || true
 [ "$cancelled" = 1 ] && [ -n "$runner_pid" ] && { wait "$runner_pid" 2>/dev/null; codex_exit=130; }
 trap - INT TERM
 set -e

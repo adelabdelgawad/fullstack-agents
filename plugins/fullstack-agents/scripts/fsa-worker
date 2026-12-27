@@ -18,12 +18,16 @@ import claude_cli  # noqa: E402
 import runs_dir  # noqa: E402
 import slash_commands  # noqa: E402
 import test_scope  # noqa: E402
-import worker_cards  # noqa: E402
+
+
+def repository(cwd):
+    found = subprocess.run(["git", "-C", str(cwd), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    return found.stdout.strip() if found.returncode == 0 else str(cwd)
 
 
 def arguments():
     roles = {p.stem: p for p in (LIB.parents[1] / "agents/lead").glob("*.md")
-             if p.stem not in ("fullstack-agent", "cto")}
+             if p.stem != "fullstack-agent"}
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=["run"])
     parser.add_argument("--role", required=True, choices=["generic", *sorted(roles)])
@@ -151,30 +155,26 @@ def main():
     args = arguments()
     scope = args.prompt_file.read_text()
     # A worker loads project settings only, so the plugin's Bash hooks never see its commands.
-    refusal = test_scope.refusal(test_scope.listed_commands(scope), worker_cards.repository(args.cwd))
+    refusal = test_scope.refusal(test_scope.listed_commands(scope), repository(args.cwd))
     if refusal:
         print(refusal, file=sys.stderr)
         return 2
     sid = str(uuid.uuid4())
     run = time.strftime("worker-%Y%m%d%H%M%S-", time.gmtime()) + uuid.uuid4().hex[:6]
-    registry = runs_dir.runs_dir(Path(worker_cards.repository(args.cwd))).resolve()
+    registry = runs_dir.runs_dir(Path(repository(args.cwd))).resolve()
     registry.mkdir(parents=True, exist_ok=True)
     prompt, runner, log, result, meta, status = (
         registry / f"{run}.{suffix}" for suffix in
         ("prompt.md", "runner.sh", "log", "result.md", "result.json", "exit"))
     prompt.write_text(scope)
     log.touch()
-    name = args.name or worker_cards.default_name(args.role, run)
+    name = args.name or f"{args.role}-{run.split('-')[-1]}"
     signal.signal(signal.SIGTERM, terminate)
     pane = create_pane(args, name)
     watcher = turn_watcher(pane, args.cwd, run, sid, prompt, status, log, result)
     runner.write_text(runner_text(args, sid, run, prompt, log, bool(watcher)))
     started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    try:
-        worker_cards.start(sid, args.cwd, args.role, scope, run, pane, name)
-        code = execute(pane, runner, status, watcher)
-    finally:
-        worker_cards.finish(sid)
+    code = execute(pane, runner, status, watcher)
     if watcher and not code:
         answer = result.read_text()
     else:

@@ -9,8 +9,12 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import cto_usage
 import result_fence
+
+
+def _config_bases():
+    named = (os.environ.get("CLAUDE_CONFIG_DIR"), "~/.claude", "~/.claude-anthropic")
+    return [Path(base).expanduser() for base in dict.fromkeys(base for base in named if base)]
 
 
 def entries(text):
@@ -66,7 +70,7 @@ def rollouts(since):
 
 def find_session(args):
     if args.engine == "claude":
-        for base in cto_usage._bases():
+        for base in _config_bases():
             for path in base.glob(f"projects/*/{args.session}.jsonl"):
                 return path, args.session
         return None

@@ -1,6 +1,6 @@
 """Agent settings per session: implementer engine, engine models and subagent models.
 
-The CTO default (default.json) is copied into a session's own file when the session starts, so a later change
+The default (default.json) is copied into a session's own file when the session starts, so a later change
 to the default reaches only new sessions. A missing key means the built-in default. Values are validated on
 every read and write; nothing here is ever evaluated as shell.
 
@@ -8,6 +8,7 @@ CLI (hooks and the dispatcher):
   agent_config.py snapshot <sid>        copy the default into the session file unless it exists
   agent_config.py inherit <sid> <old>   copy the old session's settings over <sid> (a context handoff)
   agent_config.py env <sid>             KEY=value lines for codex-task.sh (only keys the session sets)
+  agent_config.py check-model <engine/slug>   validate a model named for one run
   agent_config.py hook                  PreToolUse Agent|Task: set the configured subagent model
   agent_config.py implementer [--session <sid>] [codex|claude]
                                         show, or switch, a session's implementer and its implement model
@@ -23,7 +24,7 @@ from pathlib import Path
 
 ENGINES = ("claude", "codex", "grok")
 SUBAGENT_MODELS = ("haiku", "sonnet", "opus", "fable")
-# Config key -> (dispatcher env var, built-in default shown in the Office as a placeholder).
+# Config key -> (dispatcher env var, built-in default).
 MODELS = {
     "claude_implement": ("FSA_CLAUDE_MODEL_IMPLEMENT", "claude-sonnet-5-6"),
     "codex_investigate": ("FSA_CODEX_MODEL_INVESTIGATE", "gpt-5.6-luna"),
@@ -35,17 +36,17 @@ MODELS = {
 SUBAGENTS = {"bounded-extractor": "haiku", "test-runner": "haiku", "diff-reviewer": "sonnet", "web-researcher": "sonnet"}
 BUILTIN = {"implementer": "codex", "models": {k: v[1] for k, v in MODELS.items()}, "grok_scan": False,
            "subagents": dict(SUBAGENTS)}
-# Models offered in the Office per engine. Codex's own visible models (its model cache) replace the Codex list.
+# Models offered per engine. Codex's own visible models (its model cache) replace the Codex list.
 MODEL_CHOICES = {
     "claude": ["claude-sonnet-5", "claude-sonnet-5-5", "claude-sonnet-5-6", "claude-opus-5", "claude-opus-5-5",
                "claude-opus-5-6", "claude-haiku-5-5", "claude-fable-5-1"],
     "codex": ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna", "gpt-6.1-sol", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"],
     "grok": ["xai/grok-4.7", "xai/grok-4.6", "xai/grok-4.5", "xai/grok-4.3"],
 }
-# The implementer switch (/fullstack-agents:implementer and the Office's Implementer control): engine -> the
-# implement model it sets. The one place this mapping lives, in the order the Office offers them. ENGINES keeps
+# The implementer switch (/fullstack-agents:implementer): engine -> the
+# implement model it sets. The one place this mapping lives. ENGINES keeps
 # grok for the dispatcher (an IMPLEMENTER: grok brief line, FSA_IMPLEMENTER, a session saved by an earlier release);
-# the Office and the switch offer only these two.
+# the switch offers only these two.
 IMPLEMENTER_PRESETS = {"codex": ("codex_implement", "gpt-6.3-astra"), "claude": ("claude_implement", "claude-sonnet-5-6")}
 MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/:\[\]-]{0,79}$")
 SID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
@@ -195,13 +196,6 @@ def implementer_models():
     return {engine: model for engine, (_, model) in IMPLEMENTER_PRESETS.items()}
 
 
-def check_office_implementer(cfg):
-    """ValueError unless a form save's implementer (when it sets one) is an engine the switch offers."""
-    engine = cfg.get("implementer") if isinstance(cfg, dict) else None
-    if engine and engine not in IMPLEMENTER_PRESETS:
-        raise ValueError("implementer must be one of " + ", ".join(IMPLEMENTER_PRESETS))
-
-
 def set_implementer(sid, engine):
     """Switch a session (None: the CTO default) to a preset implementer; every other setting is kept."""
     if not isinstance(engine, str) or engine not in IMPLEMENTER_PRESETS:
@@ -303,6 +297,13 @@ def hook_output(event, cfg):
                                    "updatedInput": {**tool_input, "model": model}}}
 
 
+def check_model(selection):
+    """Validate codex-task.sh's `--cto-model ENGINE/SLUG` against the offered models."""
+    engine, _, slug = selection.partition("/")
+    if engine not in IMPLEMENTER_PRESETS or not MODEL_RE.match(slug) or slug not in model_choices()[engine]:
+        raise ValueError(f"unknown model {selection}")
+
+
 def main(argv):
     if argv[:1] == ["hook"]:
         try:
@@ -315,6 +316,13 @@ def main(argv):
         return 0
     if argv[:1] == ["implementer"]:
         return implementer_cli(argv[1:])
+    if len(argv) == 2 and argv[0] == "check-model":
+        try:
+            check_model(argv[1])
+        except ValueError as exc:
+            print(f"agent_config: {exc}", file=sys.stderr)
+            return 1
+        return 0
     if len(argv) == 3 and argv[0] == "inherit":
         try:
             cfg = inherit(argv[1], argv[2])
