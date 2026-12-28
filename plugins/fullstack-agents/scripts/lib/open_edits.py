@@ -1,4 +1,5 @@
 """Whole-project compile checks that would miss an edit a gate refused and nobody has made since."""
+import hashlib
 import os
 import re
 import tempfile
@@ -29,6 +30,10 @@ def _checked_language(argv):
         return _checked_language(shell_commands.skip_options(args, {"-p", "--package"}))
     if name in ("npm", "pnpm", "yarn", "bun"):
         return _package_language(args)
+    if name in test_scope.ENVIRONMENTS and args[:1] == ["run"]:
+        return _checked_language(shell_commands.skip_options(args[1:], test_scope.ENVIRONMENT_VALUES))
+    if re.fullmatch(r"python[\d.]*", name):
+        return _checked_language(args[args.index("-m") + 1:]) if "-m" in args[:4] else None
     if name in ("cargo", "agent-cargo.sh"):
         subcommand = test_scope.cargo_subcommand(args[1:] if name == "agent-cargo.sh" else args)[:1]
         return "rust" if CARGO_CHECKS & set(subcommand) else None
@@ -61,9 +66,9 @@ def _names_python_files(args):
 def _package_language(args):
     args = shell_commands.skip_options(args, test_scope.PACKAGE_VALUES)
     if args[:1] in (["exec"], ["dlx"], ["x"]):
-        return _checked_language(args[1:])
+        return _checked_language(shell_commands.skip_options(args[1:], test_scope.PACKAGE_VALUES | {"-p", "--package"}))
     if args[:1] in (["run"], ["run-script"]):
-        args = args[1:]
+        args = shell_commands.skip_options(args[1:], test_scope.PACKAGE_VALUES)
     if args and PACKAGE_CHECKS.match(args[0]):
         return "javascript"
     return _checked_language(args) if args[:1] in (["tsc"], ["next"], ["eslint"]) else None
@@ -71,6 +76,20 @@ def _package_language(args):
 
 def _folder(command, context):
     """The directory whose project `command` checks."""
+    folder = _start_folder(command, context)
+    tool = next((i for i, arg in enumerate(command.argv) if arg.rsplit("/", 1)[-1] in ("tsc", "vue-tsc")), None)
+    args = [] if tool is None else command.argv[tool + 1:]
+    for index, arg in enumerate(args):
+        option, _, value = arg.partition("=")
+        if option in ("-p", "--project", "-b", "--build"):
+            value = value or next((a for a in args[index + 1:] if not a.startswith("-")), ".")
+            path = Path(os.path.normpath(folder / value))
+            return path.parent if path.suffix == ".json" else path
+    return folder
+
+
+def _start_folder(command, context):
+    """The directory `command` starts in, after its own folder option."""
     argv = command.argv[:command.argv.index("--")] if "--" in command.argv else command.argv
     if shell_commands.program(command) == "agent-cargo.sh" and "/" in argv[0]:
         script = context.resolve(argv[0], command.scope)
@@ -95,20 +114,21 @@ def _record(session):
 
 
 def unresolved(session):
-    """Files whose refused edit was not followed by any change of the file."""
+    """Files whose refused edit was not followed by any change of its content."""
     try:
         lines = _record(session).read_text(encoding="utf-8").splitlines()
     except (OSError, UnicodeDecodeError):
         return []
     refused = dict(reversed(line.split("\t", 1)) for line in lines if "\t" in line)
-    return [Path(path) for path, at in refused.items() if not _changed_since(path, at)]
+    return [Path(path) for path, content in refused.items() if _content(path) == content]
 
 
-def _changed_since(path, at):
+def _content(path):
+    """Checksum of the file as `record_refused_edit` in hooks/lib.sh writes it; "" when there is no file."""
     try:
-        return os.stat(path).st_mtime > float(at)
-    except (OSError, ValueError):
-        return False
+        return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    except OSError:
+        return ""
 
 
 def refusal(text, session, cwd):

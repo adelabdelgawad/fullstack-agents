@@ -22,6 +22,8 @@ JS_NAMED = {"-t", "--testNamePattern", "-g", "--grep", "--testPathPattern", "--t
             "--findRelatedTests", "--onlyChanged", "-o", "--onlyFailures", "--last-failed", "--only-changed"}
 JS_RUNNERS = {"vitest", "jest", "playwright"}
 PACKAGE_VALUES = {"--filter", "-F", "-C", "--dir", "--prefix", "--cwd", "--workspace"}
+ENVIRONMENTS = {"uv", "poetry", "pipenv", "hatch", "pdm"}
+ENVIRONMENT_VALUES = {"--with", "--extra", "--group", "--python", "-p", "--directory"}
 PACKAGE_TESTS = re.compile(r"^(t|tests?|test:(all|unit|integration|e2e|ci|coverage|run))$")
 SUITE_SCRIPTS = {"test.sh", "tests.sh", "test-all.sh", "test-backend.sh", "test-frontend.sh"}
 WHOLE_DIRECTORY = re.compile(r"^(\./)?((\w+/)*tests?/?|\.|src/?)$")
@@ -137,8 +139,8 @@ def _suite(argv):
     name, args = argv[0].rsplit("/", 1)[-1], argv[1:]
     if INFORMATIONAL & set(args):
         return False
-    if name in ("uv", "poetry", "pipenv", "hatch", "pdm") and args[:1] == ["run"]:
-        return _suite(shell_commands.skip_options(args[1:], {"--with", "--extra", "--group", "--python", "-p", "--directory"}))
+    if name in ENVIRONMENTS and args[:1] == ["run"]:
+        return _suite(shell_commands.skip_options(args[1:], ENVIRONMENT_VALUES))
     if name in ("npx", "bunx", "pnpx"):
         return _suite(shell_commands.skip_options(args, {"-p", "--package"}))
     if name in shell_commands.SHELLS and args:

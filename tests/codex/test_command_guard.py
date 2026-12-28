@@ -171,7 +171,8 @@ class HookTests(unittest.TestCase):
         guard = ("command-guard",)
         path = self.refuse_edit()
         for command in ("npx tsc --noEmit", "node node_modules/typescript/bin/tsc --noEmit", "npm run build", "pnpm -C web run typecheck",
-                        "pnpm exec tsc -p .", "tsc -p . lib/a.ts", "npx eslint .", "npx eslint --ext .ts --max-warnings 0", "pnpm lint", "npx vitest related --run lib/api/types.ts; npx tsc --noEmit", "next build"):
+                        "pnpm exec tsc -p .", "tsc -p . lib/a.ts", "npx eslint .", "npx eslint --ext .ts --max-warnings 0", "pnpm lint", "npm exec -- tsc --noEmit", "npm exec --package typescript -- tsc", "pnpm run --silent build",
+                        "npx vitest related --run lib/api/types.ts; npx tsc --noEmit", "next build"):
             with self.subTest(command):
                 refused = self.hook(guard, command)
                 self.assertEqual(refused.returncode, 2)
@@ -203,8 +204,9 @@ class HookTests(unittest.TestCase):
 
     def test_python_checks_of_named_files_run(self):
         self.refuse(self.repo / "a.py")
-        self.check(("mypy", "mypy .", "mypy --strict src", "pyright", "mypy --config-file m.ini"),
-                   ("mypy b.py", "pyright b.py c.py", "mypy --config-file m.ini b.py"))
+        self.check(("mypy", "mypy .", "mypy --strict src", "pyright", "mypy --config-file m.ini", "python3 -m mypy .", "uv run mypy ."),
+                   ("mypy b.py", "pyright b.py c.py", "mypy --config-file m.ini b.py", "python3 -m mypy b.py",
+                    "python3 -m pytest tests/test_b.py", "python3 b.py"))
 
     def test_the_repository_of_the_checked_folder_decides(self):
         nested, other = self.repo / "trees/one", self.repo.parent / "other"
@@ -212,9 +214,10 @@ class HookTests(unittest.TestCase):
             subprocess.run(["git", "init", "-q", path], check=True)
         self.refuse(nested / "a.ts")
         self.refuse(nested / "a.rs")
-        self.check(("cd trees/one && npx tsc --noEmit", "pnpm --dir trees/one build", "npm --prefix=trees/one run build",
+        self.check(("cd trees/one && npx tsc --noEmit", "pnpm --dir trees/one build", "npx tsc -p trees/one/tsconfig.json --noEmit",
+                    "npm exec -- tsc --project=trees/one", "npx tsc -b trees/one", "npx -p typescript tsc -p trees/one", "npm --prefix=trees/one run build",
                     "cargo check --manifest-path trees/one/Cargo.toml", "trees/one/scripts/agent-cargo.sh backend check"),
-                   ("npx tsc --noEmit", "pnpm --dir ../other build", "(cd trees/one); npx tsc --noEmit", "cargo check"))
+                   ("npx tsc --noEmit", "npx tsc -p . --noEmit", "npx tsc -p ../other/tsconfig.json", "pnpm --dir ../other build", "(cd trees/one); npx tsc --noEmit", "cargo check"))
 
     def test_a_refusal_outlives_the_daily_cleanup(self):
         self.refuse(self.repo / "a.ts")
@@ -228,6 +231,8 @@ class HookTests(unittest.TestCase):
 
     def test_the_check_runs_once_the_edit_is_made(self):
         path = self.refuse_edit()
+        os.utime(path, (time.time() + 5,) * 2)
+        self.assertEqual(self.hook(("command-guard",), "npx tsc --noEmit").returncode, 2, "a new date is not an edit")
         path.write_text("export type A = 2\n")
         self.assertEqual(self.hook(("command-guard",), "npx tsc --noEmit").returncode, 0)
 
