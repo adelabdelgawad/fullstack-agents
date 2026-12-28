@@ -18,7 +18,7 @@ SQL_NOISE = re.compile(r"--[^\n]*|/\*.*?\*/|'(?:[^']|'')*'", re.DOTALL)
 FIND_UNFILTERED = {"-delete", "-depth", "-xdev", "-mount"}
 
 
-class _Context:
+class Context:
     """The working directory (None once a `cd` hides it) and variables as the command line changes them, per subshell."""
 
     def __init__(self, cwd, home):
@@ -33,6 +33,18 @@ class _Context:
     def change(self, command):
         target = next((a for a in command.argv[1:] if not a.startswith("-")), "~")
         self.cwds[command.scope] = self.resolve(target, command.scope)
+
+    def track(self, command):
+        """Apply an assignment, export or directory change; False when `command` is none of these."""
+        name = shell_commands.program(command)
+        if not name or name == "export":
+            pairs = [m.groups() for m in map(shell_commands.ASSIGNMENT.match, command.argv[1:]) if m]
+            self.assign({**command.assigns, **dict(pairs)})
+        elif name in ("cd", "pushd"):
+            self.change(command)
+        else:
+            return False
+        return True
 
     def assign(self, pairs):
         for name, value in pairs.items():
@@ -57,7 +69,7 @@ class _Context:
         return Path(os.path.normpath((cwd or self.start) / text))
 
 
-def _repository(path):
+def repository(path):
     return next((p for p in (path, *path.parents) if (p / ".git").exists()), None)
 
 
@@ -77,7 +89,7 @@ def _path_risk(path, context, scope):
     if _disposable(path, home):
         return None
     cwd = context.cwd(scope)
-    projects = {_repository(context.start) or context.start, _repository(cwd) if cwd else None} - {None}
+    projects = {repository(context.start) or context.start, repository(cwd) if cwd else None} - {None}
     if any(path in project.parents for project in projects):
         return "catastrophic", f"deletes {path}, which contains the project"
     if any(path in (project, project / ".git") for project in projects):
@@ -187,16 +199,11 @@ def _remote_risk(command, context):
 
 def classify(text, cwd, home=None):
     """Destructive commands in `text`, as (tier, description), in reading order."""
-    context, risks = _Context(cwd, home or Path.home()), []
+    context, risks = Context(cwd, home or Path.home()), []
     for command in shell_commands.parse(text):
+        if context.track(command):
+            continue
         name = shell_commands.program(command)
-        if not name or name == "export":
-            pairs = [m.groups() for m in map(shell_commands.ASSIGNMENT.match, command.argv[1:]) if m]
-            context.assign({**command.assigns, **dict(pairs)})
-            continue
-        if name in ("cd", "pushd"):
-            context.change(command)
-            continue
         if name == "ssh":
             risk = _remote_risk(command, context)
         elif name == "git":

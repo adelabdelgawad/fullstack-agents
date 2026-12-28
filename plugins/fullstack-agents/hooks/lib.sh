@@ -203,11 +203,11 @@ conf_load() {
 
 # state_dir
 #   Echo the per-plugin state directory (for session-scoped flags) and ensure
-#   it exists. Prunes stale flags older than a day.
+#   it exists. Prunes stale flags older than a day, refused edits older than 30 days.
 state_dir() {
     local dir="${TMPDIR:-/tmp}/fullstack-agents-state"
     mkdir -p "$dir" 2>/dev/null
-    find "$dir" -type f -mtime +1 -delete 2>/dev/null
+    find "$dir" -type f \( -name 'refused-edits-*' -mtime +30 -o ! -name 'refused-edits-*' -mtime +1 \) -delete 2>/dev/null
     printf '%s' "$dir"
 }
 

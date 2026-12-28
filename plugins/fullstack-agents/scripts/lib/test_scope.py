@@ -8,7 +8,7 @@ import team_conf
 OVERRIDE = "FSA_FULL_TESTS"
 INFORMATIONAL = {"--help", "-h", "--version", "-V", "--list", "--listTests", "--collect-only", "--co", "--no-run",
                  "--showConfig", "--clearCache", "--show-only", "--fixtures", "--markers"}
-CARGO_VALUES = {"-p", "--package", "-F", "--features", "--target", "--target-dir", "--manifest-path", "--profile", "-j",
+CARGO_VALUES = {"-C", "-p", "--package", "-F", "--features", "--target", "--target-dir", "--manifest-path", "--profile", "-j",
                 "--jobs", "--color", "--message-format", "--exclude", "--config", "-Z", "--test-threads", "--skip",
                 "--format", "--retries", "--build-jobs", "--cargo-profile", "-P", "--partition", "--final-status-level",
                 "--status-level", "--failure-output", "--success-output", "--max-fail", "--run-ignored"}
@@ -43,10 +43,13 @@ def _arguments(args, valued, named=()):
     return positional, chosen
 
 
+def cargo_subcommand(args):
+    """`args` from the subcommand on, without a +toolchain and global options."""
+    return shell_commands.skip_options(args[1:] if args[:1] and args[0].startswith("+") else args, CARGO_VALUES)
+
+
 def _cargo(args):
-    if args and args[0].startswith("+"):
-        args = args[1:]
-    args = shell_commands.skip_options(args, CARGO_VALUES)
+    args = cargo_subcommand(args)
     if args[:1] in (["test"], ["t"]):
         return _cargo_suite(args[1:])
     if args[:2] in (["nextest", "run"], ["nextest", "r"]):

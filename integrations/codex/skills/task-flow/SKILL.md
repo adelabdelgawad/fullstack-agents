@@ -18,7 +18,7 @@ Pick the tier at intake and say it in one line. Move up when a higher tier's tri
 | Tracking | None | The native plan tool only | The repository ledger and phase journal only |
 | Plan | None | One line | Written, at most 40 lines |
 | Delegation | None | None by default | Per unit, only when the lead cannot finish within budget |
-| Checks | None beyond the evidence | Lint after each edit, focused tests, one final scoped run | Impact-selected tests per unit, one final run by one owner |
+| Checks | None beyond the evidence | One lint and type check after the last edit, focused tests, one final scoped run | Impact-selected tests per unit, one final run by one owner |
 | Review | None | Self-audit; Claude audit only when the project requires it | Claude audit plus lead verification |
 
 An edit to a gated file makes a simple task medium. Complex triggers: a delegated implementer or parallel workers; a

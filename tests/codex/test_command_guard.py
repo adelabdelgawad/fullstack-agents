@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -170,15 +171,60 @@ class HookTests(unittest.TestCase):
         guard = ("command-guard",)
         path = self.refuse_edit()
         for command in ("npx tsc --noEmit", "node node_modules/typescript/bin/tsc --noEmit", "npm run build", "pnpm -C web run typecheck",
-                        "pnpm exec tsc -p .", "npx vitest related --run lib/api/types.ts; npx tsc --noEmit", "next build"):
+                        "pnpm exec tsc -p .", "tsc -p . lib/a.ts", "npx eslint .", "npx eslint --ext .ts --max-warnings 0", "pnpm lint", "npx vitest related --run lib/api/types.ts; npx tsc --noEmit", "next build"):
             with self.subTest(command):
                 refused = self.hook(guard, command)
                 self.assertEqual(refused.returncode, 2)
                 self.assertIn(str(path), refused.stderr)
         for command in ("npx vitest run lib/api/types.test.ts", "npx eslint lib/api/types.ts", "npx tsc --version", "npm run dev",
-                        "cargo check -p app", "FSA_EDIT_DROPPED=1 npx tsc --noEmit", "echo 'npx tsc --noEmit'"):
+                        "cargo check -p app", "npx tsc --noEmit lib/a.ts", "npx tsc -v", "npx eslint -c e.js lib", "FSA_EDIT_DROPPED=1 npx tsc --noEmit", "echo 'npx tsc --noEmit'"):
             with self.subTest(command):
                 self.assertEqual(self.hook(guard, command).returncode, 0)
+
+    def refuse(self, path):
+        """Record a refused edit of `path` through the shared hook function, as every gate does."""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("old\n")
+        subprocess.run(["bash", "-c", 'source "$0"; record_refused_edit s1 "$1"', str(HOOKS / "lib.sh"), str(path)],
+                       env=self.env, check=True)
+
+    def check(self, held, passed):
+        for code, commands in ((2, held), (0, passed)):
+            for command in commands:
+                with self.subTest(command):
+                    self.assertEqual(self.hook(("command-guard",), command).returncode, code)
+
+    def test_only_the_cargo_subcommand_decides(self):
+        self.refuse(self.repo / "src/a.rs")
+        self.check(("cargo check -v", "cargo +nightly check", "cargo --color never clippy -p app", "scripts/agent-cargo.sh backend check -p app",
+                    "SQLX_OFFLINE=true timeout 900 scripts/agent-cargo.sh rustpbx build --locked", "cargo b"),
+                   ("cargo test --test check", "cargo test -p build check", "cargo check --help", "cargo fmt", "cargo run -- build",
+                    "scripts/agent-cargo.sh backend test -p app --test build", "npx tsc --noEmit"))
+
+    def test_python_checks_of_named_files_run(self):
+        self.refuse(self.repo / "a.py")
+        self.check(("mypy", "mypy .", "mypy --strict src", "pyright", "mypy --config-file m.ini"),
+                   ("mypy b.py", "pyright b.py c.py", "mypy --config-file m.ini b.py"))
+
+    def test_the_repository_of_the_checked_folder_decides(self):
+        nested, other = self.repo / "trees/one", self.repo.parent / "other"
+        for path in (nested, other):
+            subprocess.run(["git", "init", "-q", path], check=True)
+        self.refuse(nested / "a.ts")
+        self.refuse(nested / "a.rs")
+        self.check(("cd trees/one && npx tsc --noEmit", "pnpm --dir trees/one build", "npm --prefix=trees/one run build",
+                    "cargo check --manifest-path trees/one/Cargo.toml", "trees/one/scripts/agent-cargo.sh backend check"),
+                   ("npx tsc --noEmit", "pnpm --dir ../other build", "(cd trees/one); npx tsc --noEmit", "cargo check"))
+
+    def test_a_refusal_outlives_the_daily_cleanup(self):
+        self.refuse(self.repo / "a.ts")
+        state = Path(self.env["TMPDIR"]) / "fullstack-agents-state"
+        (state / "other-flag").write_text("")
+        for name, days in (("refused-edits-s1", 3), ("other-flag", 3)):
+            os.utime(state / name, (time.time() - days * 86400,) * 2)
+        subprocess.run(["bash", "-c", 'source "$0"; state_dir', str(HOOKS / "lib.sh")], env=self.env, check=True, capture_output=True)
+        self.assertEqual([f.name for f in state.iterdir()], ["refused-edits-s1"])
+        self.check(("npx tsc --noEmit",), ())
 
     def test_the_check_runs_once_the_edit_is_made(self):
         path = self.refuse_edit()

@@ -26,7 +26,7 @@ Pick the tier at intake and say it in one line. Move up the moment a higher tier
 | Tracking | None | The native task list only | The repository ledger only |
 | Plan | None | One line | Written, at most 40 lines |
 | Delegation | Read-only helpers only | None by default | Per unit, only when the lead cannot finish within budget |
-| Checks | None beyond the evidence | Lint after each edit, focused tests, one final scoped run | Impact-selected tests per unit, one final run by one owner |
+| Checks | None beyond the evidence | One lint and type check after the last edit, focused tests, one final scoped run | Impact-selected tests per unit, one final run by one owner |
 | Review | None | Self-audit; independent only when the project requires it | Independent review plus lead verification |
 
 An edit to a gated file makes a simple task medium. Complex triggers: a delegated implementer or parallel

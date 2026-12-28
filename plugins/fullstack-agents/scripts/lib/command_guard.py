@@ -25,7 +25,7 @@ def _describe(risks):
 def decide(command, cwd, session=""):
     """(exit code, text): 2 refuses with a reason, 0 with text adds a warning to the session."""
     root = _project(cwd)
-    refusal = test_scope.refusal(command, root) or open_edits.refusal(command, session, root)
+    refusal = test_scope.refusal(command, root) or open_edits.refusal(command, session, cwd)
     if refusal:
         return 2, refusal
     mode = team_conf.setting(root, "destructive_guard", "warn")
