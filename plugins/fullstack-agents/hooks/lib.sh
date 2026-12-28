@@ -211,6 +211,15 @@ state_dir() {
     printf '%s' "$dir"
 }
 
+# record_refused_edit SESSION_ID FILE
+#   Remember a source edit a gate refused; scripts/lib/open_edits.py holds whole-project checks until the file changes.
+record_refused_edit() {
+    local session="${1//[^A-Za-z0-9_-]/}" file=$2
+    case "$file" in ''|*.md) return 0 ;; /*) ;; *) file="$(pwd)/$file" ;; esac
+    [ -n "$session" ] || return 0
+    printf '%s\t%s\n' "${EPOCHREALTIME/,/.}" "$file" >>"$(state_dir)/refused-edits-$session" 2>/dev/null || true
+}
+
 # project_has_lane <frontend|rust|python|infra>
 #   Returns 0 when the cwd holds a project of that lane, so lane nags stay
 #   silent in repositories the lane does not apply to.

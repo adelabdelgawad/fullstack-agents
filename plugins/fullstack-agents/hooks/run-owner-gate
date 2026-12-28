@@ -46,4 +46,5 @@ done < <(fsa_runs_read_dirs "$root")
   printf 'Re-brief that run instead of hand-patching its work. Once nothing can still edit for it: codex-task.sh release <run-id> [--confirm].\n'
   printf '(Override only on the user'"'"'s word: FSA_SKIP_RUN_GATE=1)\n'
 } >&2
+record_refused_edit "$(json_get_field "session_id" "$HOOK_INPUT")" "$abs"
 exit 2

@@ -108,7 +108,8 @@ class HookTests(unittest.TestCase):
         subprocess.run(["git", "init", "-q", self.repo], check=True)
         self.conf("")
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(("FSA_", "KC_"))}
-        self.env.update(HOME=str(Path(tmp.name) / "home"), FSA_TEAM_BOARD=str(Path(tmp.name) / "board.json"))
+        self.env.update(HOME=str(Path(tmp.name) / "home"), FSA_TEAM_BOARD=str(Path(tmp.name) / "board.json"),
+                        TMPDIR=tmp.name)
 
     def conf(self, extra):
         (self.repo / ".claude/fsa-team.conf").write_text(
@@ -149,6 +150,48 @@ class HookTests(unittest.TestCase):
         self.assertIn("FSA_FULL_TESTS=1", refused.stderr)
         self.conf("test_scope=off\n")
         self.assertEqual(self.hook(guard, "cargo test --workspace").returncode, 0)
+
+    def refuse_edit(self, name="types.ts"):
+        """A real skill-gate refusal: a frontend source edit without its lane skills."""
+        (self.repo / "package.json").write_text('{"dependencies": {"next": "15"}}')
+        path = self.repo / "lib/api" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("export type A = 1\n")
+        transcript = self.repo.parent / "t.jsonl"
+        transcript.write_text("{}\n")
+        payload = {"session_id": "s1", "cwd": str(self.repo), "transcript_path": str(transcript), "tool_name": "Edit",
+                   "tool_input": {"file_path": str(path), "old_string": "1", "new_string": "2"}}
+        out = subprocess.run(["bash", str(HOOKS / "skill-gate")], input=json.dumps(payload), env=self.env, cwd=self.repo,
+                             capture_output=True, text=True, timeout=30)
+        self.assertEqual(out.returncode, 2, out.stderr)
+        return path
+
+    def test_a_whole_check_waits_for_a_refused_edit(self):
+        guard = ("command-guard",)
+        path = self.refuse_edit()
+        for command in ("npx tsc --noEmit", "node node_modules/typescript/bin/tsc --noEmit", "npm run build", "pnpm -C web run typecheck",
+                        "pnpm exec tsc -p .", "npx vitest related --run lib/api/types.ts; npx tsc --noEmit", "next build"):
+            with self.subTest(command):
+                refused = self.hook(guard, command)
+                self.assertEqual(refused.returncode, 2)
+                self.assertIn(str(path), refused.stderr)
+        for command in ("npx vitest run lib/api/types.test.ts", "npx eslint lib/api/types.ts", "npx tsc --version", "npm run dev",
+                        "cargo check -p app", "FSA_EDIT_DROPPED=1 npx tsc --noEmit", "echo 'npx tsc --noEmit'"):
+            with self.subTest(command):
+                self.assertEqual(self.hook(guard, command).returncode, 0)
+
+    def test_the_check_runs_once_the_edit_is_made(self):
+        path = self.refuse_edit()
+        path.write_text("export type A = 2\n")
+        self.assertEqual(self.hook(("command-guard",), "npx tsc --noEmit").returncode, 0)
+
+    def test_a_refusal_holds_only_its_own_session_and_repository(self):
+        self.refuse_edit()
+        payload = {"session_id": "s2", "cwd": str(self.repo), "tool_input": {"command": "npx tsc --noEmit"}}
+        for change in ({}, {"session_id": "s1", "cwd": str(HOOKS)}):
+            out = subprocess.run(["bash", str(HOOKS / "command-guard")], input=json.dumps({**payload, **change}), env=self.env,
+                                 capture_output=True, text=True)
+            self.assertEqual(out.returncode, 0, out.stderr)
 
     def test_unreadable_input_never_blocks(self):
         out = subprocess.run(["bash", str(HOOKS / "command-guard")], input="{", env=self.env, capture_output=True, text=True)

@@ -12,7 +12,7 @@ source "$(dirname "$0")/lib.sh"
 [ "${FSA_SKIP_GATE:-0}" = "1" ] && exit 0
 
 HOOK_INPUT="$(cat)"
-json_fields "$HOOK_INPUT" tool_input.file_path transcript_path
+json_fields "$HOOK_INPUT" tool_input.file_path transcript_path session_id
 file_path="${JSON_FIELDS[0]}"
 transcript_path="${JSON_FIELDS[1]}"
 
@@ -81,4 +81,5 @@ ${missing}${constitution_note}Invoke via the Skill tool, then retry the edit. Th
 and wrong-lane idioms. (Override for emergencies: FSA_SKIP_GATE=1)
 BLOCK
 
+record_refused_edit "${JSON_FIELDS[2]}" "$file_path"
 exit 2

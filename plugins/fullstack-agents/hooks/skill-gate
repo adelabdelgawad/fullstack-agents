@@ -149,4 +149,6 @@ what="this edit"
     printf 'Required for these paths: %s\n' "$(printf '%s' "$required" | tr '\n' ' ')"
     printf '(Override only on the user'"'"'s word: FSA_SKIP_SKILL_GATE=1)\n'
 } >&2
+json_fields "$HOOK_INPUT" session_id tool_input.file_path
+record_refused_edit "${JSON_FIELDS[0]}" "${JSON_FIELDS[1]}"
 exit 2

@@ -1,4 +1,4 @@
-"""PreToolUse(Bash): refuse whole-suite test runs and report destructive commands, with one parse of the project conf."""
+"""PreToolUse(Bash): refuse whole-suite test runs and checks that miss a refused edit, and report destructive commands, with one parse of the project conf."""
 import json
 import os
 import sys
@@ -6,6 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import command_risk
+import open_edits
 import team_conf
 import test_scope
 
@@ -21,10 +22,10 @@ def _describe(risks):
     return f"[fullstack-agents] {lead}: " + "; ".join(what for _, what in risks[:5]) + "."
 
 
-def decide(command, cwd):
+def decide(command, cwd, session=""):
     """(exit code, text): 2 refuses with a reason, 0 with text adds a warning to the session."""
     root = _project(cwd)
-    refusal = test_scope.refusal(command, root)
+    refusal = test_scope.refusal(command, root) or open_edits.refusal(command, session, root)
     if refusal:
         return 2, refusal
     mode = team_conf.setting(root, "destructive_guard", "warn")
@@ -42,7 +43,7 @@ def main():
     try:
         hook = json.load(sys.stdin)
         command = hook["tool_input"]["command"]
-        code, text = decide(command, hook.get("cwd") or os.getcwd())
+        code, text = decide(command, hook.get("cwd") or os.getcwd(), hook.get("session_id") or "")
     except (ValueError, KeyError, TypeError, OSError, RecursionError) as error:
         print(f"command_guard: not checked: {error}", file=sys.stderr)
         return 0

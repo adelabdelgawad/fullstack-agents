@@ -103,6 +103,7 @@ refuse() {
 $1
 (Override only when the user says so: FSA_SKIP_EDIT_BUDGET=1)
 BLOCK
+  record_refused_edit "$session_id" "$abs"
   exit 2
 }
 
