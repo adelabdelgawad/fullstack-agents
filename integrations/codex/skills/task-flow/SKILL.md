@@ -52,7 +52,10 @@ in two stores. The steps below describe complex work; the other tiers skip what 
    into main.
    For complex work, bind original user decisions via `delivery --input` before editing.
    Follow the delivery format in [task tracking](references/task-tracking.md). Preserve IDs on resume and handoff.
-4. **Validate.** Review the completed deliverable and use its affected checks.
+4. **Validate.** Load the needed skills and finish all edits and test proofs first, then lint and type check, then the
+   tests, once each. Review the completed deliverable and use its affected checks. Select frontend tests by dependency
+   (`npx vitest related --run <changed files>`, "Frontend test selection" in the guide); zero tests found is never a pass.
+   A `source-ready` unit is finished code with checks owed: run them, accept it only when they pass.
    Run known local checks that finish in about a minute with short output directly,
    saving their output to a log; delegating them adds avoidable startup overhead.
    Reuse only protected matching evidence. On shared trees commission one integrated check after

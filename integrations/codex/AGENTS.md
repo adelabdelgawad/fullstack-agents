@@ -76,6 +76,8 @@ continue the authorized request without repeating the handoff.
   remains in context. Keep Python, Rust and frontend idioms separate.
 - Edit a coherent change directly within the project's enforced budget. Preserve enforced write allowlists and explicit
   project restrictions; other file budgets are sizing guidance, not approval gates.
+- As a delegated worker, when an expensive check has to wait for a lock, a queue or memory, do not wait or poll: return
+  `source-ready` with the exact commands still owed. The lead runs them and accepts the work only when they pass.
 - Fix compiler, lint and test failures as a batch, then run the affected checks once. Measure a failing or timing-out
   check (state, logs, timings) before rerunning it, and rerun it at most once without new evidence.
 - Format only the files you changed, unless the project declares its tree format-clean.

@@ -80,6 +80,10 @@ A brief names the skill files its implementer must follow. The project's archite
 
 ## Tests and completion
 
+Order for one deliverable: load every named skill, finish all edits and test proofs, then lint and type check, then the
+tests, once each. An edit a gate refused is still owed: make it before any whole-project check. Select frontend tests by
+dependency (`npx vitest related --run <changed files>`, see `task-flow`); zero tests found is never a pass.
+
 Test only what this session's tasks changed: name the test file, target or filter in every command, database tests
 included. A whole suite runs only when the user asks for it (`FSA_FULL_TESTS=1` is for the user's word only). Read the
 summary and failure lines from the saved logs yourself.
@@ -88,7 +92,8 @@ Done means all of: the planned tests are green against the stated known-red base
 read, restricted to the touched paths; the authoritative document is updated if a boundary, invariant, configuration
 owner or recovery procedure changed. Commit only when the user or the project authorizes it.
 
-A dispatch's `STATUS=OK` is execution, not acceptance. `INSTRUCTIONS_CHANGED`: the project rules changed mid-run, so
+A dispatch's `STATUS=OK` is execution, not acceptance. A worker that reports `source-ready` returned finished code with
+checks owed: run exactly those checks yourself, and accept the unit only when they pass. `INSTRUCTIONS_CHANGED`: the project rules changed mid-run, so
 review against the current ones. `OWNERSHIP_HELD` or an `uncertain` run keeps its paths until you confirm nothing can
 still edit and run `codex-task.sh release`. `PLUGIN_CHANGED`: report it; `FSA_ACCEPT_PLUGIN_CHANGE=1` is only for
 plugin development. `USAGE_LIMIT_HOLD`: never re-dispatch in a loop (`FSA_ACCEPT_USAGE_LIMIT=1` only on the user's word).

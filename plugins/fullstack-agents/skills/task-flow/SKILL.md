@@ -76,13 +76,16 @@ still apply. Never keep the same task in two stores.
    the log of a check commissioned for the current state is evidence, not reuse.
    Finish all writers and required checks before one audit of the coherent
    deliverable. Serialize checks sharing fixture databases or native build state.
+   Finish every edit and test proof first; an edit a gate refused is still owed.
    Run one fast compile/lint check (Rust: scoped clippy, which type-checks) on the
    integrated state before any test, not again merely because work changed hands;
    long test runs split into target groups (none counts as passed unless it finished);
    then only the affected test targets, every touched crate/package in one invocation
    and each naming a test file, target or filter for this session's tasks (a whole
    suite only on the user's request, with `FSA_FULL_TESTS=1`; `command-guard` refuses
-   it otherwise). Dispatch independent units
+   it otherwise). Frontend tests are selected by dependency, see "Frontend test selection" in the guide.
+   A `source-ready` unit is finished code with checks owed: run them, accept it only when they pass.
+   Dispatch independent units
    while long test runs execute. A mechanical change repeated across many files is one
    unit with `FSA_MAX_ALLOWED_PATHS` raised to the file count, never several 8-path units.
    Mark every acceptance item with evidence. Worker findings stay
@@ -147,10 +150,10 @@ Markdown links are relocated.
 - Line 189: Visible workers (worker sessions)
 - Line 204: Watching a run
 - Line 237: Auditing
-- Line 307: Scanning wide
-- Line 337: Cost discipline
-- Line 350: Working alongside other sessions
-- Line 361: Project bindings
+- Line 319: Scanning wide
+- Line 349: Cost discipline
+- Line 362: Working alongside other sessions
+- Line 373: Project bindings
 
 ## Task tracking
 

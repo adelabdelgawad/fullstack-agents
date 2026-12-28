@@ -261,6 +261,18 @@ Affected means the tests of the files this session's tasks changed: every comman
 filter. The `command-guard` hook, `fsa-worker` and `fsa-task check run` refuse a whole suite; `FSA_FULL_TESTS=1` in front of
 the command lets it through and is used only when the user asked for the full suite.
 
+### Frontend test selection
+
+With Vitest, select by dependency: `npx vitest related --run <changed files>` follows imports, so it also finds tests that
+reach a changed file through shared or indirect modules and leaves out tests that only mention its name.
+
+- Pass every changed runtime file, plus each test file that names a changed file by path and reads it from disk (find
+  those with `rg`): such a file is not an import. The type check covers a type-only change.
+- Give paths relative to the folder that holds the Vitest configuration, or absolute. A wrong path finds nothing and
+  still exits 0: zero tests is never a pass.
+- For a shared component that reaches hundreds of tests, run the related set once, at the end.
+- A project binding that names mandatory tests adds to this selection; it is never replaced by it.
+
 Prepare a long or shared test run before you start it:
 
 - An isolated copy is a full export of the commit plus only your patch (private index, `git checkout-index -a
