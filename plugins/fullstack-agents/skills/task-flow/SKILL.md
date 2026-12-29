@@ -188,6 +188,21 @@ Reload native services once per integrated batch after required checks pass;
 account for automatic watchers before concurrent edits. Keep task registration
 bound to the session cwd when operating on a second repository.
 
+## Delegating in T3
+
+Start every `delegate_task` brief with these lines; `route-check` refuses a brief without them:
+
+```text
+ROUTE: <task>
+UNIT: <ledger row or deliverable>
+REPORT: /absolute/path.md - put all evidence there; reply in at most 10 lines: status, files, checks owed, blockers, this path (a delivery audit replies with only its JSON verdict)
+```
+
+`ROUTE` classifies the work and fixes model and effort. A `-complex` row is for work whose cause, design or risk is still
+open; a known change uses the plain row. A plan needs no `REPORT`. Read the report file and the logs it names before you
+accept the unit: the short reply is not evidence. A build or test run of more than a few minutes goes to a `ROUTE: test`
+child, unless the project's rules reserve it for the lead; run a shorter one yourself with one long wait.
+
 ## Ending a turn
 
 While ledger tasks are open, an answer or a progress report is not the end of the work: answer

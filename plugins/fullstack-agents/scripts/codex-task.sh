@@ -152,7 +152,7 @@ if [ -n "${T3CODE_THREAD_ID:-}" ]; then
   esac
   route_script=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/t3_routing.py
   route=$(cd "${FSA_CODEX_ROOT:-$(git rev-parse --show-toplevel)}" && python3 -I "$route_script" target "$task") || exit 2
-  routed_model=$(jq -er .target.model <<<"$route")
+  routed_model=$(jq -er .target.model <<<"$route"); routed_effort=$(jq -er '.target.options[]' <<<"$route")
   case "$(jq -r .target.providerInstanceId <<<"$route")" in
     codex) routed=codex ;;
     claudeAgent) routed=claude ;;
@@ -432,7 +432,7 @@ elif [ "$engine" = "claude" ]; then
     '{skipDangerousModePermissionPrompt:true,
       hooks:{PreToolUse:[{matcher:"Edit|Write|MultiEdit|NotebookEdit|Bash",hooks:[{type:"command",command:$c}]}]}}')
   args=(--model "$model" --session-id "$engine_sid" --setting-sources project,local --settings "$fence" --strict-mcp-config --permission-mode dontAsk)
-  if [ -n "${T3CODE_THREAD_ID:-}" ]; then args+=(--effort medium); fi
+  if [ -n "${T3CODE_THREAD_ID:-}" ]; then args+=(--effort "$routed_effort"); fi
   if [ "$interactive" = 0 ]; then
     args=(-p "${args[@]}" --output-format stream-json --verbose --json-schema "$(cat "$schema")")
   fi
@@ -475,7 +475,7 @@ else
   add_dirs=""
   # Implementer runs drop Codex plugins (the Codex-led edition's lead doctrine); project rules still load.
   codex_docs=""; [ "$project_docs" = CLAUDE.md ] && codex_docs=" -c 'project_doc_fallback_filenames=[\"CLAUDE.md\"]'"
-  if [ -n "${T3CODE_THREAD_ID:-}" ]; then codex_docs+=" -c model_reasoning_effort=medium"; fi
+  if [ -n "${T3CODE_THREAD_ID:-}" ]; then codex_docs+=" -c model_reasoning_effort=$routed_effort"; fi
   if [ "$sandbox" = "workspace-write" ]; then
     extra=()
     if [ -n "${FSA_CODEX_ADD_DIRS+x}" ]; then

@@ -11,8 +11,8 @@ import t3_routing
 
 ROUTE_LINE = re.compile(r"^ROUTE:[ \t]*(\S*)", re.MULTILINE)
 OVERRIDE_LINE = re.compile(r"^OWNER OVERRIDE:[ \t]*\S.*$", re.MULTILINE)
-
-
+UNIT_LINE = re.compile(r"^UNIT:[ \t]*\S", re.MULTILINE)
+REPORT_LINE = re.compile(r"^REPORT:[ \t]*`?(?:/|[A-Za-z]:[\\/])\S", re.MULTILINE)
 OVERRIDE_NOTE = ("Routing check: allowed by the OWNER OVERRIDE line in the brief. "
                  "It must quote the owner's own words.")
 
@@ -25,40 +25,49 @@ def requested(target):
     return target.get("model"), options.get("reasoningEffort") or options.get("effort")
 
 
-def expected(task, rows):
-    return requested(t3_routing.target(task, rows[task][0])["target"])
+def expected(task, cwd):
+    model, effort = t3_routing.effective(cwd)[task][0], t3_routing.efforts(cwd)[task]
+    return requested(t3_routing.target(task, model, effort)["target"])
 
 
-def candidates(brief, role=None):
-    """The routing rows this delegation may use: its ROUTE line, else the rows of its role, else the whole table."""
-    if line := ROUTE_LINE.search(brief):
-        if line[1] not in t3_routing.ROUTES:
-            raise ValueError(f"Unknown ROUTE `{line[1]}`. Use one of: {', '.join(t3_routing.ROUTES)}.")
-        routed = t3_routing.ROUTES[line[1]][2]
-        if role and role != routed:
-            raise ValueError(f"ROUTE `{line[1]}` belongs to role `{routed}`, but the call names role `{role}`.")
-        return [line[1]]
-    return [task for task, (_, _, routed) in t3_routing.ROUTES.items() if role in (None, "", routed)]
+def routed_task(brief, role=None):
+    """The routing row named by the brief's ROUTE line."""
+    line = ROUTE_LINE.search(brief)
+    if not line or line[1] not in t3_routing.ROUTES:
+        problem = f"Unknown ROUTE `{line[1]}`." if line else "The brief has no `ROUTE:` line."
+        raise ValueError(f"{problem} Classify the task as one of: {', '.join(t3_routing.ROUTES)}.")
+    routed = t3_routing.ROUTES[line[1]][2]
+    if role and role != routed:
+        raise ValueError(f"ROUTE `{line[1]}` belongs to role `{routed}`, but the call names role `{role}`.")
+    return line[1]
+
+
+def require_lines(brief):
+    """Every T3 brief names its unit and, except a plan, the file that takes the detailed evidence."""
+    line = ROUTE_LINE.search(brief)
+    needed = {"ROUTE": line, "UNIT": UNIT_LINE.search(brief),
+              "REPORT": REPORT_LINE.search(brief) or (line and line[1] == "plan")}
+    if missing := [name for name, found in needed.items() if not found]:
+        raise ValueError(f"The brief lacks its {', '.join(missing)} line. Start it with:\n{t3_routing.BRIEF_LINES}\n"
+                         f"Tasks: {', '.join(t3_routing.ROUTES)}.")
 
 
 def gate(payload):
     """(refusal, note) for one delegate_task call."""
     tool_input = payload.get("tool_input") or {}
     brief = tool_input.get("task") or ""
+    require_lines(brief)
+    task = routed_task(brief, tool_input.get("role"))
     if OVERRIDE_LINE.search(brief):
         return "", OVERRIDE_NOTE
-    tasks = candidates(brief, tool_input.get("role"))
-    if not tasks:
-        return "", f"Routing check: not checked, role `{tool_input.get('role')}` has no row in the routing table."
-    rows = t3_routing.effective(payload.get("cwd") or os.getcwd())
-    allowed = {task: expected(task, rows) for task in tasks}
+    model, effort = expected(task, payload.get("cwd") or os.getcwd())
     asked = requested(tool_input.get("target"))
-    if asked in allowed.values():
+    if asked == (model, effort):
         return "", ""
-    routes = "; ".join(f"{task}: {model} at {effort} effort" for task, (model, effort) in allowed.items())
     return (f"[fullstack-agents] BLOCKED: this delegation asks for {asked[0] or 'an inherited model'} at "
-            f"{asked[1] or 'an inherited'} effort, but the routing table gives {routes}. Use `t3_routing.py checked-target "
-            "<task>` for the target. Only the owner's explicit choice may differ: quote it in an `OWNER OVERRIDE:` line."), ""
+            f"{asked[1] or 'an inherited'} effort, but the routing table gives {task}: {model} at {effort} effort. Use "
+            f"`t3_routing.py checked-target {task}` for the target. Only the owner's explicit choice may differ: quote it "
+            "in an `OWNER OVERRIDE:` line."), ""
 
 
 def declared_model(agent):
@@ -74,20 +83,20 @@ def native(payload):
     """(refusal, note) for an in-process Agent call that may write: its model must be on the routing table."""
     tool_input = payload.get("tool_input") or {}
     brief, model, effort = (tool_input.get(key) or "" for key in ("prompt", "model", "effort"))
+    task = routed_task(brief)
     if OVERRIDE_LINE.search(brief):
         return "", OVERRIDE_NOTE
     model = (model or declared_model(tool_input.get("subagent_type") or "")).removesuffix("[1m]")
-    rows = t3_routing.effective(payload.get("cwd") or os.getcwd())
-    allowed = {(alias, t3_routing.ROUTES[task][1]) for task in candidates(brief) for alias in [rows[task][0]]
-               if t3_routing.MODELS[alias][0] == "claudeAgent"}
+    cwd = payload.get("cwd") or os.getcwd()
+    routed, level = t3_routing.effective(cwd)[task][0], t3_routing.efforts(cwd)[task]
+    native_route = t3_routing.MODELS[routed][0] == "claudeAgent"
     alias = next((name for name, (_, slug) in t3_routing.MODELS.items() if model in (name, slug)), None)
-    if tool_input.get("subagent_type") != "fork" and any(
-            alias == name and effort in ("", level) for name, level in allowed):
+    if tool_input.get("subagent_type") != "fork" and native_route and alias == routed and effort in ("", level):
         return "", ""
-    choices = ", ".join(sorted(f"{name} at {level} effort" for name, level in allowed)) or "no in-process model"
+    choices = f"{routed} at {level} effort for {task}" + ("" if native_route else ", which does not run in-process")
     return (f"[fullstack-agents] BLOCKED: this in-process agent asks for {model or 'the inherited model'}, but the routing "
-            f"table gives {choices}. Name one of those in `model`, or use `delegate_task` with `t3_routing.py checked-target "
-            "<task>`. A fork always runs the lead's model. Only the owner's explicit choice may differ: quote it in an "
+            f"table gives {choices}. Name that model, or use `delegate_task` with `t3_routing.py checked-target "
+            f"{task}`. A fork always runs the lead's model. Only the owner's explicit choice may differ: quote it in an "
             "`OWNER OVERRIDE:` line."), ""
 
 
@@ -112,7 +121,7 @@ def audit(record, cwd):
     task = record["task"]
     if task not in t3_routing.ROUTES:
         raise ValueError(f"Unknown task {task}")
-    route = expected(task, t3_routing.effective(cwd))
+    route = expected(task, cwd)
     asked = requested(record.get("requested"))
     reported = {record["reported"]} if record.get("reported") else transcript_models(record["transcript"])
     agrees = reported == {asked[0]} and (asked == route or bool(record.get("override")))

@@ -239,7 +239,8 @@ def t3_review(path, current, sessions):
     require(child and path.stem.endswith(child) and brief.startswith(AGENT_BRIEF),
             "supply handoff.json, a diff-reviewer transcript or a T3 review child's transcript")
     route = route_check.ROUTE_LINE.search(brief)
-    require(route and route[1] in ("audit", "review"), "the review brief must be sent with ROUTE: audit or ROUTE: review")
+    require(route and route[1] in ("audit", "review", "review-complex"),
+            "the review brief must be sent with ROUTE: audit or ROUTE: review")
     require(child not in sessions, "independent reviewer required")
     require(current["delivery_digest"] in brief, "the review brief does not name this delivery digest")
     review = json.loads(answer)

@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+HEAD = "UNIT: U1\nREPORT: /tmp/u1.md\n"
 PLUGIN = Path(__file__).resolve().parents[2] / "plugins/fullstack-agents"
 sys.path.insert(0, str(PLUGIN / "scripts/lib"))
 import route_check
@@ -29,13 +30,13 @@ class RouteCase(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def gate(self, target=None, task="Do it", **fields):
-        call = {"task": task, **fields, **({"target": target} if target else {})}
+    def gate(self, target=None, task="ROUTE: code", head=HEAD, **fields):
+        call = {"task": head + task, **fields, **({"target": target} if target else {})}
         return route_check.gate({"cwd": str(self.home), "tool_input": call})
 
 
 class TableTests(RouteCase):
-    def test_stored_overrides_keep_their_model_and_move_their_complex_row(self):
+    def test_a_choice_keeps_its_effort_and_leaves_the_complex_row_alone(self):
         for scope, task, alias in (("project", "research", "sonnet"), ("project", "code", "sonnet"),
                                    ("session", "test", "luna"), ("session", "operate", "sol")):
             t3_routing.change(self.home, scope, task, alias)
@@ -43,9 +44,24 @@ class TableTests(RouteCase):
         rows = t3_routing.effective(self.home)
         self.assertEqual((rows["research"], rows["code"], rows["test"], rows["operate"]),
                          (("sonnet", "project"), ("sonnet", "project"), ("luna", "session"), ("sol", "session")))
-        self.assertEqual((rows["code-complex"], rows["research-complex"]), (("sonnet", "project"), ("sonnet", "project")))
-        t3_routing.change(self.home, "project", "code-complex", "opus")
-        self.assertEqual(t3_routing.effective(self.home)["code-complex"], ("opus", "project"))
+        self.assertEqual((rows["code-complex"], rows["research-complex"]), (("astra", "FSA"), ("astra", "FSA")))
+        t3_routing.change(self.home, "project", "operate", "sol", "low")
+        self.assertEqual(t3_routing.efforts(self.home)["operate"], "medium")  # the session row is nearer
+        t3_routing.change(self.home, "session", "operate", None)
+        self.assertEqual(t3_routing.efforts(self.home)["operate"], "low")
+
+    def test_a_refused_choice_is_reported_and_applies_once_the_model_exists(self):
+        t3_routing.change(self.home, "project", "code", "opus")
+        with self.assertRaisesRegex(ValueError, "NOT ACTIVE.*stays on opus"):
+            t3_routing.change(self.home, "project", "code", "nova", "high")
+        self.assertEqual((t3_routing.effective(self.home)["code"], t3_routing.efforts(self.home)["code"]),
+                         (("opus", "project"), "medium"))
+        self.assertIn("code=nova high (project) is NOT active", t3_routing.note({"cwd": str(self.home), "prompt": "x"}))
+        with patch.dict(t3_routing.MODELS, nova=("codex", "gpt-nova")):
+            self.assertEqual((t3_routing.effective(self.home)["code"], t3_routing.efforts(self.home)["code"]),
+                             (("nova", "project"), "high"))
+        t3_routing.change(self.home, "project", "code", "sol")
+        self.assertEqual(t3_routing.refused_choices(self.home), [])
 
     def test_a_project_route_applies_in_its_subfolders_and_an_older_key_is_still_read(self):
         repo, sub = self.home / "repo", self.home / "repo/sub"
@@ -96,10 +112,14 @@ class GateTests(RouteCase):
         with self.assertRaisesRegex(ValueError, "Unknown ROUTE"):
             self.gate(SOL, "ROUTE: coding\nDo it")
 
-    def test_a_role_allows_any_of_its_rows(self):
-        for target in (SOL, ASTRA):
-            self.assertEqual(self.gate(target, role="implementation"), ("", ""))
-        self.assertIn("BLOCKED", self.gate(OPUS, role="implementation")[0])
+    def test_a_brief_without_its_lines_is_refused_once_with_all_of_them(self):
+        for target, brief, head in ((SOL, "Do it", ""), (OPUS, "OWNER OVERRIDE: use Opus", "")):
+            with self.subTest(brief=brief), self.assertRaisesRegex(ValueError, "ROUTE, UNIT, REPORT line"):
+                self.gate(target, brief, head, role="implementation")
+        with self.assertRaisesRegex(ValueError, "lacks its REPORT line"):
+            self.gate(SOL, "ROUTE: code\nREPORT: file:line and value", "UNIT: U1\n")
+        self.assertEqual(self.gate(OPUS, "ROUTE: plan", "UNIT: U1\n"), ("", ""))
+        self.assertEqual(self.gate(SOL, head="UNIT: U1\nREPORT: C:\\work\\u1.md\n"), ("", ""))
 
     def test_effort_and_inheritance_count_as_differences(self):
         high = {**SOL, "options": {"reasoningEffort": "high"}}
@@ -111,10 +131,6 @@ class GateTests(RouteCase):
         self.assertIn("OWNER OVERRIDE", self.gate(OPUS, "ROUTE: code\nOWNER OVERRIDE: use Opus for this")[1])
         self.assertIn("BLOCKED", self.gate(OPUS, "ROUTE: code\nOWNER OVERRIDE:\nDo it")[0])
 
-    def test_no_route_and_no_role_must_still_match_the_table(self):
-        self.assertEqual(self.gate(OPUS), ("", ""))
-        self.assertIn("BLOCKED", self.gate({"model": "claude-fable-5-1", "options": {"effort": "max"}})[0])
-
     def test_a_route_of_another_role_is_refused(self):
         with self.assertRaisesRegex(ValueError, "belongs to role"):
             self.gate(OPUS, "ROUTE: audit\nDo it", role="implementation")
@@ -123,22 +139,45 @@ class GateTests(RouteCase):
         t3_routing.change(self.home, "session", "code", "opus")
         self.assertEqual(self.gate(OPUS, "ROUTE: code"), ("", ""))
         self.assertIn("BLOCKED", self.gate(SOL, "ROUTE: code")[0])
+        t3_routing.change(self.home, "session", "code", "sol", "low")
+        self.assertIn("sol at low", self.gate(SOL, "ROUTE: code")[0])
 
     def test_the_wired_hook_refuses_with_exit_2(self):
-        call = {"cwd": str(self.home), "tool_input": {"task": "ROUTE: test", "target": OPUS}}
+        call = {"cwd": str(self.home), "tool_input": {"task": HEAD + "ROUTE: test", "target": OPUS}}
         for target, code in ((OPUS, 2), ({"model": "gpt-6-luna", "options": {"reasoningEffort": "medium"}}, 0)):
             call["tool_input"]["target"] = target
             result = subprocess.run(["bash", str(PLUGIN / "hooks/route-check")], input=json.dumps(call), text=True,
                                     capture_output=True, check=False)
             self.assertEqual((result.returncode, "BLOCKED" in result.stderr), (code, code == 2), result.stderr)
 
+    def test_the_codex_hook_applies_the_routes_of_its_thread(self):
+        call = {"cwd": str(self.home), "session_id": "codex-1", "tool_input": {"task": HEAD + "ROUTE: code", "target": SOL}}
+        def hook():
+            env = {key: value for key, value in os.environ.items() if key != "T3CODE_THREAD_ID"}
+            return subprocess.run([sys.executable, str(PLUGIN.parents[1] / "integrations/codex/scripts/hook.py"), "pre"],
+                                  input=json.dumps(call), env=env, text=True, capture_output=True, check=False)
+        self.assertIn("own routes are not known yet", hook().stderr)
+        with patch.dict(os.environ, CODEX_THREAD_ID="codex-1"):
+            t3_routing.cli(["status"], self.home)
+            self.assertEqual(hook().returncode, 0)
+            t3_routing.cli(["set", "session", "code", "opus"], self.home)
+            links = t3_routing.codex_link("codex-1").parent
+            links.chmod(0o500)  # a linked session needs no second write
+            self.addCleanup(links.chmod, 0o700)
+            with patch("sys.stderr") as warned:
+                t3_routing.cli(["status"], self.home)
+            warned.write.assert_not_called()
+        self.assertIn("opus-5-6 at medium", hook().stderr)
+        call["tool_input"]["task"] = "Do it"
+        self.assertEqual(hook().returncode, 2)
+
 
 class NativeTests(RouteCase):
-    def native(self, **tool_input):
-        return route_check.native({"cwd": str(self.home), "tool_input": {"prompt": "Do it", **tool_input}})[0]
+    def native(self, route="audit", **tool_input):
+        return route_check.native({"cwd": str(self.home), "tool_input": {"prompt": f"ROUTE: {route}", **tool_input}})[0]
 
     def test_the_agents_own_model_counts_when_the_call_names_none(self):
-        runner = {"subagent_type": "fullstack-agents:test-runner"}
+        runner = {"subagent_type": "fullstack-agents:test-runner", "route": "test"}
         self.assertIn("haiku", self.native(**runner))
         t3_routing.change(self.home, "session", "test", "haiku")
         self.assertEqual(self.native(**runner), "")

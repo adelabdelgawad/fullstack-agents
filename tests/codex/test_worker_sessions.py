@@ -99,12 +99,12 @@ exit "${ENGINE_EXIT:-0}"
         result = self.worker("--headless")
         self.assertEqual(2, result.returncode)
         self.assertIn("test requires codex/gpt-6-luna. Use T3 delegation", result.stderr)
-        subprocess.run([sys.executable, "-I", str(SCRIPTS / "lib/t3_routing.py"), "set", "session", "test", "haiku"],
+        subprocess.run([sys.executable, "-I", str(SCRIPTS / "lib/t3_routing.py"), "set", "session", "test", "haiku", "low"],
                        cwd=self.case.root, env=self.case.env, check=True, capture_output=True)
         result = self.worker("--headless")
         self.assertEqual(0, result.returncode, result.stderr)
         runner = (self.runs / (self.record()["id"] + ".runner.sh")).read_text()
-        self.assertIn("--model claude-haiku-5-5 --effort medium", runner)
+        self.assertIn("--model claude-haiku-5-5 --effort low", runner)
 
     def test_headless(self):
         result = self.worker("--headless")

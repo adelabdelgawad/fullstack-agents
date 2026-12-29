@@ -28,6 +28,7 @@ PAUSE = re.compile(
     re.IGNORECASE)
 TRAILER = re.compile(r"^\W*(waiting\s+on|paused|blocked)\s*:\s*(.+)$", re.IGNORECASE)
 ON_USER = re.compile(r"\b(you|user|your)\b", re.IGNORECASE)
+ON_DELEGATE = re.compile(r"\W*delegated tasks?\b", re.IGNORECASE)
 # The user's latest prompt approves work already proposed ("go ahead", "approved", "proceed ...").
 APPROVAL = re.compile(r"\b(approved?|go ahead|proceed|lgtm|ship it|green ?light|sounds good|do it|"
                       r"you (may|can) (start|proceed|continue))\b", re.IGNORECASE)
@@ -127,6 +128,11 @@ def record_prompt(hook):
     prompt_history.record(session_id, own)
 
 
+def _woken_by_delegates(engine):
+    """T3 starts a new turn when a delegated task ends; a Codex hook sees T3CODE_HOME but not the thread id."""
+    return engine != "codex" or bool(os.environ.get("T3CODE_HOME"))
+
+
 def _releases(message, engine, approved=False):
     """A final line naming what the turn waits on, or a closing question, legitimately ends the turn.
     An approval-style ask ("Approve the plan and I'll start") ends it only while approval is genuinely pending:
@@ -137,8 +143,9 @@ def _releases(message, engine, approved=False):
     tail = lines[-1]
     trailer = TRAILER.match(tail)
     if trailer:
-        # Codex is not woken by finishing workers, so only a wait on the user may end its turn.
-        return engine != "codex" or trailer[1].lower() != "waiting on" or bool(ON_USER.search(trailer[2]))
+        # Codex is woken only by T3's delegated tasks, never by its own workers or shells.
+        return (engine != "codex" or trailer[1].lower() != "waiting on" or bool(ON_USER.search(trailer[2]))
+                or (_woken_by_delegates(engine) and bool(ON_DELEGATE.match(trailer[2]))))
     if approved and (ASK.search(tail) or PERMISSION.search(tail)):
         return False
     return tail.rstrip("*_`) ").endswith("?") or bool(ASK.search(tail))
@@ -154,7 +161,10 @@ def _legacy_continuation(ledger, message, engine, approved, excluded_rows=()):
         return None
     ids = ", ".join(f"{item['id']} ({item['status']})" for item in open_items[:8])
     wait = ("wait for running workers inside this turn (wait_agent with a long timeout), never end the turn on them"
-            if engine == "codex" else "a running background task may be named in 'Waiting on: <task>'")
+            if not _woken_by_delegates(engine) else
+            "T3 wakes you when a running delegated task ends: 'Waiting on: delegated task <title>' may end the turn. A task you "
+            "stopped never wakes you; wait for wait_agent workers and shells inside the turn" if engine == "codex" else
+            "a running background task may be named in 'Waiting on: <task>'")
     return (f"Open ledger tasks remain in {ledger.get('relative_file', 'the task ledger')}: {ids}. "
             "Answering a question or reporting progress does not end the work: continue with the next step now. "
             "End the turn only when the ledger is done, or with a final line 'Waiting on: you - <decision>', "

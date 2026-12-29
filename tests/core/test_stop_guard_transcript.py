@@ -46,6 +46,13 @@ class WaitingTurnTests(unittest.TestCase):
     """A turn that only waits on a recorded worker ends at its first stop; open work is still refused."""
     MESSAGE = "Hi,\n\n**Done while waiting**\n- split the patches\n\nWaiting on: the review (B1)"
 
+    def test_only_t3_wakes_codex_and_only_for_a_delegated_task(self):
+        for line, home, ends in (("Waiting on: delegated task U1", "/t3", True), ("Waiting on: delegated task U1", "", False),
+                                 ("Waiting on: the build shell", "/t3", False),
+                                 ("Waiting on: shell after delegated task smoke completed", "/t3", False), ("Waiting on: you - approve", "", True)):
+            with self.subTest(line=line, home=home), mock.patch.dict(os.environ, T3CODE_HOME=home):
+                self.assertIs(stop_guard._releases(line, "codex"), ends)
+
     def decide(self, state, executable, message=MESSAGE, repeat=False):
         ledger = {"format": "v2", "updated": 1, "counts": {}, "relative_file": "t.md", "file": "/t.md",
                   "items": [{"id": "A", "status": "in_progress" if executable else "blocked"}],

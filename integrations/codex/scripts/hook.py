@@ -164,6 +164,28 @@ def budget_note(transcript):
             "fork_turns \"none\".")
 
 
+def pre(payload):
+    """Refuse a T3 delegation that is unclassified or differs from the routing table, as the Claude edition does."""
+    shared_lib()
+    import route_check
+    import t3_routing
+    try:
+        known = t3_routing.adopt_codex_session(payload.get("session_id"))
+        refusal, note = route_check.gate(payload)
+        if not known and not note:
+            refusal = ("[fullstack-agents] BLOCKED: this session's own routes are not known yet. Run `python3 "
+                       f"{Path(t3_routing.__file__).resolve()} checked-target TASK` in this session's shell (outside "
+                       "the sandbox, with approval, if it cannot write to the home), use its target, then delegate again.")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        refusal, note = f"route_check: {error}", ""
+    if refusal:
+        print(refusal, file=sys.stderr)
+        return 2
+    if note:
+        context("PreToolUse", note)
+    return 0
+
+
 WORKER = ("Fullstack Agents: this is a dispatched {role} run (FSA_ROLE={role}). Follow the {role} "
           "contract and brief in the prompt; the Codex-led workflow, phases, task lists and audits do not apply.")
 
@@ -191,6 +213,8 @@ def main():
     try:
         payload = json.load(sys.stdin)
         mode = sys.argv[1]
+        if mode == "pre":
+            return pre(payload)
         role = os.environ.get("FSA_ROLE")
         if role in {"implementer", "worker"}:
             return worker_hook(mode, payload, role)

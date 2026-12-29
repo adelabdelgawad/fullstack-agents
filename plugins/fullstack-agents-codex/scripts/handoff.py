@@ -14,11 +14,11 @@ from pathlib import Path
 BUNDLE = Path(__file__).resolve().parents[1]
 
 
-def routed_model(root, task, provider):
+def routed(root, task, provider, model=None):
     if not (BUNDLE / "scripts/t3_routing.py").exists():
         sys.path.insert(0, str(BUNDLE.parents[1] / "plugins/fullstack-agents/scripts/lib"))
-    from t3_routing import local_model
-    return local_model(root, task, provider)
+    from t3_routing import local_route
+    return local_route(root, task, provider, model)
 
 
 def claude_argv():
@@ -149,7 +149,7 @@ def audit(args):
     session = os.environ.get("CODEX_THREAD_ID")
     root = args.root.resolve()
     t3 = bool(os.environ.get("T3CODE_THREAD_ID"))
-    args.model = args.model or (routed_model(root, "audit", "claudeAgent") if t3 else "opus")
+    args.model, effort = routed(root, "audit", "claudeAgent", args.model) if t3 else (args.model or "opus", None)
     files = list(dict.fromkeys(repo_path(root, name) for name in args.files))
     if not 1 <= len(files) <= args.max_files:
         raise ValueError(f"audit needs one to {args.max_files} explicit files")
@@ -189,7 +189,7 @@ def audit(args):
         "root": str(root), "base": base, "files": files, "hashes": hashes,
         "plan": hashlib.sha256(args.plan.read_bytes()).hexdigest(),
         "context": args.context, "model": args.model, "system": SYSTEM,
-        "effort": "medium" if t3 else None, "schema": schema_text, "delivery": args.delivery,
+        "effort": effort, "schema": schema_text, "delivery": args.delivery,
     }, sort_keys=True).encode()).hexdigest()
     if args.previous:
         prior = json.loads(args.previous.read_text())
@@ -215,7 +215,7 @@ def audit(args):
                "--output-format", "json", "--json-schema", json.dumps(schema),
                "--max-budget-usd", str(args.budget)]
     if t3:
-        command.extend(["--effort", "medium"])
+        command.extend(["--effort", effort])
     registration = start_run(session, run, root, "auditor", "claude", args.model, str(args.plan))
     try:
         command = claude_argv() + command

@@ -18,5 +18,7 @@ You are a worker. Another session leads this task, and your brief is the whole a
    code and the checks that can run, then return `source-ready` with the exact commands still owed. The lead runs them.
 5. Start no agents and ask the user nothing. When the brief cannot be finished, stop and say what is missing.
 
-Final message: what you changed or found with `file:line`, each check with its exit code and log path, and what stays open
-or unverified. Report facts; the lead verifies them and draws the conclusion.
+Write the detail to the brief's `REPORT:` file: what you changed or found with `file:line`, each check with its command,
+exit code and log path, and what stays open or unverified. Final message: at most 10 lines with status, files, checks
+owed, blockers and that path. Without a `REPORT:` line, or when you cannot write the file, put the detail in the message.
+When the brief sets another reply format, use that. Report facts; the lead verifies them and draws the conclusion.

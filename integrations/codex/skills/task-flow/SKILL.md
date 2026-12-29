@@ -172,12 +172,29 @@ A status question or continuation does not restart intake, planning or completed
 checks. Keep the task registration bound to the session cwd even when operating
 on a second repository; do not overwrite it with that repository's task ledger.
 
+## Delegating in T3
+
+Start every `delegate_task` brief with these lines; the hook refuses a brief without them:
+
+```text
+ROUTE: <task>
+UNIT: <ledger row or deliverable>
+REPORT: /absolute/path.md - put all evidence there; reply in at most 10 lines: status, files, checks owed, blockers, this path (a delivery audit replies with only its JSON verdict)
+```
+
+`ROUTE` classifies the work and fixes model and effort. A `-complex` row is for work whose cause, design or risk is still
+open; a known change uses the plain row. A plan needs no `REPORT`. Read the report file and the logs it names before you
+accept the unit: the short reply is not evidence. A build or test run of more than a few minutes goes to a `ROUTE: test`
+child, unless the project's rules reserve it for the lead; run a shorter one yourself with one long wait.
+
 ## Ending a turn
 
-Nothing restarts a Codex turn after its final message, and finishing workers do not wake the
-lead. While ledger tasks are open, answer a mid-work question in a commentary message and continue
-in the same turn; progress reports are commentary. Wait for workers in the turn (`wait_agent`, long
-timeout), never with fixed sleeps. End the turn only when the ledger is done or with a final line
+In T3 a finished `delegate_task` child starts your next turn; nothing else restarts a Codex turn after its final
+message. While ledger tasks are open, answer a mid-work question in a commentary message and continue in the same turn;
+progress reports are commentary. When only delegated tasks remain, end with `Waiting on: delegated task <title>`; a task you
+stopped never wakes you. Wait for
+`wait_agent` workers and shells in the turn with one long timeout, never with short polls or sleeps. Otherwise end the
+turn only when the ledger is done or with a final line
 `Waiting on: you - <decision>`, `Paused: <user instruction>` or `Blocked: <cause>`. The bundle's
 `Stop` hook enforces this (see `AGENTS.md`, "Turn ending and continuity").
 
