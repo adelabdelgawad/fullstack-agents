@@ -133,8 +133,8 @@ and once for the final report, which names the estimated cost as an estimate. A 
 not exhausted capacity; unknown credits are unknown, never zero; only the engine's own refusal confirms a limit. Say so
 before large delegated work when a window is at 90% or more.
 
-When `HANDOFF:` appears, start no new background work; at the next safe point write the checkpoint
-(`fsa-task checkpoint`) and hand over. In T3 follow the same-thread queue instructions in the notice. Elsewhere use
+When `HANDOFF:` appears, write the checkpoint (`fsa-task checkpoint`) at the next safe point and hand over. In T3
+follow the same-thread queue instructions in the notice. Elsewhere start no new background work and use
 `EnterPlanMode`, then `ExitPlanMode` with a short resume plan whose first line is `# HANDOFF RESUME` (goal, done, next
 step, absolute paths of the checkpoint and authoritative files, and first the `fsa-task adopt` command the notice
 names), approved with "Yes, clear context". `PLAN-HANDOFF:` asks for the same at the plan boundary, unless the user still

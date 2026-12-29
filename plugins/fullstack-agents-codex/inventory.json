@@ -80,11 +80,11 @@
     }
   ],
   "source_hashes": {
-    ".claude-plugin/plugin.json": "95a7484b8db7393b3ddedae3ce39bff32a3465500d034526bbb79bd5fbfd2c8f",
+    ".claude-plugin/plugin.json": "654ae1ee40f399732848ca04ff1265d01b44a16d784ace519bc3448c651846b5",
     "README.md": "dc82241641183a996a0041fdb30fdda248f14dae956d35ca29a12b1f6f750361",
     "agents/lead/bounded-extractor.md": "610bd8956a5df0204e6b8257dea773cfe30d0416407e58554c39a7f4593c1f56",
     "agents/lead/diff-reviewer.md": "08ac58303e4519bb81c802d9c96a9c389cbfd227dad65c82f233d336fc5d769d",
-    "agents/lead/fullstack-agent.md": "72a629f441832b2e14c3c592bc5518045942940f08a94be553f3701e0bc7e1bd",
+    "agents/lead/fullstack-agent.md": "d5435cc6f500d1c5b709ebaaf39ff6e9db8913f3c173800bc2cc5b52a16c42b5",
     "agents/lead/test-runner.md": "2f971d77be34135a43c9905b174e658f3160c4c3cb2232e4b69e1874ae975adf",
     "agents/lead/web-researcher.md": "114256a53cd5a07f448ca53b070ac4761cd7a6008654da91e8c36e5e156fde2f",
     "agents/lead/worker.md": "7b713ebd25f9e4ad35ffd2bc5fa698f4453719f05ebaf5bc361d5da470d5b6ad",
@@ -215,7 +215,7 @@
     "scripts/lib/task_tracking.py": "d3fbc60b73f4b8dc72ecef0f3ada84e7189f8e583f8944f4182f4873647832aa",
     "scripts/lib/team_conf.py": "cc1d3bdb336d6ae942f3602b7941413119f4d648007a948c2d99c8a62802dfef",
     "scripts/lib/test_scope.py": "cc5c5f5dd14a63b55cc49643d4a02943f104dd79a575f2140520d1ecd782bc5c",
-    "scripts/lib/usage.py": "ef949d6b77fce5bd1cae47422cd74f608a31969d960c3be21c5cf49660ce3965",
+    "scripts/lib/usage.py": "625d99e80bcad45b06c762fd7c7f55898c99bc20b96da4ebf609d4e6e733dab9",
     "scripts/lib/usage_limit.py": "d6b9949f761bb2f61286cb438fb05f25716464878c050976c2865d600d961a95",
     "scripts/lib/vendor/jetbrains-mono/JetBrainsMono-Bold.woff2": "c503cc5ec5f8b2c7666b7ecda1adf44bd45f2e6579b2eba0fc292150416588a2",
     "scripts/lib/vendor/jetbrains-mono/JetBrainsMono-BoldItalic.woff2": "3a013466c0eee979fb9d42c2d7a8887cd3645dc8b897cfc5b71781cf982efc5a",

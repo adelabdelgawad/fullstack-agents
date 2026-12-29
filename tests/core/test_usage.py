@@ -344,7 +344,12 @@ class ContextHandoffHookTests(unittest.TestCase):
                 self.assertIn(term, line)
             self.assertNotIn("ExitPlanMode", line)
             self.assertNotIn("Yes, clear context", line)
+            for term in ("do not wait for delegated tasks", "each running task's ID", "keep no second state file"):
+                self.assertIn(term, line)
+            order = [line.index(t) for t in ("Dispatch ready", "fsa-task checkpoint", "queue exactly one", "start and write nothing more")]
+            self.assertEqual(order, sorted(order))
         self.assertIsNone(self.notice())
+        self.assertNotIn("Start no new background", usage.handoff_line(250_000, 200_000, repeat=True))
 
     def test_t3_respects_manual_handoff(self):
         from unittest.mock import patch
