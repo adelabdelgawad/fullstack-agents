@@ -352,7 +352,11 @@ def _resolve_evidence(args, entry, root, session):
         if args.quote is None:
             raise ValueError("user blockers resolve with --quote")
         import prompt_history
-        if not prompt_history.contains(session, args.quote):
+        matched = prompt_history.contains(session, args.quote)
+        if not matched and task_tracking.thread_session(None) == session and session:
+            provider = task_tracking.default_session()
+            matched = bool(provider and prompt_history.contains(provider, args.quote))
+        if not matched:
             raise ValueError("quote not found in prompts recorded for this session")
         return args.quote
     if kind == "worker":

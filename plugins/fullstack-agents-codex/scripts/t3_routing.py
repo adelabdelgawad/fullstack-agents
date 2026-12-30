@@ -70,7 +70,7 @@ def link_codex_session():
     try:
         _write(codex_link(session), thread)
     except OSError as error:  # a sandbox without write access to the home may still read its route
-        print(f"Delegation stays refused: this session's T3 thread could not be recorded ({error}). Run this command once "
+        print(f"This session's T3 thread could not be recorded ({error}). Run this command once "
               "outside the sandbox, with approval.", file=sys.stderr)
 
 
@@ -245,21 +245,11 @@ def note(payload):
                 "Scopes: default/project/session. Models: astra/sol/luna/sonnet/haiku/opus. "
                 f"Efforts: {'/'.join(EFFORTS)}. For /fsa alone show help. "
                 "Only write on an explicit set/reset request. Return the resulting Markdown table.")
-    if not os.environ.get("T3CODE_THREAD_ID"):
-        return (f"In T3 keep the selected lead. For authorized delegation use python3 {script} target TASK "
-                f"from the project root for {', '.join(ROUTES)}.")
-    cwd = payload.get("cwd") or os.getcwd()
-    rows = effective(cwd)
-    groups = [",".join(t for t, (m, _) in rows.items() if m == model) + "=" + slug
-              for model, (_, slug) in MODELS.items() if any(m == model for m, _ in rows.values())]
-    levels = " ".join(f"{task}={effort}" for task, effort in efforts(cwd).items() if effort != "medium")
-    refused = "".join(f" Owner choice {task}={choice} ({scope}) is NOT active: this release lacks the model. Tell the owner."
-                      for task, choice, scope in refused_choices(cwd))
-    return ("FSA Assisted defaults for authorized delegation only. Keep the selected lead. Explicit request overrides win. "
-            + " ".join(groups) + f". All medium except {levels}. For T3 delegate_task use python3 " + script +
-            " checked-target TASK [explicit alias [effort]] with orchestrator_capabilities JSON on stdin, and start the brief "
-            "with these lines (plus `OWNER OVERRIDE: <his words>` for an explicit override): " + BRIEF_LINES.replace("\n", " | ")
-            + " Never silently substitute." + refused)
+    refused = "".join(f" Owner choice {task}={choice} ({scope}) is NOT active: this release lacks the model."
+                      for task, choice, scope in refused_choices(payload.get("cwd") or os.getcwd()))
+    return ("Follow explicit user choices, then T3 routing and lifecycle instructions. "
+            f"Only for unspecified delegation settings, consult python3 {script} target TASK. "
+            "Keep the selected lead and report unavailable choices without substituting." + refused)
 
 
 def cli(args, cwd):

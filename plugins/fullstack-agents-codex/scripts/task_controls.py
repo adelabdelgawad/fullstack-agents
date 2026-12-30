@@ -1,6 +1,7 @@
 """Scoped, append-only control records (pause/approval/deploy_hold): only the lead sets or lifts them against a
 captured request; hooks only append candidates. See docs/TASK_LIFECYCLE_DESIGN.md §15."""
 import hashlib
+import os
 import json
 from pathlib import Path
 import re
@@ -46,7 +47,7 @@ def _project_top(cwd):
 def bound_task_id(session_id, cwd):
     """<ledger path relative to the project top-level>, realpathed; None when unbound or unreadable."""
     import task_tracking
-    ledger = task_tracking.load_tasks(session_id, cwd)
+    ledger = task_tracking.load_tasks(task_tracking.thread_session(session_id), cwd)
     if not ledger or ledger.get("error") or "file" not in ledger:
         return None
     try:
@@ -238,7 +239,8 @@ def _quote_against_request(events, rid, quote, restricts=False):
 def cmd_set(args, root):
     if args.kind not in KINDS:
         raise ValueError(f"Unknown control kind: {args.kind}")
-    if bool(args.request) == bool(args.evidence):
+    infer = args.kind == "approval" and os.environ.get("T3CODE_THREAD_ID") and not (args.request or args.evidence)
+    if not infer and bool(args.request) == bool(args.evidence):
         raise ValueError("control set requires exactly one of --request or --evidence")
     if args.evidence and args.kind != "deploy_hold":
         raise ValueError("--evidence is only accepted for --kind deploy_hold; pause and approval need --request")
@@ -249,6 +251,8 @@ def cmd_set(args, root):
         events = coordination_log.read_path(path)["events"]
         task_id = bound_task_id(args.session, root) if args.scope in ("task", "rows") else None
         scope = _build_scope(args.kind, args.scope, task_id, rows)
+        if infer:
+            _match_request(args, events, None)
         if args.request:
             _quote_against_request(events, args.request, args.quote, restricts=args.kind != "approval")
             provenance = {"source": "user_prompt", "session": args.session}
@@ -269,11 +273,29 @@ def cmd_set(args, root):
     return {"id": cid, "kind": args.kind, "scope": scope}
 
 
+def _match_request(args, events, control):
+    if args.request is not None:
+        return
+    # A T3 decision can arrive on the first hook before Codex has linked the thread.
+    from task_tracking import default_session
+    sessions = {args.session, default_session()} - {None}
+    prompts = [(rid, entry) for rid, entry in request_inbox.user_prompts(events).items()
+               if entry["session"] in sessions]
+    latest = max((entry["seq"] for _, entry in prompts), default=0)
+    matches = [rid for rid, entry in prompts
+               if (entry["seq"] > control["set_seq"] if control else entry["seq"] == latest)
+               and not entry["truncated"] and quote_ok(entry["own"], args.quote)]
+    if len(matches) != 1:
+        raise ValueError("Need one matching captured user decision. Specify --request to disambiguate.")
+    args.request = matches[0]
+
+
 def cmd_lift(args, root):
     with coordination_log.locked(root) as path:
         events = coordination_log.read_path(path)["events"]
         controls, _ = _fold(events)
         control = _require_control(controls, args.id)
+        _match_request(args, events, control)
         entry = _quote_against_request(events, args.request, args.quote)
         if entry["seq"] < control["set_seq"]:
             raise ValueError("lift refused: the request predates the control")
@@ -301,6 +323,7 @@ def cmd_narrow(args, root):
         events = coordination_log.read_path(path)["events"]
         controls, _ = _fold(events)
         control = _require_control(controls, args.id)
+        _match_request(args, events, control)
         entry = _quote_against_request(events, args.request, args.quote)
         if entry["seq"] < control["set_seq"]:
             raise ValueError("narrow refused: the request predates the control")
@@ -445,13 +468,13 @@ def add_arguments(command, sub):
     setter.add_argument("--scope-ambiguous", dest="scope_ambiguous", action="store_true")
     lifter = actions.add_parser("lift")
     lifter.add_argument("--id", required=True)
-    lifter.add_argument("--request", required=True)
+    lifter.add_argument("--request", required=not os.environ.get("T3CODE_THREAD_ID"))
     lifter.add_argument("--quote", required=True)
     narrower = actions.add_parser("narrow")
     narrower.add_argument("--id", required=True)
     narrower.add_argument("--scope", required=True, choices=SCOPE_LEVELS)
     narrower.add_argument("--rows")
-    narrower.add_argument("--request", required=True)
+    narrower.add_argument("--request", required=not os.environ.get("T3CODE_THREAD_ID"))
     narrower.add_argument("--quote", required=True)
     dismisser = actions.add_parser("dismiss")
     dismisser.add_argument("--request", required=True)

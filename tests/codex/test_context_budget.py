@@ -32,12 +32,13 @@ def prompt_hook(prompt, used, window=258400, hook=HOOK, **env):
 
 
 class ContextBudgetTests(unittest.TestCase):
-    def test_t3_budget_queues_in_place(self):
+    def test_t3_budget_leaves_continuation_to_host(self):
         for hook in (HOOK, BUNDLE / "scripts/hook.py"):
             with self.subTest(hook=hook):
                 note = prompt_hook("next topic", 244832, hook=hook, T3CODE_THREAD_ID="current")
                 for term in ("t3_thread_send", 'mode="queue"', "freshContext=true", "currentThreadId"):
-                    self.assertIn(term, note)
+                    self.assertNotIn(term, note)
+                self.assertIn("T3 manages context", note)
                 self.assertNotIn("ask the user", note)
 
     def test_large_context_is_flagged_even_on_short_prompts(self):

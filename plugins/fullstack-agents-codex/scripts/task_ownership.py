@@ -136,7 +136,8 @@ def release(session_id, root, path):
     if current is None or current["session_id"] != session_id or current.get("released_at"):
         return False
     pid, pid_start, _host, _checkout = _identity(root)
-    if (current["claude_pid"], current["pid_start"]) != (pid, pid_start):
+    from task_tracking import thread_session
+    if session_id != thread_session(None) and (current["claude_pid"], current["pid_start"]) != (pid, pid_start):
         return False
     current["released_at"] = _now()
     _atomic(record_path, json.dumps(current, ensure_ascii=False) + "\n")

@@ -174,25 +174,19 @@ on a second repository; do not overwrite it with that repository's task ledger.
 
 ## Delegating in T3
 
-Start every `delegate_task` brief with these lines; the hook refuses a brief without them:
+In T3 keep the selected lead. Follow explicit user choices first, then host routing. Only fill unspecified
+settings from the FSA session, project and default routes using `t3_routing.py target TASK`. Report unavailable
+choices without substitution. T3 manages dispatch, concurrency, retries, completion, context and continuation.
+Keep project holds, acceptance criteria, evidence and required independent reviews. Standalone orchestration
+instructions below apply only outside T3. Use the routing script's status command for `/fsa status`.
 
-```text
-ROUTE: <task>
-UNIT: <ledger row or deliverable>
-REPORT: /absolute/path.md - put all evidence there; reply in at most 10 lines: status, files, checks owed, blockers, this path (a delivery audit replies with only its JSON verdict)
-```
+Include scope and verification requirements. ROUTE, UNIT and REPORT are optional. Reuse captured user
+decisions. In T3 a control lift or narrowing can omit --request when --quote matches one later user
+request in this thread. Never manufacture a prompt, infer consent, or release a hold on worker evidence.
 
-`ROUTE` classifies the work and fixes model and effort. A `-complex` row is for work whose cause, design or risk is still
-open; a known change uses the plain row. A plan needs no `REPORT`. Read the report file and the logs it names before you
-accept the unit: the short reply is not evidence. A build or test run of more than a few minutes goes to a `ROUTE: test`
-child, unless the project's rules reserve it for the lead; run a shorter one yourself with one long wait.
+## Ending a turn outside T3
 
-## Ending a turn
-
-In T3 a finished `delegate_task` child starts your next turn; nothing else restarts a Codex turn after its final
-message. While ledger tasks are open, answer a mid-work question in a commentary message and continue in the same turn;
-progress reports are commentary. When only delegated tasks remain, end with `Waiting on: delegated task <title>`; a task you
-stopped never wakes you. Wait for
+While ledger tasks are open, answer mid-work questions and continue. Wait for
 `wait_agent` workers and shells in the turn with one long timeout, never with short polls or sleeps. Otherwise end the
 turn only when the ledger is done or with a final line
 `Waiting on: you - <decision>`, `Paused: <user instruction>` or `Blocked: <cause>`. The bundle's
@@ -226,7 +220,7 @@ Never infer approval or success from a worker event. Keep user messages separate
 contain a completion notice. One independent audit per required boundary. On repair recheck
 findings and affected regressions, broadening for changed risk or scope.
 
-In T3 honor explicit user model/effort, then session, project and default routes. Use supported
+In T3 honor explicit user choices and host routing before FSA defaults. Use supported
 host delegation with a fresh task per review. Validate the target against host capabilities,
 stop that dispatch on mismatch, and use completion events without polling. Outside T3 use
 native project bindings. Never silently switch models or equate an unavailable audit with PASS.

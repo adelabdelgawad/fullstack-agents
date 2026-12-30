@@ -19,7 +19,7 @@ python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/lib/agent_config.py" implementer ${ARG
 Valid arguments: `claude` (implement model `claude-sonnet-5-6`) or `codex` (implement model `gpt-6.3-astra`).
 Any other argument is refused by the script; do not retry with another value.
 
-In T3 the `/fsa` routing table is the only source: this command shows its Code row, and a switch sets that row
+In T3 the `/fsa` routing table supplies fallback settings: this command shows its Code row, and a switch sets that row
 for the current thread. The rest of this section applies outside T3.
 
 The switch writes the session's agent settings (`~/.claude/fullstack-agents/agents/session-<sid>.json`);

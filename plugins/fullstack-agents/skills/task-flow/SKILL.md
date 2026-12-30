@@ -6,8 +6,7 @@ description: Lead operating flow — the three work tiers, direct edit or delega
 # Agent task flow
 
 The lead plans, writes briefs, reads diffs and logs, and draws the conclusion. Implementers supply labour.
-In T3 the `/fsa` routing table is the only engine and model source: delegate with `delegate_task` on the
-checked target, and a brief line or flag that disagrees with the table is refused. Outside T3,
+In T3 follow user choices and host routing before FSA defaults. Outside T3,
 `scripts/codex-task.sh` runs Codex by default; an `IMPLEMENTER:` line in a brief wins over `FSA_IMPLEMENTER`,
 and `FSA_IMPLEMENTER=claude` or `/fullstack-agents:implementer claude` selects Claude Sonnet. Tests and other
 standalone labour go through `scripts/fsa-worker run --role test-runner|generic --prompt-file <file>` (Bash
@@ -190,20 +189,17 @@ bound to the session cwd when operating on a second repository.
 
 ## Delegating in T3
 
-Start every `delegate_task` brief with these lines; `route-check` refuses a brief without them:
+In T3 keep the selected lead. Follow explicit user choices first, then host routing. Only fill unspecified
+settings from the FSA session, project and default routes using `t3_routing.py target TASK`. Report unavailable
+choices without substitution. T3 manages dispatch, concurrency, retries, completion, context and continuation.
+Keep project holds, acceptance criteria, evidence and required independent reviews. Standalone orchestration
+instructions below apply only outside T3. Use the routing script's status command for `/fsa status`.
 
-```text
-ROUTE: <task>
-UNIT: <ledger row or deliverable>
-REPORT: /absolute/path.md - put all evidence there; reply in at most 10 lines: status, files, checks owed, blockers, this path (a delivery audit replies with only its JSON verdict)
-```
+Include scope and verification requirements. ROUTE, UNIT and REPORT are optional. Reuse captured user
+decisions. In T3 a control lift or narrowing can omit --request when --quote matches one later user
+request in this thread. Never manufacture a prompt, infer consent, or release a hold on worker evidence.
 
-`ROUTE` classifies the work and fixes model and effort. A `-complex` row is for work whose cause, design or risk is still
-open; a known change uses the plain row. A plan needs no `REPORT`. Read the report file and the logs it names before you
-accept the unit: the short reply is not evidence. A build or test run of more than a few minutes goes to a `ROUTE: test`
-child, unless the project's rules reserve it for the lead; run a shorter one yourself with one long wait.
-
-## Ending a turn
+## Ending a turn outside T3
 
 While ledger tasks are open, an answer or a progress report is not the end of the work: answer
 briefly and continue. End the turn only when the ledger is done or with a final line
@@ -249,7 +245,7 @@ Never infer approval or success from a worker event. Keep user messages separate
 contain a completion notice. One independent audit per required boundary. On repair recheck
 findings and affected regressions, broadening for changed risk or scope.
 
-In T3 honor explicit user model/effort, then session, project and default routes. Use supported
+In T3 honor explicit user choices and host routing before FSA defaults. Use supported
 host delegation with a fresh task per review. Validate the target against host capabilities,
 stop that dispatch on mismatch, and use completion events without polling. Outside T3 use
 native project bindings. Never silently switch models or equate an unavailable audit with PASS.

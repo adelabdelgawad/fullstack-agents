@@ -151,7 +151,7 @@ def budget_note(transcript):
     if not usage or not usage[1] or usage[0] < usage[1] * BUDGET_SHARE:
         return ""
     used, window = usage[0] // 1000, usage[1] // 1000
-    if os.environ.get("T3CODE_THREAD_ID"):
+    if os.environ.get("T3CODE_THREAD_ID") or os.environ.get("T3CODE_HOME"):
         shared_lib()
         from usage import t3_handoff
         return (f"Context budget: {used}k of {window}k tokens. If this starts a new deliverable or topic, " +
@@ -165,24 +165,7 @@ def budget_note(transcript):
 
 
 def pre(payload):
-    """Refuse a T3 delegation that is unclassified or differs from the routing table, as the Claude edition does."""
-    shared_lib()
-    import route_check
-    import t3_routing
-    try:
-        known = t3_routing.adopt_codex_session(payload.get("session_id"))
-        refusal, note = route_check.gate(payload)
-        if not known and not note:
-            refusal = ("[fullstack-agents] BLOCKED: this session's own routes are not known yet. Run `python3 "
-                       f"{Path(t3_routing.__file__).resolve()} checked-target TASK` in this session's shell (outside "
-                       "the sandbox, with approval, if it cannot write to the home), use its target, then delegate again.")
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
-        refusal, note = f"route_check: {error}", ""
-    if refusal:
-        print(refusal, file=sys.stderr)
-        return 2
-    if note:
-        context("PreToolUse", note)
+    # This hook matches only T3 delegate_task. The host validates and executes the target.
     return 0
 
 
@@ -218,6 +201,12 @@ def main():
         role = os.environ.get("FSA_ROLE")
         if role in {"implementer", "worker"}:
             return worker_hook(mode, payload, role)
+        if os.environ.get("T3CODE_HOME") or os.environ.get("T3CODE_THREAD_ID"):
+            shared_lib()
+            import t3_routing
+            from task_tracking import thread_session
+            if t3_routing.adopt_codex_session(payload.get("session_id")):
+                payload["session_id"] = thread_session(payload.get("session_id"))
         if mode == "start":
             resume = guard().continuation_line(payload.get("session_id"), payload.get("cwd"))
             launcher = launcher_hint() + ("\n" + resume if resume else "")

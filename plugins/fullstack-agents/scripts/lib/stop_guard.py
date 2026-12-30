@@ -7,7 +7,7 @@ import sys
 import tempfile
 import time
 
-from task_tracking import SID, continuation_tasks as load_tasks
+from task_tracking import thread_session, SID, continuation_tasks as load_tasks
 import coordination_log
 import prompt_history
 import request_inbox
@@ -103,6 +103,8 @@ def record_prompt(hook):
     a bare "stop"/"approved" prompt has always given), and additionally record pause/approval candidates from the
     cleaned text. A durable `fsa-task control set --kind pause|approval` outranks this raw flag in `decide` once
     one exists, so only then can a later unrelated prompt no longer erase it; without one, behaviour is unchanged."""
+    if os.environ.get("T3CODE_THREAD_ID") and hook.get("session_id"):
+        hook = dict(hook, session_id=thread_session(hook["session_id"]))
     rid = request_inbox.capture(hook)
     session_id, prompt, cwd = hook.get("session_id"), hook.get("prompt"), hook.get("cwd")
     path = _state_path(session_id)
@@ -244,6 +246,7 @@ def decide(session_id, cwd, message, engine, stop_hook_active=False):
     """Return a block reason, a release report mapping, or None."""
     if os.environ.get("FSA_STOP_GUARD", "on") == "off":
         return None
+    session_id = thread_session(session_id)
     path = _state_path(session_id)
     if path is None or not cwd:
         return None
@@ -271,6 +274,8 @@ def decide(session_id, cwd, message, engine, stop_hook_active=False):
             return None
         excluded_rows, approved = set(), bool(state.get("approved"))
     if excluded_rows is None:
+        return None
+    if os.environ.get("T3CODE_THREAD_ID") or os.environ.get("T3CODE_HOME"):
         return None
     ledger = load_tasks(session_id, cwd) or {}
     if ledger.get("unowned"):
@@ -344,6 +349,7 @@ def _failing_lines(session_id, ledger):
 def continuation_line(session_id, cwd):
     """One same-session continuation line for a bound v2 ledger that is not executable or has open blockers
     (§14.3 item 4, §14.6 item 4). Cached data only; any failure here must never surface to the caller."""
+    session_id = thread_session(session_id)
     try:
         ledger = load_tasks(session_id, cwd)
         if ledger.get("format") != "v2" or "session_state" not in ledger:

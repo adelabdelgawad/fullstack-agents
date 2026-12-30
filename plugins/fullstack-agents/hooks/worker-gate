@@ -9,11 +9,7 @@ case "${JSON_FIELDS[0]}" in
     exit 0 ;;
 esac
 
-if [ -n "${T3CODE_THREAD_ID:-}" ]; then  # T3 shows its own child tasks; only the model is checked.
-  case "${JSON_FIELDS[0]}" in Explore|Plan) exit 0 ;; esac
-  printf '%s' "$input" | python3 -I "$(dirname "$0")/../scripts/lib/route_check.py" native
-  exit
-fi
+[ -z "${T3CODE_THREAD_ID:-}" ] || exit 0
 
 refuse_bad_conf() {
   echo '[fullstack-agents] BLOCKED: invalid .claude/fsa-team.conf value for worker_sessions.' >&2

@@ -91,7 +91,7 @@ def main():
     import sys
     if not Path(__file__).with_name("task_tracking.py").is_file():
         sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "plugins/fullstack-agents/scripts/lib"))
-    from task_tracking import bind_tasks, continuation_tasks as load_tasks
+    from task_tracking import thread_session, bind_tasks, continuation_tasks as load_tasks
     import stop_guard
 
     parser = argparse.ArgumentParser(description=__doc__)
@@ -105,6 +105,7 @@ def main():
     parser.add_argument("--summary", help="Lead-reported result summary")
     parser.add_argument("--auditor-model", default=os.environ.get("FSA_CLAUDE_AUDIT_MODEL"))
     args = parser.parse_args()
+    args.session = thread_session(args.session)
     if not args.session:
         parser.error("--session or CODEX_THREAD_ID is required")
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,199}", args.session):

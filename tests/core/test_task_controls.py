@@ -95,6 +95,66 @@ class ControlsTestCase(unittest.TestCase):
             self.assertEqual(tasks.main(argv), 0)
 
 
+class T3Tests(ControlsTestCase):
+    def setUp(self):
+        super().setUp()
+        env = patch.dict(os.environ, HOME=str(self.root.parent), T3CODE_THREAD_ID="thread-a")
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_same_thread_keeps_ownership_across_providers_only(self):
+        self.bind(SESSION)
+        owner = tasks.thread_session(SESSION)
+        os.environ.pop("CODEX_THREAD_ID")
+        os.environ["CLAUDE_CODE_SESSION_ID"] = "claude"
+        self.bind("claude")
+        self.assertEqual(tasks.thread_session("claude"), owner)
+        os.environ["T3CODE_THREAD_ID"] = "thread-b"
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            self.bind("claude")
+
+    def test_lift_matches_only_one_later_user_decision(self):
+        import stop_guard
+        sid = tasks.thread_session(SESSION)
+        pause = "Pause the entire plan"
+        rid = self.capture(pause, session=sid)
+        cid = self.call("set", "--kind", "pause", "--scope", "project", "--request", rid, "--quote", pause)["id"]
+        quote = "Lift the plan pause now"
+        args = ("lift", "--id", cid, "--quote", quote)
+        self.capture(quote, session="unrelated")
+        self.assertIn("one matching", self.call_fail(*args))
+        stop_guard.record_prompt(self.hook(quote, host_id="real-user"))
+        self.assertTrue(self.call(*args)["lifted"])
+
+    def test_approval_requires_current_prompt_and_ambiguous_lift_needs_id(self):
+        sid = tasks.thread_session(SESSION)
+        quote = "Approve the proposed plan"
+        self.capture(quote, session=sid, host_id="first")
+        setting = ("set", "--kind", "approval", "--scope", "project", "--quote", quote)
+        cid = self.call(*setting)["id"]
+        for i in ("one", "two"):
+            self.capture("Cancel this approval " + i, session=sid, host_id=i)
+        self.assertIn("one matching", self.call_fail(*setting))
+        self.assertIn("one matching", self.call_fail("lift", "--id", cid, "--quote", "Cancel this approval"))
+
+    def test_rotation_preserves_latest_state_and_verifiable_history(self):
+        self.bind(SESSION)
+        path = self.root / "TASKS.md"
+        text = path.read_text()
+        history = "".join(f"- 2026-12-29T00:00:00Z T1 set note={i} " + "x"*250 + "\n" for i in range(920))
+        changed = tasks._append_log(text, history)
+        tasks._atomic(path, changed)
+        final = tasks._read(path)
+        archived, = self.root.glob("*-fsa-history-*.md")
+        self.assertIn(archived.name, final)
+        self.assertEqual(archived.read_text().splitlines() + [line for line in final.splitlines()
+                         if "T1 set note=" in line], history.splitlines())
+        self.assertEqual(tasks._parse(text)[0], tasks._parse(final)[0])
+        with patch.dict(os.environ, T3CODE_THREAD_ID=""), self.assertRaises(ValueError):
+            tasks._atomic(path, changed)
+        self.assertEqual(path.read_text(), final)
+
+
 class SetValidationTests(ControlsTestCase):
     def test_set_refused_when_quote_does_not_occur_in_the_request(self):
         rid = self.capture("please hold off, do not deploy until I say so")

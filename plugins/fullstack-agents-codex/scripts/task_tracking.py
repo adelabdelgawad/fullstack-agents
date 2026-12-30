@@ -37,6 +37,15 @@ def _state_dir():
     return Path(os.environ.get("FSA_TASKS_DIR") or "~/.local/state/fullstack-agents/tasks").expanduser()
 
 
+def thread_session(session_id):
+    """A provider may be replaced without replacing its T3 thread."""
+    thread = os.environ.get("T3CODE_THREAD_ID")
+    if not thread or os.environ.get("FSA_ROLE") in ("implementer", "worker") or os.environ.get("FSA_IMPLEMENTER_RUN"):
+        return session_id
+    home = Path(os.environ.get("T3CODE_HOME") or Path.home() / ".t3").resolve()
+    return "t3-" + hashlib.sha256(f"{home}\0{thread}".encode()).hexdigest()
+
+
 def _binding_path(session_id):
     if not isinstance(session_id, str) or not SID.fullmatch(session_id):
         raise ValueError("Invalid task session id (expected a safe identifier of at most 200 characters)")
@@ -224,14 +233,62 @@ def _mutated(text, items, start, end, version, logs=(), force_width=None):
     changed = text[:start] + _render(items, version, force_width) + text[end:]
     for line in logs:
         changed = _append_log(changed, line)
-    if len(changed.encode()) > MAX_BYTES:
+    if not os.environ.get("T3CODE_THREAD_ID") and len(changed.encode()) > MAX_BYTES:
         raise ValueError("ledger too large: close or split it")
     _parse(changed)
     return changed
 
 
+def _rotate_history(path, text):
+    """Move old log entries only. Keep open work, controls, evidence and blocker IDs in place."""
+    _parse(text)
+    start = text.index(LOG_START) + len(LOG_START)
+    end = text.index(LOG_END)
+    lines = text[start:end].splitlines(keepends=True)
+    # Keep the latest notes for active rows and the chain of prior archives.
+    recent = set()
+    keep = []
+    for line in reversed(lines):
+        parts = line.split(" ", 4)
+        if len(parts) < 4 or parts[0] != "-":
+            keep.append(True)
+            continue
+        key = (parts[2], parts[3] in task_rules.NOTE_EVENTS, parts[3] in task_rules.PROGRESS_EVENTS)
+        retain = len(keep) < 16 or key not in recent
+        keep.append(retain)
+        recent.add(key)
+    keep.reverse()
+    history = "".join(line for line, retain in zip(lines, keep) if not retain)
+    if history:
+        digest = hashlib.sha256(history.encode()).hexdigest()
+        archive = path.with_name(f"{path.stem}-fsa-history-{digest}.md")
+        text = (text[:start] + "\n" + f"Archived log: {archive.name}\n" +
+                "".join(line for line, retain in zip(lines, keep) if retain).lstrip("\n") + text[end:])
+    # Large ledgers often consist mostly of pretty-printed verification receipts.
+    for section in ("blockers", "evidence"):
+        begin = f"<!-- fsa:{section}:start -->\n```json\n"
+        finish = f"\n```\n<!-- fsa:{section}:end -->"
+        if begin in text:
+            i = text.index(begin) + len(begin)
+            j = text.index(finish, i)
+            text = text[:i] + json.dumps(json.loads(text[i:j]), ensure_ascii=False, separators=(",", ":")) + text[j:]
+    _parse(text)
+    if len(text.encode()) > MAX_BYTES:
+        raise ValueError("Active ledger exceeds the size limit after history rotation")
+    if history:
+        try:
+            _atomic(archive, history, exclusive=True)
+        except FileExistsError:
+            if _read(archive) != history:
+                raise ValueError("History archive content mismatch")
+    return text
+
+
 def _atomic(path, text, exclusive=False):
     data = text.encode("utf-8")
+    if (len(data) > MAX_BYTES and os.environ.get("T3CODE_THREAD_ID") and not exclusive
+            and path.suffix == ".md" and START in text and LOG_START in text):
+        data = _rotate_history(path, text).encode()
     if len(data) > MAX_BYTES:
         raise ValueError(f"Task file exceeds {MAX_BYTES} bytes")
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -374,6 +431,13 @@ def bind_tasks(session_id, root, filename, takeover=None):
     _parse(_read(path))
     import task_ownership
     with _lock(root, path):
+        # Upgrade a pre-thread binding only from its actual provider, under the ledger lock.
+        if os.environ.get("T3CODE_THREAD_ID") and not takeover and session_id == thread_session(None):
+            provider = default_session()
+            if provider and _binding_path(provider).exists():
+                prior, _ = _load_binding(provider)
+                if prior["root"] == str(root) and prior["file"] == str(path):
+                    takeover = provider
         task_ownership.acquire(session_id, root, path, takeover)
     _atomic(binding, json.dumps({"session_id": session_id, "root": str(root), "file": str(path)}, ensure_ascii=False) + "\n")
     return load_tasks(session_id, root)
@@ -700,7 +764,7 @@ def _cmd_add(args, root, path):
                     for line in task_evidence.require_done(block, identifier, root, path):
                         changed = _append_log(changed, line)
                 changed = task_evidence.splice_block(changed, task_evidence.render_block(block))
-            if len(changed.encode()) > MAX_BYTES:
+            if not os.environ.get("T3CODE_THREAD_ID") and len(changed.encode()) > MAX_BYTES:
                 raise ValueError("ledger too large: close or split it")
         path = _file(root, args.file)
         _atomic(path, changed)
@@ -804,7 +868,7 @@ def _cmd_set(args, root, path):
                 delivery.final(root, path, args.session, changed)
             if blk is not None:
                 changed = task_blockers.splice_block(changed, task_blockers.render_block(blk))
-            if len(changed.encode()) > MAX_BYTES:
+            if not os.environ.get("T3CODE_THREAD_ID") and len(changed.encode()) > MAX_BYTES:
                 raise ValueError("ledger too large: close or split it")
         path = _file(root, args.file)
         _atomic(path, changed)
@@ -864,6 +928,11 @@ def main(argv=None):
             import workflow
             print(json.dumps(workflow.schedule(_root(args.root), _read_checkpoint_input(args.input))))
             return 0
+        if os.environ.get("T3CODE_THREAD_ID"):
+            import t3_routing
+            if thread_session(None) and os.environ.get("CODEX_THREAD_ID") == default_session():
+                t3_routing.link_codex_session()
+            args.session = thread_session(args.session)
         x, c = _session_vars(os.environ)
         if args.command not in ("show", "recover") and args.session is None and x and c:
             raise ValueError("cannot determine the session id (CODEX_THREAD_ID and CLAUDE_CODE_SESSION_ID both set and ambiguous); pass --session")

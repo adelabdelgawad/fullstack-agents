@@ -10,7 +10,7 @@ import sys
 # `-I` drops this script's own directory from sys.path; its sibling libraries live beside it.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from task_tracking import SID, _atomic, _file, _load_binding, _lock, _read, _root, _state_dir, load_tasks
+from task_tracking import thread_session, SID, _atomic, _file, _load_binding, _lock, _read, _root, _state_dir, load_tasks
 import coordination_log
 import task_checkpoint
 import task_controls
@@ -335,6 +335,10 @@ def main(argv=None):
     except ValueError:
         payload = {}
     try:
+        if os.environ.get("T3CODE_THREAD_ID"):
+            if command in ("session-end", "pre-compact"):
+                return 0
+            payload["session_id"] = thread_session(payload.get("session_id"))
         if command == "session-end":
             _session_end(payload)
         elif command == "pre-compact":

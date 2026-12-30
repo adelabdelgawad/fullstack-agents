@@ -57,8 +57,8 @@ system). State which data source you queried in any answer that touches data.
 | 3 | Routed implementer | Over budget, a carve-out, or open-ended work |
 | 4 | Independent review | A saved diff or plan, when the tier or the project requires it; you verify every finding |
 
-In T3 delegate through `delegate_task`, with the target the FSA routing table gives for that role (`checked-target`);
-tests and reviews use their own routes. Outside T3 use `scripts/codex-task.sh` for scans and implementation and
+In T3 follow user choices and host routing before FSA defaults. T3 manages worker lifecycle.
+Outside T3 use `scripts/codex-task.sh` for scans and implementation and
 `scripts/fsa-worker` for tests and other labour. An explicit user choice of model or effort wins. Never substitute an
 unavailable model silently. Never put a model in front of a question `grep` answers, and ask a worker for a table of
 facts, never "why".
@@ -133,8 +133,7 @@ and once for the final report, which names the estimated cost as an estimate. A 
 not exhausted capacity; unknown credits are unknown, never zero; only the engine's own refusal confirms a limit. Say so
 before large delegated work when a window is at 90% or more.
 
-When `HANDOFF:` appears, write the checkpoint (`fsa-task checkpoint`) at the next safe point and hand over. In T3
-follow the same-thread queue instructions in the notice. Elsewhere start no new background work and use
+In T3 checkpoint when useful and leave continuation to the host. Elsewhere start no new background work and use
 `EnterPlanMode`, then `ExitPlanMode` with a short resume plan whose first line is `# HANDOFF RESUME` (goal, done, next
 step, absolute paths of the checkpoint and authoritative files, and first the `fsa-task adopt` command the notice
 names), approved with "Yes, clear context". `PLAN-HANDOFF:` asks for the same at the plan boundary, unless the user still

@@ -5,13 +5,11 @@ details behind each section; read it instead of guessing.
 
 ## T3 routing
 
-In T3, preserve the selected lead. For authorized delegated work, use `python3 <bundle>/scripts/t3_routing.py target TASK`
-from the project root for research, research-complex, plan, design, code, code-complex, test, review, review-complex,
-audit or operate. These defaults supersede standalone model guidance below. Start every `delegate_task` brief with its
-`ROUTE:`, `UNIT:` and `REPORT:` lines (task-flow, "Delegating in T3"); the `PreToolUse` hook refuses one without them or
-with another model or effort, or before the first routing command of the session. Honor explicit overrides and provider
-restrictions. Never substitute a missing model. Validate native delegation with `checked-target TASK [alias [effort]]`
-using host capability JSON. Handle `fsa status` or `/fsa status` with that script's status command and return its table.
+In T3 keep the selected lead. Follow explicit user choices first, then host routing. Only fill unspecified
+settings from the FSA session, project and default routes using `t3_routing.py target TASK`. Report unavailable
+choices without substitution. T3 manages dispatch, concurrency, retries, completion, context and continuation.
+Keep project holds, acceptance criteria, evidence and required independent reviews. Standalone orchestration
+instructions below apply only outside T3. Use the routing script's status command for `/fsa status`.
 
 ## Ownership and flow
 
@@ -53,23 +51,17 @@ no commit. Development authorization never implies permission to mutate producti
 
 ## Turn ending and continuity
 
-A Codex turn ends at your final message. Only one thing wakes you: in T3, a finished `delegate_task` child starts your next
-turn. A `wait_agent` worker or a shell never does. While ledger tasks are open:
+Outside T3, while ledger tasks are open:
 
 - Answer a question asked mid-work in a commentary message and continue in the same turn. Progress reports are
   commentary, never the final message.
-- In T3, when only delegated tasks remain, record the wait on their rows and end the turn with
-  `Waiting on: delegated task <title>`. Never hold a turn open for them or poll `task_status`. A task you stopped
-  never wakes you.
 - Wait for `wait_agent` workers and shells inside the turn, with one long timeout; never poll with short waits or sleeps.
 - Otherwise end the turn only when the ledger is done, or with a final line `Waiting on: you - <decision>`,
   `Paused: <user instruction>` or `Blocked: <cause>`. Only an explicit stop or pause from the user pauses work. The
   `Stop` hook enforces this; `FSA_STOP_GUARD=off` disables it.
 
-Keep one deliverable per session. Past about half the context window, write a checkpoint with
-`scripts/tasks.py checkpoint` (state, decisions, evidence paths, next step) and continue from a fresh session. In T3, use
-the hook's same-thread queue instructions and keep the chat visible. On `# HANDOFF RESUME`, read the checkpoint and
-continue the authorized request without repeating the handoff.
+In T3 save checkpoints for continuity and follow the host's lifecycle instructions. Outside T3, past about
+half the context window, write a checkpoint and continue from a fresh session.
 
 ## Token discipline
 

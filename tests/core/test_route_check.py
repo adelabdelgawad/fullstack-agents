@@ -142,21 +142,21 @@ class GateTests(RouteCase):
         t3_routing.change(self.home, "session", "code", "sol", "low")
         self.assertIn("sol at low", self.gate(SOL, "ROUTE: code")[0])
 
-    def test_the_wired_hook_refuses_with_exit_2(self):
+    def test_the_wired_hook_defers_to_t3(self):
         call = {"cwd": str(self.home), "tool_input": {"task": HEAD + "ROUTE: test", "target": OPUS}}
-        for target, code in ((OPUS, 2), ({"model": "gpt-6-luna", "options": {"reasoningEffort": "medium"}}, 0)):
+        for target, code in ((OPUS, 0), ({"model": "gpt-6-luna", "options": {"reasoningEffort": "medium"}}, 0)):
             call["tool_input"]["target"] = target
             result = subprocess.run(["bash", str(PLUGIN / "hooks/route-check")], input=json.dumps(call), text=True,
                                     capture_output=True, check=False)
             self.assertEqual((result.returncode, "BLOCKED" in result.stderr), (code, code == 2), result.stderr)
 
-    def test_the_codex_hook_applies_the_routes_of_its_thread(self):
+    def test_codex_delegation_does_not_require_a_link_or_matching_route(self):
         call = {"cwd": str(self.home), "session_id": "codex-1", "tool_input": {"task": HEAD + "ROUTE: code", "target": SOL}}
         def hook():
             env = {key: value for key, value in os.environ.items() if key != "T3CODE_THREAD_ID"}
             return subprocess.run([sys.executable, str(PLUGIN.parents[1] / "integrations/codex/scripts/hook.py"), "pre"],
                                   input=json.dumps(call), env=env, text=True, capture_output=True, check=False)
-        self.assertIn("own routes are not known yet", hook().stderr)
+        self.assertEqual(hook().returncode, 0)
         with patch.dict(os.environ, CODEX_THREAD_ID="codex-1"):
             t3_routing.cli(["status"], self.home)
             self.assertEqual(hook().returncode, 0)
@@ -167,9 +167,9 @@ class GateTests(RouteCase):
             with patch("sys.stderr") as warned:
                 t3_routing.cli(["status"], self.home)
             warned.write.assert_not_called()
-        self.assertIn("opus-5-6 at medium", hook().stderr)
+        self.assertEqual(hook().returncode, 0)
         call["tool_input"]["task"] = "Do it"
-        self.assertEqual(hook().returncode, 2)
+        self.assertEqual(hook().returncode, 0)
 
 
 class NativeTests(RouteCase):
@@ -193,10 +193,10 @@ class AuditTests(RouteCase):
     def audit(self, **record):
         return route_check.audit({"task": "code", "requested": SOL, **record}, self.home)
 
-    def test_reported_model_must_match_the_request_and_the_route(self):
+    def test_reported_model_must_match_the_request_even_when_t3_overrides_the_default(self):
         self.assertTrue(self.audit(reported="gpt-6.2-sol")[1])
         self.assertFalse(self.audit(reported="gpt-6.3-astra")[1])
-        self.assertFalse(self.audit(requested=ASTRA, reported="gpt-6.3-astra")[1])
+        self.assertTrue(self.audit(requested=ASTRA, reported="gpt-6.3-astra")[1])
         self.assertTrue(self.audit(requested=ASTRA, reported="gpt-6.3-astra", override="use astra")[1])
 
     def test_models_come_from_both_transcript_formats(self):

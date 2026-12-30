@@ -32,12 +32,12 @@ done
 FSA_INPROCESS_AGENTS=1 check 0 Explore
 export T3CODE_THREAD_ID=t1
 for kind in Explore Plan fullstack-agents:diff-reviewer; do check 0 "$kind"; done
-check 2 general-purpose ROUTE Classify
-BRIEF="ROUTE: audit" check 2 general-purpose BLOCKED inherited
-MODEL=fable BRIEF="ROUTE: audit" check 2 general-purpose BLOCKED fable
+check 0 general-purpose
+BRIEF="ROUTE: audit" check 0 general-purpose
+MODEL=fable BRIEF="ROUTE: audit" check 0 general-purpose
 MODEL=opus BRIEF="ROUTE: audit" check 0 general-purpose
-MODEL=opus BRIEF="ROUTE: audit" check 2 fork BLOCKED fork
-MODEL=opus BRIEF="ROUTE: code" check 2 general-purpose BLOCKED opus
+MODEL=opus BRIEF="ROUTE: audit" check 0 fork
+MODEL=opus BRIEF="ROUTE: code" check 0 general-purpose
 MODEL=fable BRIEF=$'ROUTE: audit\nOWNER OVERRIDE: use Fable' check 0 general-purpose
 unset T3CODE_THREAD_ID
 echo worker_sessions=off > "$repo/.claude/fsa-team.conf"

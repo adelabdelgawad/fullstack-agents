@@ -338,16 +338,10 @@ class ContextHandoffHookTests(unittest.TestCase):
         self.addCleanup(os.environ.pop, "T3CODE_THREAD_ID")
         write_lines(self.path, [assistant("m1", read=210_000)])
         plan = usage.plan_handoff_line(120000, "fsa-task adopt X")
-        self.assertIn("fsa-task adopt X", plan)
         for line in (self.notice(), plan):
-            for term in ("t3_thread_send", 'mode="queue"', "freshContext=true", "# HANDOFF RESUME"):
-                self.assertIn(term, line)
-            self.assertNotIn("ExitPlanMode", line)
-            self.assertNotIn("Yes, clear context", line)
-            for term in ("do not wait for delegated tasks", "each running task's ID", "keep no second state file"):
-                self.assertIn(term, line)
-            order = [line.index(t) for t in ("Dispatch ready", "fsa-task checkpoint", "queue exactly one", "start and write nothing more")]
-            self.assertEqual(order, sorted(order))
+            self.assertIn("T3 manages context", line)
+            self.assertNotIn("t3_thread_send", line)
+            self.assertNotIn("fsa-task adopt", line)
         self.assertIsNone(self.notice())
         self.assertNotIn("Start no new background", usage.handoff_line(250_000, 200_000, repeat=True))
 
@@ -355,7 +349,7 @@ class ContextHandoffHookTests(unittest.TestCase):
         from unittest.mock import patch
         with patch.dict(os.environ, T3CODE_THREAD_ID="current", FSA_AUTO_HANDOFF="off"):
             line = usage.handoff_line(220000, 200000)
-            self.assertIn("explicit approval", line)
+            self.assertIn("T3 manages context", line)
             self.assertNotIn("t3_thread_send", line)
 
     def test_notice_hands_over_through_plan_mode_with_the_adopt_command(self):
