@@ -75,7 +75,7 @@ no-op. Project rules, holds and approvals must therefore reach Codex as text.
 What always reaches Codex, trusted or not: the global `~/.codex/AGENTS.md`, the project's `AGENTS.md`
 files (32 KiB in total by default) and the text of the task it is given. So:
 
-- **A rule a Codex worker must follow belongs in the project's `AGENTS.md`.** `policy_profile=` alone
+- **A rule every Codex session must follow belongs in the project's `AGENTS.md`.** `policy_profile=` alone
   does not deliver it.
 - Check trust as the last step of a release: `codex app-server` answers `hooks/list` with each hook's
   status, and the user approves changed hooks in `/hooks`. Only the user can grant trust.

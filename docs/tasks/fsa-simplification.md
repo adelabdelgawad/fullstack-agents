@@ -12,7 +12,8 @@ ships it carry the summary.
 | `435c669` | One proof and review rule; checks reused until an input changes | `git revert` |
 | `b47b203` | Orchestration left to T3; Codex hook trust documented | `git revert` |
 | "fix(fsa): close the review findings" | Environment and file mode bound into evidence; three lost rules restored | `git revert` |
-| UCM `19594e015` and its wording follow-up | Table reference page and Rust safeguards in UCM's own documents | `git revert`, independent of FSA |
+| "fix(fsa): tell a command's inputs from its outputs" | Repair of the second review's findings | `git revert` |
+| UCM `19594e015`, `ebb518a76` and one wording follow-up | Table reference page and Rust safeguards in UCM's own documents | `git revert`, independent of FSA |
 
 Revert the FSA commits newest first, then rebuild the Codex edition. Every removed text is recoverable from `f5aca8b`.
 
@@ -69,6 +70,7 @@ applies. Its own verification scope, carve-outs, security review and deploy rule
 
 - Reuse is as good as the declared scope: an undeclared dependency is not noticed. Use `--fresh` on doubt.
 - No measurement of the saving was made; none was allowed in this task.
+- A check recorded by an older release has no environment and must run once more before its row can be completed.
 - Codex hook trust can only be granted by the user, in `/hooks`, after a release.
 
 ## Verification
@@ -77,6 +79,14 @@ One independent review (GPT-6.3 Astra, medium) of `f5aca8b..35ffdf9` found one b
 one. The lead confirmed all eight in the source and fixed them: environment ignored at completion and in the review digest,
 unset equal to empty, executable bit ignored, a commit forcing a rerun, the full `unsafe` rule, confirmation before large
 concurrent work, the first-paint trace for medium work, and the policy missing from dispatched Codex workers.
+
+A second review, of that repair only, closed six of the eight and found two high defects, one medium and one minor in it: input
+files mistaken for output files, results without a recorded environment still accepted, only the first `tee` target
+recognised, and unclear policy wording. All four are fixed and the first three have tests. No third review was made of this last repair.
+
+`test_task_workflow` and `test_bundle_current` have no `unittest.main()`, so running the file directly executes nothing. They
+were first counted as passed on zero tests; run through `python3 -m unittest discover` they pass (6 and 2 tests). Always check
+the `Ran N tests` line.
 
 Each batch ran the tests that cover the files it changed; all passed: skill gate, prompt scan, prompt polish, classify and
 library hooks; the Codex listing, integration, dispatch, roles, session context, versions, policy, workflow paths and

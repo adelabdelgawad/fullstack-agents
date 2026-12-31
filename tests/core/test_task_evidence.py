@@ -5,6 +5,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -175,6 +176,28 @@ class TaskEvidenceTests(unittest.TestCase):
             script.chmod(0o644)
             self.assertFalse(self.verify("D1")["ok"])
             self.assertEqual(run()["result"], "unavailable")
+
+    def test_only_files_a_command_writes_are_left_out_of_its_fingerprint(self):
+        import verification
+        for command, written in (
+                ("./a.sh > out.log 2>&1", ["out.log"]), ("printf ok | tee -a a.log b.log", ["a.log", "b.log"]),
+                ("pytest --junitxml=r.xml t.py", ["r.xml"]), ("pytest --junitxml r.xml t.py", ["r.xml"]),
+                ("vitest run --reporter ./reporter.js", []), ("run -o conf.ini --log-config=log.yml", []),
+                ("grep '>' check.sh", []), ('run --exec="x > y.sh"', []), ("grep tee check.sh", []),
+                ("echo a | tee a.log\n./check.sh", ["a.log"]), ("tee a.log && ./check.sh", ["a.log"])):
+            with self.subTest(command=command):
+                files = set(re.findall(r"[\w-]+\.(?:sh|log|xml|py|js|ini|yml)\b", command))
+                self.assertEqual({name for name in files if name not in verification.inputs(command)}, set(written))
+
+    def test_a_tool_result_without_an_environment_needs_a_new_run(self):
+        self.accept("D1", self.basic_spec())
+        self.run_check("D1", "C1")
+        block = task_evidence.load_block(self.path.read_text())
+        del block["deliverables"]["D1"]["results"]["C1"]["environment"]
+        self.path.write_text(task_evidence.splice_block(self.path.read_text(), task_evidence.render_block(block)))
+        self.assertIn("no environment recorded", str(self.verify("D1")["blocking"]))
+        self.assertNotIn("reused", self.run_check("D1", "C1"))
+        self.assertTrue(self.verify("D1")["ok"])
 
     def test_a_failed_check_is_never_reused(self):
         spec = self.basic_spec()

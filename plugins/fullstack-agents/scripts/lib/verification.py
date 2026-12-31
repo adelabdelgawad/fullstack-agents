@@ -14,7 +14,26 @@ VARIABLES = ("DATABASE_URL", "NODE_ENV", "PYTHONPATH", "RUSTFLAGS", "RUSTUP_TOOL
 TOOLCHAIN_FILES = ("rust-toolchain.toml", "rust-toolchain", ".nvmrc", ".node-version", ".python-version", ".tool-versions")
 
 
-OUTPUT = re.compile(r"(?:>+|\btee(?:\s+-a)?\s|\s-o\s|--(?:out|report|junit|log)[\w-]*[= ])\s*[^\s;|&]+")
+TOKEN = re.compile(r"""([<>|&]+|[;()\n])|((?:\\.|'[^']*'|"(?:\\.|[^"\\])*"|[^\s<>|&;()'"\\])+)""", re.S)
+REPORT_OPTIONS = ("--junitxml", "--junit-xml", "--outputFile")
+
+
+def inputs(command):
+    """The command's words without the files it writes: redirects, `tee` operands and test reports. In doubt, a word stays."""
+    kept, output, tee, first = [], False, False, True
+    for operator, word in TOKEN.findall(command.replace("\\\n", " ")):
+        if operator:
+            output = ">" in operator and "<" not in operator
+            if not set(operator) & set("<>"):
+                tee, first = False, True
+            continue
+        option = word.split("=", 1)[0] in REPORT_OPTIONS
+        if not (output or option or (tee and not word.startswith("-"))):
+            kept.append(word)
+            tee = tee or (first and word == "tee")
+            first = False
+        output = option and "=" not in word
+    return " ".join(kept)
 
 
 def variable(name):
@@ -34,7 +53,7 @@ def environment(root, cwd, command):
     found = {name: variable(name) for name in VARIABLES}
     for folder in {Path(root), Path(cwd)}:
         found.update({str(folder / name): content(folder / name) for name in TOOLCHAIN_FILES if (folder / name).is_file()})
-    for word in set(re.findall(r"[\w./+@-]+", OUTPUT.sub(" ", command))):
+    for word in set(re.findall(r"[\w./+@-]+", inputs(command))):
         script, tool = Path(cwd) / word, None if "/" in word else shutil.which(word)
         if script.is_file():
             found[str(script)] = content(script)

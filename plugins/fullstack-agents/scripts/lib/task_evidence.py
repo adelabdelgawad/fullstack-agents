@@ -693,6 +693,8 @@ def _check_report(root, spec, check_id, current_state):
     if result["result"] not in GATE_OK:
         label = "attested, not executed by fsa-task" if result.get("executor") == "attested" else result["result"]
         return {"method": check["method"], "status": result["result"]}, f"{check_id}: {label}"
+    if check["method"] == "command" and result.get("executor") == "tool" and not result.get("environment"):
+        return {"method": check["method"], "status": "stale (no environment recorded)"}, f"{check_id}: stale, no environment recorded; run it again"
     if result["state_before"]["digest"] != result["state_after"]["digest"]:
         return {"method": check["method"], "status": "changed during verification"}, f"{check_id}: changed during verification"
     if current_state is not None and result["state_after"]["digest"] != current_state["digest"]:
