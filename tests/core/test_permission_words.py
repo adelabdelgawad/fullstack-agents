@@ -376,42 +376,5 @@ class PermissionWordsTests(base.ControlsTestCase):
         self.assertTrue(stop_guard._releases("أي نسخة تريد أن أستخدم؟", "codex"))
 
 
-class ArabicRoutingTests(unittest.TestCase):
-    def route(self, text):
-        result = subprocess.run(["python3", "-I", str(PLUGIN / "scripts/lib/route.py"), "classify", "--lines"], text=True,
-                                capture_output=True, check=True,
-                                input=json.dumps({"prompt": text, "session_id": "s", "transcript_path": ""}))
-        return result.stdout.split("\n")
-
-    def test_a_negated_arabic_clause_is_a_prohibition_and_not_an_intent(self):
-        for text in ("ماتعملش deploy", "بلاش deploy دلوقتي", "لا تعمل deploy", "متعملش deploy", "مش عايز deploy", "لن نعمل deploy", "مش هنعمل deploy", "مش عايزك تعمل deploy"):
-            with self.subTest(text=text):
-                fields = self.route(text)
-                self.assertEqual(fields[0], "")
-                self.assertTrue(fields[2])
-
-    def test_a_mixed_request_keeps_its_intent(self):
-        self.assertEqual(self.route("اعمل deploy للنسخة دي")[0], "deploy")
-        self.assertEqual(self.route("ماتعملش deploy، لكن fix the login button")[0], "debug")
-
-    def router_input(self, text):
-        """What prompt-scan sends to the language model router, through a stub launcher; None when it is not asked."""
-        with tempfile.TemporaryDirectory() as scratch:
-            stub, mark = Path(scratch) / "stub", Path(scratch) / "called"
-            stub.write_text(f"#!/bin/sh\ncat > {mark}\n")
-            stub.chmod(0o755)
-            env = {k: v for k, v in os.environ.items() if not k.startswith("FSA_")}
-            env.update(FSA_CLASSIFIER_CMD=str(stub), CLAUDE_CONFIG_DIR=scratch)
-            subprocess.run(["bash", str(PLUGIN / "hooks/prompt-scan")], text=True, capture_output=True, env=env, cwd=scratch,
-                           timeout=30, check=False,
-                           input=json.dumps({"prompt": text, "session_id": "s", "transcript_path": "", "cwd": scratch}))
-            return mark.read_text() if mark.exists() else None
-
-    def test_a_short_arabic_request_reaches_the_language_model_router_in_its_own_words(self):
-        self.assertIn("المكالمات بتقطع ليه", self.router_input("المكالمات بتقطع ليه") or "")
-        self.assertIsNone(self.router_input("شكرا جدا"))
-        self.assertIsNone(self.router_input("thanks a lot"))
-
-
 if __name__ == "__main__":
     unittest.main()

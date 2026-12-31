@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # PostToolUse: injects HANDOFF once per compaction cycle when the lead's context passes the checkpoint size.
 set -uo pipefail
+[ -n "${T3CODE_THREAD_ID:-}" ] && exit 0  # T3 owns continuation and dispatch
 [ -n "${FSA_IMPLEMENTER_RUN:-}" ] || [ "${FSA_CONTEXT_HANDOFF:-on}" = "off" ] && exit 0
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 source "${SCRIPT_DIR}/lib.sh"

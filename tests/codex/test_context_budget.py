@@ -35,11 +35,7 @@ class ContextBudgetTests(unittest.TestCase):
     def test_t3_budget_leaves_continuation_to_host(self):
         for hook in (HOOK, BUNDLE / "scripts/hook.py"):
             with self.subTest(hook=hook):
-                note = prompt_hook("next topic", 244832, hook=hook, T3CODE_THREAD_ID="current")
-                for term in ("t3_thread_send", 'mode="queue"', "freshContext=true", "currentThreadId"):
-                    self.assertNotIn(term, note)
-                self.assertIn("T3 manages context", note)
-                self.assertNotIn("ask the user", note)
+                self.assertNotIn("Context budget", prompt_hook("next topic", 244832, hook=hook, T3CODE_THREAD_ID="current"))
 
     def test_large_context_is_flagged_even_on_short_prompts(self):
         note = prompt_hook("go ahead", 244832)
@@ -60,8 +56,7 @@ class ContextBudgetTests(unittest.TestCase):
         self.assertNotIn("Context budget", result.stdout)
 
     def test_workers_start_without_parent_history(self):
-        for text in ((BUNDLE / "AGENTS.md").read_text(), (BUNDLE / "skills/fullstack-agents-task-flow/SKILL.md").read_text(),
-                     prompt_hook("Please investigate the slow backend request", 1000)):
+        for text in ((BUNDLE / "AGENTS.md").read_text(), (BUNDLE / "skills/fullstack-agents-task-flow/SKILL.md").read_text()):
             self.assertIn('fork_turns', text)
             self.assertIn('"none"', text)
 

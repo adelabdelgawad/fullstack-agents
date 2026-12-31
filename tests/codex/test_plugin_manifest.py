@@ -24,7 +24,7 @@ class PluginManifestTests(unittest.TestCase):
 
     def test_every_hook_script_exists(self):
         commands = re.findall(r'run-hook\.cmd\\" ([a-z0-9-]+)', (PLUGIN / "hooks/hooks.json").read_text())
-        self.assertIn("route-check", commands)
+        self.assertIn("command-guard", commands)
         for name in commands:
             self.assertTrue((PLUGIN / "hooks" / name).is_file(), name)
 

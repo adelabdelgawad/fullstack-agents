@@ -233,8 +233,6 @@ def render(output):
     hooks = {}
     for event, mode, matcher in (("SessionStart", "start", ""),
                                  ("UserPromptSubmit", "prompt", ""),
-                                 ("PreToolUse", "pre", "^mcp__t3[-_]code([-_]direct)?__delegate_task$"),
-                                 ("PostToolUse", "post", "^apply_patch$"),
                                  ("Stop", "stop", "")):
         group = {"hooks": [{"type": "command", "command": hook_command(mode),
                              "timeout": 30, "statusMessage": f"Fullstack Agents Codex: {mode}"}]}

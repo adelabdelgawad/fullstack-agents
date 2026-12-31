@@ -20,7 +20,7 @@ def _is_notification(text):
     return coordination_log.is_notification(text)
 
 
-MAX_BLOCKS = 3
+MAX_BLOCKS = 1
 COORDINATION_ERRORS = (OSError, ValueError, KeyError, TypeError)
 PAUSE = re.compile(
     r"^\W*(stop|pause|halt|hold\s+on|cancel)\b"
@@ -223,22 +223,6 @@ def _v2_continuation(ledger, message, excluded_rows=()):
     return f"state {question['id']}: {question['text']} — blocks {', '.join(question['rows'])} because {question['why']}"
 
 
-def _pause_candidate_hold(session_id, cwd, state, path):
-    """Hold the turn while this session's oldest pause candidate is unresolved, capped at MAX_BLOCKS like the ledger."""
-    candidate = task_controls.unresolved_session_candidate(cwd, session_id, "pause")
-    if candidate is None:
-        if state.get("pause_blocks") or state.get("pause_signature"):
-            _save(path, {**state, "pause_blocks": 0, "pause_signature": None})
-        return None
-    no_progress = state.get("pause_signature") == candidate["request"]
-    blocks = state.get("pause_blocks", 0) if no_progress else 0
-    if blocks >= MAX_BLOCKS:
-        return None
-    _save(path, {**state, "pause_blocks": blocks + 1, "pause_signature": candidate["request"]})
-    return (f'classify the possible pause in {candidate["request"]} ("{candidate["sentence"][:80]}") with '
-            f'`fsa-task control set --kind pause` or `fsa-task control dismiss`')
-
-
 def _excluded_rows(controls):
     return {row.split("#", 1)[-1] for control in controls if control["scope"]["level"] == "rows"
             for row in control["scope"]["rows"]}
@@ -274,14 +258,6 @@ def decide(session_id, cwd, message, engine, stop_hook_active=False):
             refusal = phase_complete_refusal(tracked, session_id, message)
             if refusal:
                 return f"Completion rejected: {refusal}. Verify the original request or report incomplete work and blockers."
-    state = _load(path)
-    try:
-        hold = _pause_candidate_hold(session_id, cwd, state, path)
-    except COORDINATION_ERRORS as error:
-        print(f"stop_guard: control coordination failed: {error}", file=sys.stderr)
-        hold = None
-    if hold is not None:
-        return hold
     state = _load(path)
     try:
         excluded_rows, approved = _pause_and_approval(session_id, cwd, state)

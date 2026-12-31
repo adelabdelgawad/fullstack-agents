@@ -22,6 +22,7 @@ class Command:
     assigns: dict = field(default_factory=dict)
     scope: tuple = ()     # one id per enclosing subshell: a `cd` inside it does not leak out
     stdin: str = ""       # heredoc, here-string or what a piped echo, printf or cat feeds it
+    redirects: list = field(default_factory=list)  # files an output redirect writes
 
 
 class _Parser:
@@ -29,7 +30,8 @@ class _Parser:
         self.text, self.depth = text.replace("\\\n", ""), depth
         self.scope, self.pos, self.count = scope, 0, 0
         self.commands, self.words, self.stdin = [], [], ""
-        self.word, self.pending, self.skip_word, self.here_string = None, [], False, False
+        self.redirects = []
+        self.word, self.pending, self.skip_word, self.here_string = None, [], "", False
         self.producer, self.pipes = None, []
 
     def run(self):
@@ -87,7 +89,7 @@ class _Parser:
         if not match or match.end() == self.pos:
             return False
         self._end_word()
-        self.skip_word = not re.search(r"&?(?:\d|-)$", match[0])
+        self.skip_word = "" if re.search(r"&?(?:\d|-)$", match[0]) else match[0]
         self.pos = match.end()
         return True
 
@@ -165,17 +167,20 @@ class _Parser:
         if self.here_string:
             self.stdin, self.here_string = self.word, False
         elif self.skip_word:
-            self.skip_word = False
+            if ">" in self.skip_word:
+                self.redirects.append(self.word)
+            self.skip_word = ""
         else:
             self.words.append(self.word)
         self.word = None
 
     def _end_command(self, operator):
         self._end_word()
-        words, stdin, producer = self.words, self.stdin, self.producer
-        self.words, self.stdin, self.producer, self.skip_word = [], "", None, False
-        if words:
-            command = _unwrap(words, self.scope, stdin)
+        words, stdin, producer, redirects = self.words, self.stdin, self.producer, self.redirects
+        self.words, self.stdin, self.producer, self.skip_word, self.redirects = [], "", None, "", []
+        if words or redirects:
+            command = _unwrap(words or [":"], self.scope, stdin)
+            command.redirects = redirects
             for owner in self.pending:
                 owner["command"] = owner["command"] or command
             self.commands.append(command)

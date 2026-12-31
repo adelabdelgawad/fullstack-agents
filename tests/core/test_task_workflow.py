@@ -46,15 +46,15 @@ class Workflow(unittest.TestCase):
                                       capture_output=True, env={**os.environ, 'T3CODE_THREAD_ID': thread})
             outputs.append(json.loads(response.stdout))
         for result in outputs:
-            self.assertEqual(result['ready'], dict(a='direct', b='direct', c='delegate', m='specialist',
-                                                   s='specialist', edit='delegate', wait='verify', after='direct'))
+            self.assertEqual(result['ready'], dict(a='direct', b='direct', c='direct', m='specialist',
+                                                   s='specialist', edit='direct', wait='verify', after='direct'))
             self.assertEqual(result['waiting'], dict(run=['edit'], next=['wait'], review=['run'],
                                                      read=['busy'], hold='blocked'))
 
     def test_project_override_and_repeated_paths(self):
         data = dict(opened=['x.rs'], jobs=[job('a', 'a.rs'), job('x', 'x.rs')])
         self.config.write_text('edit_budget=1\ngated_extensions=rs\n')
-        self.assertEqual(workflow.schedule(self.root, data)['ready'], {'a': 'delegate', 'x': 'direct'})
+        self.assertEqual(workflow.schedule(self.root, data)['ready'], {'a': 'direct', 'x': 'direct'})
         self.config.unlink()
         self.assertEqual(workflow.schedule(self.root, data)['ready']['a'], 'direct')
         with self.assertRaises(ValueError):
@@ -101,14 +101,14 @@ class Workflow(unittest.TestCase):
             with self.assertRaises(ValueError):
                 t3_routing.checked_target('review', alias, dict(providers=[]))
 
-    def test_directory_claims_and_active_budget(self):
+    def test_directory_claims_and_no_file_limit(self):
         for name in ('src/backend/migrations', 'services', 'src/frontend'):
             (self.root / name).mkdir(parents=True)
             result = workflow.schedule(self.root, dict(jobs=[job('write', name)]))
             self.assertEqual(result['ready']['write'], 'specialist')
         active = [job('active'+str(i), str(i)+'.rs', state='active') for i in range(5)]
         result = workflow.schedule(self.root, dict(jobs=active+[job('new', 'new.rs')]))
-        self.assertEqual(result['ready']['new'], 'delegate')
+        self.assertEqual(result['ready']['new'], 'direct')
 
     def test_a_prompt_quoting_a_worker_notice_is_still_recorded(self):
         with patch.dict(os.environ, {'FSA_TASKS_DIR': str(self.root / 'tasks')}):

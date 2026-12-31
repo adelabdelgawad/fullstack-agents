@@ -1,0 +1,51 @@
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -18,15 +18,13 @@
+ | T3 route additions | Set by Adel, 2026-12-29, for what the `/fsa` table cannot store. Research and Operate run at low effort: `checked-target research sol low`, `checked-target operate sol low`. Complex reviews (heavy work as defined in `AGENTS.md`) use `checked-target review astra medium`; other reviews use the table. Such a brief carries `OWNER OVERRIDE: Research gpt-6.2-sol Low`, `OWNER OVERRIDE: Operate gpt-6.2-sol Low` or `OWNER OVERRIDE: Review-complex gpt-6.3-astra Medium` |
+ | Wide read-only scan | `fullstack-agents:bounded-extractor`; Grok `scripts/codex-task.sh investigate` only with `FSA_IMPLEMENTER=grok FSA_GROK_INVESTIGATE=1`. The brief needs a `FILES:` block and a `REPORT:` line. No engine takes plan runs from here: Claude plans |
+ | Bounded extraction | `fullstack-agents:bounded-extractor` |
+-| Direct-edit budget | `edit_budget` (project value) and `gated_extensions` in `.claude/fsa-team.conf` (plugin `edit-budget-gate`); from plugin 3.65.0 (released; takes effect once that release is installed) it counts only gated files this session edited and has not committed, never other sessions' dirty files |
+ | Risk carve-outs | `carve_outs` in `.claude/fsa-team.conf`: vendored `services/**`, any `migrations/` directory, backend Rust owning a worker, recovery, lifecycle, leader election, sweeper or consumer |
+-| Read budget | `read_range_max` in `.claude/fsa-team.conf` (plugin `read-guard`); a harness note preferring Bash reads does not override it |
+ | Implementer BUILD | Backend: `SQLX_OFFLINE=true scripts/agent-cargo.sh backend check -p <crates> --tests` (no `sg`, no Docker); frontend: `npx tsc --noEmit && npx eslint <paths>`. One named owner checks all affected crates including tests together after relevant writers finish, before tests. Read the integrated log without repeating it at handoff |
+ | Verification scope | Affected targets. Backend: every test file that names a changed module, function, operation string or table (`rg -l` over the crate's `tests/`). Frontend: tests that depend on a changed file, from `src/frontend/`: `npx vitest related --run <changed files>`, plus test files that name a changed file by path; zero tests found is never a pass. Run the backend targets as one `scripts/test-backend.sh -p <crate1> -p <crate2> ... --test <a> --test <b> ...` across every touched crate (one compile, one DB-lock wait; never one invocation per crate) and the frontend selection as one command; a whole-crate run only on the user's request; a failure there outside the touched paths is reported, not triaged, unless it blocks the change. `test-backend.sh` holds a single DB lock, so suites never overlap; dispatch only disjoint work while tests run, protecting source, dependencies, build targets and fixtures |
+ | Mechanical units | A rename or new field repeated across many files is one unit dispatched with `FSA_MAX_ALLOWED_PATHS=<file count>`, never several 8-path units |
+ | Docker group | A shell started before the user joined the `docker` group runs `test-backend.sh` through `sg docker -c "..."`; never put `sg` in a brief |
+-| Enforcement | plugin hooks `edit-budget-gate`, `read-guard`, `write-guard`, `scan-gate` (`scan_gate=on`), `run-owner-gate`, `skill-gate` (documents in `.claude/fsa-skill-docs`); UCM keeps `.claude/hooks/guard-host-resources.sh` for this host |
+-| Override | `KC_CODEX_GATE_OFF=1` (the four plugin gates above only) and the per-gate `FSA_SKIP_*` flags, only on the user's word |
++| Enforcement | plugin hooks `edit-budget-gate` (carve-outs on edits), `command-guard` (carve-outs on shell writes) and `run-owner-gate`; UCM keeps `.claude/hooks/guard-host-resources.sh` for this host |
++| Override | `KC_CODEX_GATE_OFF=1` (the carve-out checks only) and the per-gate `FSA_SKIP_*` flags, only on the user's word |
+ | Ungated | Ordinary docs, configs, SQL queries and briefs outside risk scope. Delegate migration authoring and mirrors before considering extensions. Application remains separately gated |
+ | Development mode | Bare-metal development only. Follow the development host rules in `AGENTS.md`. Keep routine updates focused on this checkout. |
+ | Run registry | `runs_dir`/`legacy_runs_dirs` in `.claude/fsa-team.conf`; `generated_globs` keeps untracked build output out of a run's scope report. Retention: `scripts/fsa-runs prune` previews only; `--apply` needs the user's word |
+@@ -41,15 +39,14 @@
+ The reusable lead conventions and the monitoring lifecycle come from the `engineering-conventions` policy
+ profile (`policy_profile=` and `monitor_model=` in `.claude/fsa-team.conf`).
+ 
+-- fullstack-agents: this manual and the architecture docs win over skill defaults. Its pre-edit
+-  gate is off (`FSA_SKIP_GATE=1`; the implementer gate replaces it) and so is its rustfmt-on-edit
+-  (`FSA_SKIP_RUSTFMT=1`; the tree is not rustfmt-clean).
++- fullstack-agents: this manual and the architecture docs win over skill defaults. No plugin
++  hook forces a skill or formats on edit; the tree is not rustfmt-clean, so never format it wholesale.
+ - `.claude/commands/` and the vendored `ruflo`/claude-flow trees are tool-owned references. Their
+   SPARC, swarm and hive-mind workflows never override the task-flow skill or this manual, whatever
+   an individual file asserts. `.claude/skills/` holds UCM's own skills (`call-triage`, `asr-eval`),
+   which follow this manual.
+ - Work like a direct implementer, sized for Claude tokens: the lead edits, tests and commits itself
+-  when the change fits `edit_budget` and avoids `carve_outs`; larger units, carve-out paths and
++  when the change avoids `carve_outs`; open-ended units, carve-out paths and
+   parallel disjoint units go to the implementer, whose tokens do not draw on the Claude plan. Skip the `diff-reviewer` plan pass
+   unless the plan carries a migration, a wire-contract change or an ownership change. Batch reads
+   and checks into as few tool calls as possible.
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -197,8 +197,7 @@
+ 
+ ## Implementer selection
+ 
+-Check semantic risks and configured carve-outs before counting gated files against this project's
+-`edit_budget`. Delegate migration authoring (including drafts and mirrors), lifecycle, concurrency,
++Check semantic risks and configured carve-outs before editing directly. Delegate migration authoring (including drafts and mirrors), lifecycle, concurrency,
+ recovery, sensitive security and telephony safety changes even for one file. This never authorizes
+ application, reload or release. Preserve all task-specific acceptance boundaries.
+ 

@@ -310,13 +310,12 @@ class AdditionalCandidateAndRecoveryTests(RegressionTestCase):
         kinds = [e["kind"] for e in self.events() if e["type"] == "control.candidate"]
         self.assertIn("pause", kinds)
 
-    def test_unresolved_pause_candidate_holds_the_turn(self):
+    def test_unresolved_pause_candidate_lets_the_turn_end(self):
         self.ledger()
         hook = self.hook("stop everything, let's replan")
-        rid = request_inbox.capture(hook)
+        request_inbox.capture(hook)
         stop_guard.record_prompt(hook)
-        result = stop_guard.decide(SESSION, str(self.root), "Progress update.", "claude")
-        self.assertIn("classify the possible pause", result)
+        self.assertIsNone(stop_guard.decide(SESSION, str(self.root), "Progress update.", "claude"))
 
     def test_approval_control_replaces_the_legacy_flag(self):
         self.ledger()

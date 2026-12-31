@@ -247,9 +247,15 @@ def note(payload):
                 "Only write on an explicit set/reset request. Return the resulting Markdown table.")
     refused = "".join(f" Owner choice {task}={choice} ({scope}) is NOT active: this release lacks the model."
                       for task, choice, scope in refused_choices(payload.get("cwd") or os.getcwd()))
+    return refused.strip()
+
+
+def pointer():
+    """The standing T3 routing reminder, given once per session."""
+    script = shlex.quote(str(Path(__file__).resolve()))
     return ("Follow explicit user choices, then T3 routing and lifecycle instructions. "
             f"Only for unspecified delegation settings, consult python3 {script} target TASK. "
-            "Keep the selected lead and report unavailable choices without substituting." + refused)
+            "Keep the selected lead and report unavailable choices without substituting.")
 
 
 def cli(args, cwd):
@@ -288,7 +294,9 @@ def cli(args, cwd):
 
 if __name__ == "__main__":
     try:
-        if sys.argv[1:] == ["hook"]:
+        if sys.argv[1:] == ["pointer"]:
+            print(pointer())
+        elif sys.argv[1:] == ["hook"]:
             text = note(json.load(sys.stdin))
             if text:
                 print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": text}}))

@@ -2,8 +2,8 @@
 
 A plugin for Claude Code that makes the AI work like a careful senior engineer. **One lead owns every
 task**: it finds the cause, plans, checks the work and gives the answer. It is built for web apps with
-Python (FastAPI) or Rust (Axum) backends and a Next.js frontend, and hooks enforce the most important
-rules instead of only describing them.
+Python (FastAPI) or Rust (Axum) backends and a Next.js frontend. A few hooks protect deploys, risky paths and
+shared work; the rest is guidance.
 
 ## Install
 
@@ -103,11 +103,12 @@ the Codex edition, hooks do not detect a hold or block a deploy.
 
 | Always on | After you add project settings |
 |-----------|--------------------------------|
-| Read the right guides before editing code | Limit how many files the lead edits by hand |
-| Refuse whole test suites you did not ask for | Send risky files to an implementer |
-| Fix Python lint errors after each edit, and format Rust files | Stop unranged dumps of source files into the conversation |
-| Keep the lead away from files a running implementer owns | Require a file list and a report format for scans |
-| Warn before commands that destroy data | Block deploys during a hold, or while another session deploys |
+| Refuse whole test suites you did not ask for | Protect risky paths from the lead's edits and shell writes |
+| Keep the lead away from files a running implementer owns | Block deploys during a hold, or while another session deploys |
+| Warn before commands that destroy data | |
+
+No hook forces a guide, limits file or read size, lints on each edit or calls a model. The Codex edition enforces
+none of the two right-hand protections: its hooks do not check shell commands.
 
 Outside T3 Code, a hook also stops the lead from ending its turn while saved tasks are still open and
 nothing explains the wait.
@@ -141,21 +142,13 @@ Everything works without settings. To turn on the extra checks, add `.claude/fsa
 project:
 
 ```ini
-edit_budget=5
-gated_extensions=py rs ts tsx
 carve_outs=*migrations/* services/payments/*
-read_range_max=200
-scan_gate=on
 deploy_regex=scripts/deploy\.sh|docker compose .* up
 ```
 
 | Setting | Meaning |
 |---------|---------|
-| `edit_budget` | How many code files the lead may edit by hand per change |
-| `gated_extensions` | Which file types those limits cover |
-| `carve_outs` | Risky paths the lead must not edit by hand |
-| `read_range_max` | The longest source range a shell command may print, in lines |
-| `scan_gate` | Require a file list and a report format for delegated scans |
+| `carve_outs` | Protected paths the lead must not edit or write by shell |
 | `deploy_regex` | Which commands count as a deploy |
 
 `test_scope=off` allows whole test suites. `destructive_guard=block` refuses destructive commands

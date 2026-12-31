@@ -142,24 +142,9 @@ class GateTests(RouteCase):
         t3_routing.change(self.home, "session", "code", "sol", "low")
         self.assertIn("sol at low", self.gate(SOL, "ROUTE: code")[0])
 
-    def test_the_wired_hook_defers_to_t3(self):
-        call = {"cwd": str(self.home), "tool_input": {"task": HEAD + "ROUTE: test", "target": OPUS}}
-        for target, code in ((OPUS, 0), ({"model": "gpt-6-luna", "options": {"reasoningEffort": "medium"}}, 0)):
-            call["tool_input"]["target"] = target
-            result = subprocess.run(["bash", str(PLUGIN / "hooks/route-check")], input=json.dumps(call), text=True,
-                                    capture_output=True, check=False)
-            self.assertEqual((result.returncode, "BLOCKED" in result.stderr), (code, code == 2), result.stderr)
-
-    def test_codex_delegation_does_not_require_a_link_or_matching_route(self):
-        call = {"cwd": str(self.home), "session_id": "codex-1", "tool_input": {"task": HEAD + "ROUTE: code", "target": SOL}}
-        def hook():
-            env = {key: value for key, value in os.environ.items() if key != "T3CODE_THREAD_ID"}
-            return subprocess.run([sys.executable, str(PLUGIN.parents[1] / "integrations/codex/scripts/hook.py"), "pre"],
-                                  input=json.dumps(call), env=env, text=True, capture_output=True, check=False)
-        self.assertEqual(hook().returncode, 0)
+    def test_routing_commands_link_a_codex_session_once(self):
         with patch.dict(os.environ, CODEX_THREAD_ID="codex-1"):
             t3_routing.cli(["status"], self.home)
-            self.assertEqual(hook().returncode, 0)
             t3_routing.cli(["set", "session", "code", "opus"], self.home)
             links = t3_routing.codex_link("codex-1").parent
             links.chmod(0o500)  # a linked session needs no second write
@@ -167,9 +152,6 @@ class GateTests(RouteCase):
             with patch("sys.stderr") as warned:
                 t3_routing.cli(["status"], self.home)
             warned.write.assert_not_called()
-        self.assertEqual(hook().returncode, 0)
-        call["tool_input"]["task"] = "Do it"
-        self.assertEqual(hook().returncode, 0)
 
 
 class NativeTests(RouteCase):

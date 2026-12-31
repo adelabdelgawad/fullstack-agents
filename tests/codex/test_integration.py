@@ -128,7 +128,7 @@ class BundleTests(unittest.TestCase):
         self.assertEqual(manifest["name"], "fullstack-agents-codex")
         self.assertTrue((self.bundle / manifest["skills"]).is_dir())
         hooks = json.loads((self.bundle / manifest["hooks"]).read_text())["hooks"]
-        self.assertEqual(set(hooks), {"SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop"})
+        self.assertEqual(set(hooks), {"SessionStart", "UserPromptSubmit", "Stop"})
         for groups in hooks.values():
             self.assertIn('${PLUGIN_ROOT}', groups[0]["hooks"][0]["command"])
             self.assertIn('runpy.run_path', groups[0]["hooks"][0]["command"])
@@ -146,7 +146,7 @@ class BundleTests(unittest.TestCase):
                       ", 'mode':sys.argv[1], 'payload':json.load(sys.stdin)}))")
             env = clean_env(PLUGIN_ROOT=str(old))
             old.rmdir()  # Reproduce cache eviction while the session retains its hook command.
-            for event, mode in (("SessionStart", "start"), ("UserPromptSubmit", "prompt"), ("PreToolUse", "pre"), ("PostToolUse", "post"),
+            for event, mode in (("SessionStart", "start"), ("UserPromptSubmit", "prompt"),
                                 ("Stop", "stop")):
                 command = hooks[event][0]["hooks"][0]["command"]
                 result = run(["bash", "-c", command], env=env, input='{"cwd":"/fixture"}')
@@ -838,27 +838,10 @@ class HookAndValidationTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stdout, "")
 
-    def test_prompt_hook_keeps_guidance_for_substantive_requests(self):
+    def test_prompt_hook_adds_no_standing_guidance(self):
         result = run([sys.executable, str(SCRIPTS / "hook.py"), "prompt"], env=clean_env(),
                      input=json.dumps({"prompt": "Please investigate the slow backend request and fix it"}))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        output = json.loads(result.stdout)["hookSpecificOutput"]
-        self.assertEqual(output["hookEventName"], "UserPromptSubmit")
-        self.assertIn("Codex leads", output["additionalContext"])
-
-    def test_hook_understands_patch_moves_and_does_not_fetch_missing_tool(self):
-        with tempfile.TemporaryDirectory(prefix="fsa-hook-") as scratch:
-            root = Path(scratch)
-            write(root / "app.py", "value = 2\n")
-            write(root / "src/main.rs", "fn main() {}\n")
-            patch = "*** Begin Patch\n*** Update File: app.py\n*** Move to: other.py\n*** Update File: src/main.rs\n*** End Patch\n"
-            payload = {"cwd": str(root), "tool_input": {"command": patch}}
-            result = run([sys.executable, str(SCRIPTS / "hook.py"), "post"], input=json.dumps(payload),
-                         env=clean_env(PATH=str(root)))
-            self.assertEqual(result.returncode, 0, result.stderr)
-            context = json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
-            self.assertIn("unavailable", context)
-            self.assertEqual((root / "app.py").read_text(), "value = 2\n")
+        self.assertEqual((result.returncode, result.stdout), (0, ""), result.stderr)
 
     def test_clean_env_hides_the_invoking_shells_fsa_role_from_a_dispatched_hook(self):
         with patch.dict(os.environ, {"FSA_ROLE": "implementer"}):
@@ -985,10 +968,11 @@ class StopGuardTests(unittest.TestCase):
         self.assertEqual(self.stop("s1", "Approved items are being implemented now.")["decision"], "block")
 
     def test_mentioning_approval_is_not_asking_for_it(self):
-        self.ledger("s1", "in_progress")
-        for message in ("Committed per your approval; 2 rows still open.", "Reply posted to the thread, rest pending."):
+        for session, message in (("s1", "Committed per your approval; 2 rows still open."),
+                                 ("s2", "Reply posted to the thread, rest pending.")):
             with self.subTest(message=message):
-                self.assertEqual(self.stop("s1", message)["decision"], "block")
+                self.ledger(session, "in_progress")
+                self.assertEqual(self.stop(session, message)["decision"], "block")
 
     def test_approval_ask_cannot_end_already_approved_open_work(self):
         # Legacy only (§13.7): a v2 "executable" row holds the turn no matter what the reply says.
@@ -1003,8 +987,8 @@ class StopGuardTests(unittest.TestCase):
     def test_permission_question_cannot_end_already_approved_open_work(self):
         # Legacy only (§13.7): a v2 "executable" row holds the turn no matter what the reply says.
         self.ledger("s1", "in_progress", fmt="legacy")
-        self.codex("prompt", {"session_id": "s1", "prompt": "Approved. Go ahead with P2."})
         for ask in ("Shall I start P2?", "Do you want me to continue with P2?", "Ready to begin. Should I proceed?"):
+            self.codex("prompt", {"session_id": "s1", "prompt": "Approved. Go ahead with P2."})
             self.assertEqual(self.stop("s1", "P1 is done.\n" + ask)["decision"], "block", ask)
         self.assertIsNone(self.stop("s1", "P2 can cache in Postgres or Redis.\nWhich store should P2 use?"))
 
@@ -1031,10 +1015,10 @@ class StopGuardTests(unittest.TestCase):
         self.codex("prompt", {"session_id": "s1", "prompt": "is the task keeping going?"})
         self.assertEqual(self.stop("s1", "Yes, still running.")["decision"], "block")
 
-    def test_unchanged_ledger_blocks_at_most_three_times(self):
+    def test_unchanged_ledger_blocks_once(self):
         self.ledger("s1", "in_progress")
-        decisions = [self.stop("s1", "Still working.", script=CLAUDE_GUARD) for _ in range(4)]
-        self.assertEqual(["decision" in result for result in decisions], [True, True, True, False])
+        decisions = [self.stop("s1", "Still working.", script=CLAUDE_GUARD) for _ in range(2)]
+        self.assertEqual(["decision" in result for result in decisions], [True, False])
         self.assertIn("nothing was marked complete", decisions[-1]["systemMessage"])
 
     def test_kill_switch_disables_the_guard(self):
@@ -1089,11 +1073,11 @@ class StopGuardTests(unittest.TestCase):
                     until="2999-01-01T00:00:00Z")
         self.assertIsNone(self.stop("cap", "Still working, nothing to report."))
 
-    def test_v2_waiting_user_blocks_at_most_three_times_on_an_unchanged_ledger(self):
+    def test_v2_waiting_user_blocks_once_on_an_unchanged_ledger(self):
         self.ledger("s1", "pending")
         self.block("s1", "T01", "user", "Which datastore?", why="T01 needs the choice", id="Q1")
-        decisions = [self.stop("s1", "Still thinking.", script=CLAUDE_GUARD) for _ in range(4)]
-        self.assertEqual(["decision" in result for result in decisions], [True, True, True, False])
+        decisions = [self.stop("s1", "Still thinking.", script=CLAUDE_GUARD) for _ in range(2)]
+        self.assertEqual(["decision" in result for result in decisions], [True, False])
         self.assertEqual(decisions[-1]["systemMessage"],
                          "Stop guard released without progress: state waiting_user; open T01 (blocked); "
                          "nothing was marked complete.")
@@ -1189,17 +1173,6 @@ class ClaudeLauncherTests(unittest.TestCase):
             result = self.resolve(bashrc)
             self.assertEqual(result.returncode, 2)
             self.assertIn("alias cc='claude --dangerously-skip-permissions'", result.stderr)
-
-    def test_classifier_without_alias_never_calls_claude(self):
-        write(self.home / ".bashrc", "")
-        transcript = Path(self.case.name) / "t.jsonl"
-        entry = {"type": "assistant", "message": {"content": [{"type": "text", "text": "Approve the plan?"}]}}
-        transcript.write_text(json.dumps(entry) + "\n")
-        payload = {"session_id": "s1", "transcript_path": str(transcript), "cwd": self.case.name}
-        result = run([sys.executable, str(REPO / "plugins/fullstack-agents/scripts/fsa-classify"), "reply"],
-                     input=json.dumps(payload), env=self.env)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertFalse(self.call.exists())
 
 FAKE_CC_CLAUDE = r'''import json, os, sys
 open(os.environ["FSA_TEST_CALL"], "w").write(json.dumps({"args": sys.argv[1:], "env": {

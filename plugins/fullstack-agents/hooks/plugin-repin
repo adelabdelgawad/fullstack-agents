@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # UserPromptSubmit: after /reload-plugins loads another release, the session pin follows it so dispatches use it.
 set -uo pipefail
+[ -n "${T3CODE_THREAD_ID:-}" ] && exit 0  # T3 owns continuation and dispatch
 [ -n "${FSA_IMPLEMENTER_RUN:-}" ] && exit 0
 command -v jq > /dev/null 2>&1 || exit 0
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"

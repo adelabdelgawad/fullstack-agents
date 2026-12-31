@@ -95,8 +95,8 @@ Past about half the context window, write a checkpoint and continue from a fresh
   acceptance criteria, report format. Run at most two parallel workers.
 - Search with `rg` first, then read at most 200 source lines per call. Scan each service and read each skill once while it
   remains in context. Keep Python, Rust and frontend idioms separate.
-- Edit a coherent change directly within the project's enforced budget. Preserve enforced write allowlists and explicit
-  project restrictions; other file budgets are sizing guidance, not approval gates.
+- Edit a coherent change directly; there is no file-count limit. Preserve enforced write allowlists and explicit
+  project restrictions.
 - As a delegated worker, when an expensive check has to wait for a lock, a queue or memory, do not wait or poll: return
   `source-ready` with the exact commands still owed. The lead runs them and accepts the work only when they pass.
 - A passing check stays valid until its code, tests, dependencies, command or environment change. Measure a failing or
@@ -113,8 +113,9 @@ and `scripts/` paths resolve beside that skill; bundle paths (`skills/`, `agents
 not from the application root. If a custom role is unavailable, give its guide to a built-in Codex worker
 and never install project configuration silently. A hook does not prove that a skill was read.
 
-Lifecycle hooks inject this guide and give per-file lint feedback once trusted in `/hooks`. They do not police shell
-writes, so explicit validation and audit remain required. Run checks from detected service roots, using project scripts
+Lifecycle hooks inject this guide, record holds and keep open tasks moving once trusted in `/hooks`. No Codex hook
+checks a shell command: deploy holds, protected paths and destructive commands are yours to honour, and validation and
+audit remain required. Run checks from detected service roots, using project scripts
 or the bundle's `scripts/validate.sh`. Report missing tools and skipped checks; never label them green.
 
 ## Progress and task list

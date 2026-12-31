@@ -1,3 +1,0 @@
-#!/usr/bin/env bash
-[ -z "${T3CODE_THREAD_ID:-}${T3CODE_HOME:-}" ] || exit 0
-exec python3 -I "$(dirname "$0")/../scripts/lib/route_check.py" gate

@@ -32,11 +32,5 @@ class EscalatedInvestigationTests(unittest.TestCase):
             self.assertIsNone(re.search(r"gpt-|claude-|opus|sonnet|haiku|astra|\bsol\b|reasoningEffort|xhigh|fsa-worker|"
                                         r"codex-task|t3_routing|delegate_task", text, re.I))
 
-    def test_a_question_that_reports_a_failure_is_not_waved_through(self):
-        hook = subprocess.run([str(CLAUDE / "hooks/prompt-scan")], capture_output=True, text=True, check=False, input=json.dumps(
-            {"prompt": "Why is agent audio choppy again? You said there was no problem last month", "session_id": "t"}))
-        self.assertIn("load debug", hook.stdout)
-
-
 if __name__ == "__main__":
     unittest.main()

@@ -253,7 +253,7 @@ skill_files() {
   local dir="$plugin_src/skills" names=() explicit
   explicit=$(sed -nE 's/^SKILLS:[[:space:]]*//p' "$brief" | head -1)
   [ -n "$explicit" ] && read -ra names <<<"${explicit//,/ }"
-  # The path map is the floor; a SKILLS: line only adds to it (scripts/fsa-skill-map is shared with skill-gate).
+  # The path map is the floor; a SKILLS: line only adds to it (scripts/fsa-skill-map).
   local mapped; mapped=$(printf '%s\n' "$allow" | python3 "$here/fsa-skill-map" --root "$root" 2>/dev/null || true)
   [ -n "$mapped" ] && while IFS= read -r n; do names+=("$n"); done <<<"$mapped"
   local n seen=" "; for n in "${names[@]}"; do

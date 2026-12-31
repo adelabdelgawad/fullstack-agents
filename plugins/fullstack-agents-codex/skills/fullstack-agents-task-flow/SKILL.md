@@ -14,15 +14,15 @@ Pick the tier at intake and say it in one line. Move up when a higher tier's tri
 
 | | Simple | Medium | Complex |
 |---|---|---|---|
-| When | Question, lookup, ordinary read-only investigation, report, doc-only edit | One deliverable within the edit budget, no carve-out; an escalated investigation | Any trigger below |
+| When | Question, lookup, ordinary read-only investigation, report, doc-only edit | One deliverable the lead edits itself, no carve-out; an escalated investigation | Any trigger below |
 | Tracking | None | The native plan tool only | The repository ledger and phase journal only |
 | Plan | None | One line | Written, at most 40 lines |
-| Delegation | None | None by default | Per unit, only when the lead cannot finish within budget |
+| Delegation | None | None by default | Per unit, only when the lead should not do it alone |
 | Checks | None beyond the evidence | One lint and type check after the last edit, focused tests, one final scoped run | Impact-selected tests per unit, one final run by one owner |
 | Review | None | Self-audit; Claude audit only when the project requires it | Claude audit plus lead verification |
 
 An edit to a gated file makes a simple task medium. Complex triggers: a delegated implementer or parallel workers; a
-carve-out path; more files than the budget; a migration, deploy, service reload or production action; a wire-contract,
+carve-out path; a migration, deploy, service reload or production action; a wire-contract,
 ownership or architecture change; another session working on the same paths; or the user asks for tracking. In every
 tier the safeguards, lane skills, evidence rules and the audit of your own diff still apply. Never keep the same task
 in two stores. The steps below describe complex work; the other tiers skip what their column drops.
@@ -41,9 +41,8 @@ in two stores. The steps below describe complex work; the other tiers skip what 
 2. **Plan.** Keep a saved plan to approximately 40 lines: outcome, exact files,
    acceptance criteria, minimal checks, risks. Resolve only material ambiguity.
    Existing authorization permits continuing; do not add approval round trips.
-3. **Implement.** Edit a coherent change directly within the project's enforced
-   budget; project risk paths and write allowlists win. File count alone does not
-   require another worker. Use a native Codex role (`spawn_agent` with
+3. **Implement.** Edit a coherent change directly; there is no file-count limit,
+   and project risk paths and write allowlists win. Use a native Codex role (`spawn_agent` with
    `fork_turns: "none"` and a self-contained brief) or `scripts/worker.py` when
    delegation is authorized and an independent unit improves throughput. Codex workers return evidence; the lead retains
    ownership. Do not dispatch the original Claude-first `codex-task.sh` here. For
@@ -185,8 +184,7 @@ Do not mark done until required checks and audit are complete. Read
 - Choose a coherent deliverable with observable acceptance criteria, not a quota of files or phases. Reuse the scan,
   evidence, plan and loaded skills until an assumption changes. Once the cause and required behaviour are established and
   a change was asked for, implement; another investigation needs a named open question.
-- File budgets size briefs; they are not user approval gates. Enforced write allowlists and project prohibitions still
-  apply: amend the brief before a new path is written. A worker reports the path it needs and continues independent work.
+- Enforced write allowlists and project prohibitions still apply: amend the brief before a new path is written. A worker reports the path it needs and continues independent work.
 - Audit finished evidence, not moving fragments or pending test runs. Never infer approval or success from a worker event
   or a completion notice.
 - Reload native services once per integrated batch, after its checks pass; account for automatic watchers before

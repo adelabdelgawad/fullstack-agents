@@ -16,7 +16,7 @@ import command_risk  # noqa: E402
 import test_scope as scope_rules  # noqa: E402
 
 HOOKS = SCRIPTS.parent / "hooks"
-GUARDS = (("deploy-hold", "bash"), ("team-guard",), ("read-guard",), ("write-guard",), ("command-guard",))
+GUARDS = (("deploy-hold", "bash"), ("team-guard",), ("command-guard",))
 HOME, PROJECT = "/home/u", "/home/u/work/app"
 
 # Everyday commands: no guard may refuse them and none is destructive or a whole suite.
@@ -153,7 +153,8 @@ class HookTests(unittest.TestCase):
         self.assertEqual(self.hook(guard, "cargo test --workspace").returncode, 0)
 
     def refuse_edit(self, name="types.ts"):
-        """A real skill-gate refusal: a frontend source edit without its lane skills."""
+        """A real protected-path refusal by the edit gate."""
+        self.conf("carve_outs=lib/api/*\n")
         (self.repo / "package.json").write_text('{"dependencies": {"next": "15"}}')
         path = self.repo / "lib/api" / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -162,7 +163,7 @@ class HookTests(unittest.TestCase):
         transcript.write_text("{}\n")
         payload = {"session_id": "s1", "cwd": str(self.repo), "transcript_path": str(transcript), "tool_name": "Edit",
                    "tool_input": {"file_path": str(path), "old_string": "1", "new_string": "2"}}
-        out = subprocess.run(["bash", str(HOOKS / "skill-gate")], input=json.dumps(payload), env=self.env, cwd=self.repo,
+        out = subprocess.run(["bash", str(HOOKS / "edit-budget-gate")], input=json.dumps(payload), env=self.env, cwd=self.repo,
                              capture_output=True, text=True, timeout=30)
         self.assertEqual(out.returncode, 2, out.stderr)
         return path
@@ -243,6 +244,19 @@ class HookTests(unittest.TestCase):
             out = subprocess.run(["bash", str(HOOKS / "command-guard")], input=json.dumps({**payload, **change}), env=self.env,
                                  capture_output=True, text=True)
             self.assertEqual(out.returncode, 0, out.stderr)
+
+    def test_shell_writes_to_protected_paths_are_refused(self):
+        self.conf("carve_outs=*migrations/*\n")
+        guard = ("command-guard",)
+        for command in ("echo x > db/migrations/1.sql", "echo x >>'db/migrations/1.sql'", "cat a | tee -a db/migrations/1.sql",
+                        "sed -i s/a/b/ db/migrations/1.sql", "bash -c 'echo x > db/migrations/1.sql'", "> db/migrations/1.sql"):
+            with self.subTest(command):
+                self.assertEqual(self.hook(guard, command).returncode, 2)
+        for command in ("cat db/migrations/1.sql", "echo 'x > db/migrations/1.sql'", "sed -n 1p db/migrations/1.sql",
+                        "echo x > notes.txt 2>&1", "grep -c x db/migrations/1.sql > count.txt"):
+            with self.subTest(command):
+                self.assertEqual(self.hook(guard, command).returncode, 0)
+        self.assertEqual(self.hook(guard, "echo x > db/migrations/1.sql", FSA_ROLE="worker").returncode, 0)
 
     def test_unreadable_input_never_blocks(self):
         out = subprocess.run(["bash", str(HOOKS / "command-guard")], input="{", env=self.env, capture_output=True, text=True)

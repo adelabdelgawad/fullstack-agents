@@ -14,15 +14,15 @@ Pick the tier at intake and say it in one line. Move up the moment a higher tier
 
 | | Simple | Medium | Complex |
 |---|---|---|---|
-| When | Question, lookup, ordinary read-only investigation, report, doc-only edit | One deliverable within the edit budget, no carve-out; an escalated investigation | Any trigger below |
+| When | Question, lookup, ordinary read-only investigation, report, doc-only edit | One deliverable the lead edits itself, no carve-out; an escalated investigation | Any trigger below |
 | Tracking | None | The native task list only | The repository ledger only |
 | Plan | None | One line | Written, at most 40 lines |
-| Delegation | Read-only helpers only | None by default | Per unit, only when the lead cannot finish within budget |
+| Delegation | Read-only helpers only | None by default | Per unit, only when the lead should not do it alone |
 | Checks | None beyond the evidence | One lint and type check after the last edit, focused tests, one final scoped run | Impact-selected tests per unit, one final run by one owner |
 | Review | None | Self-audit; independent only when the project requires it | Independent review plus lead verification |
 
 An edit to a gated file makes a simple task medium. Complex triggers: a delegated implementer or parallel
-workers; a carve-out path; more files than the budget; a migration, deploy, service reload or production action;
+workers; a carve-out path; a migration, deploy, service reload or production action;
 a wire-contract, ownership or architecture change; another session working on the same paths; or the user asks for
 tracking. Simple and medium work skip the ledger, `fsa-usage` calls, the detailed guide (except a section a rule names) and `team-board` calls.
 In every tier the safeguards, the deploy hold, the lane skills, the evidence rules and the audit of your own diff
@@ -35,8 +35,7 @@ still apply. Never keep the same task in two stores.
    licence-restricted reference the project forbids copying), ask before any plan:
    "Copy it with `cp` and adapt imports, or study it and reimplement?" Default the
    question to copy. On copy: the lead copies the files and their missing
-   dependencies verbatim with `cp` (the user's answer authorizes the write-guard
-   override for those copies), then one implementer unit only adapts imports, glue
+   dependencies verbatim with `cp` (carve-out paths still need their override), then one implementer unit only adapts imports, glue
    and tokens without rewriting logic, and the audit diffs each copy against its
    original. Implementers cannot read outside the repository: copy first, never
    brief a worker to read the other system's paths.
@@ -55,11 +54,10 @@ still apply. Never keep the same task in two stores.
    Only the unit that locks in the model waits for the answer. If the user has a standing
    “do not gate” instruction, proceed and include the model and the cost of reversing it
    in the report as a scope note.
-3. Implement: direct edits only within the project budget and outside risk paths.
-   Re-editing an opened path is free. Live worker paths belong to that run until
-   it finishes. Check risk before counting files: vendored forks, migrations, security, recovery,
-   telephony and ownership/lifecycle code go to the implementer even for one file; scope these
-   risks to the actual process-owning tree. Never split work to evade the budget.
+3. Implement: edit directly outside risk paths; there is no file-count limit. Delegate open-ended work, or work
+   the user asks to delegate. Live worker paths belong to that run until it finishes. Vendored forks, migrations,
+   security, recovery, telephony and ownership/lifecycle code go to the implementer even for one file; scope these
+   risks to the actual process-owning tree.
 4. Audit: read the touched-path diff; check scope, architecture, lanes, wire contract
    and UI accessibility, and mark every acceptance item with evidence. "Proof and review" says which checks and
    reviews are due. A `source-ready` unit is finished code with checks owed: run them, accept it only when they pass.
@@ -162,8 +160,7 @@ never a follow-up row and never one row per phase (its "Granularity and update c
 - Choose a coherent deliverable with observable acceptance criteria, not a quota of files or phases. Reuse the scan,
   evidence, plan and loaded skills until an assumption changes. Once the cause and required behaviour are established and
   a change was asked for, implement; another investigation needs a named open question.
-- File budgets size briefs; they are not user approval gates. Enforced write allowlists and project prohibitions still
-  apply: amend the brief before a new path is written. A worker reports the path it needs and continues independent work.
+- Enforced write allowlists and project prohibitions still apply: amend the brief before a new path is written. A worker reports the path it needs and continues independent work.
 - Audit finished evidence, not moving fragments or pending test runs. Never infer approval or success from a worker event
   or a completion notice.
 - Reload native services once per integrated batch, after its checks pass; account for automatic watchers before

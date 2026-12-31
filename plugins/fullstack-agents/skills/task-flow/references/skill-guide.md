@@ -25,36 +25,22 @@ Codex is unavailable. Run a short scoped check batch directly. For longer checks
 group (`scripts/fsa-worker run --role test-runner`), exact `COMMANDS:` and a `LOGS:` directory.
 Include database tests through the project's test script. The lead reads the summary and failure lines from the logs.
 
-## The size threshold
+## Direct edit or delegation
 
-A round trip to the implementer costs a brief, a dispatch, a wait, and an audit. For a small
-change that is more work than the change. So size decides the route:
+A round trip to the implementer costs a brief, a dispatch, a wait and an audit. Size alone does not decide the route,
+and there is no file-count limit.
 
-- **Direct edit** — the orchestrator edits source itself when the change is within the file
-  budget, touches no risk path, and is straightforward: the cause and the edit sites are already
-  known, the change follows an existing pattern, and its check is a focused build or test that
-  is well understood. A short focused batch may run inline. Tee it to a log.
-- **Delegated** — anything over the budget, touching a risk path, or below the budget but still
-  open-ended: a new module or abstraction, a cross-layer wire-contract change, edits whose sites
-  are not yet known, or a security or telephony safety boundary. Test cost alone does not force code delegation. The user asking for
-  delegation always delegates.
+- **Direct edit** — the cause and the edit sites are known, the change follows an existing pattern and its check is
+  well understood.
+- **Delegated** — a risk path, or open-ended work: a new module or abstraction, a cross-layer wire-contract change,
+  edits whose sites are not yet known, or a security or telephony safety boundary. The user asking for delegation
+  always delegates.
 
-The budget (`edit_budget`, recommended 5) counts only gated files **this session** edited
-successfully and has not yet committed; other sessions' dirty files never spend it, and
-committing what is done frees it (`hooks/edit-budget-gate`). Evidence for the default, from 177
-UCM Codex runs: runs touching 1–3 paths took a median 1.6–1.9 min each plus a brief and an audit,
-and 53 of them existed only because the old gate counted other sessions' files.
+Risk paths never qualify for a direct edit: vendored upstream forks, migrations, and the code owning a worker,
+lifecycle, recovery, leader election or sweep. Scope those keywords to the tree that holds process ownership.
 
-Risk paths never qualify for a direct edit regardless of size: vendored upstream forks,
-migrations, and the code owning a worker, lifecycle, recovery, leader election or sweep. Size
-handles volume; the carve-outs handle damage. Scope those keywords to the language and tree that
-actually holds process ownership, or they will match unrelated UI files and tax the common case.
-
-Re-editing a file the current change already opened is free. Only a new path spends budget.
-
-A path an implementer run is *currently* writing belongs to that run — the orchestrator re-briefs
-rather than hand-patching it. That claim expires when the run does; a finished run must not keep
-its paths locked, or the budget never applies to exactly the files under active work.
+A path an implementer run is *currently* writing belongs to that run — the orchestrator re-briefs rather than
+hand-patching it. That claim expires when the run does.
 
 ## Briefs
 
@@ -404,11 +390,10 @@ also needs changes on another host's checkout of the repository follows `cross-h
 
 The project supplies these values in its `CLAUDE.md` or in a bindings file that `CLAUDE.md` names.
 `.claude/fsa-team.conf` is parsed by `scripts/lib/team_conf.py` (typed keys, never evaluated as shell; an invalid value makes the
-dependent gate refuse and names the key; an unknown key is a warning). Optional gates, each off until its keys are set:
-`edit_budget=`/`carve_outs=`/`gated_extensions=` (edit-budget-gate), `read_range_max=` (read-guard), `gated_extensions=` (write-guard),
-`scan_gate=on` (scan-gate). Overrides: `FSA_SKIP_EDIT_BUDGET`, `FSA_SKIP_READ_GUARD`, `FSA_SKIP_WRITE_GUARD`, `FSA_SKIP_SCAN_GATE` (one
-gate each); the legacy `KC_CODEX_GATE_OFF=1` covers exactly those four, never `run-owner-gate`, `skill-gate` or `team-guard`;
-`KC_DIRECT_EDIT_LIMIT`/`KC_READ_RANGE_MAX` override the two numbers for a session. `policy_profile=engineering-conventions` enables the
+dependent guard refuse and names the key; an unknown key is a warning). `carve_outs=` lists protected paths: `edit-budget-gate`
+refuses hand edits of them and `command-guard` refuses shell redirects, `tee` and `sed -i` into them. It does not follow
+`cd` inside a command or see files a script writes. Override, on the user's word: `FSA_SKIP_EDIT_BUDGET=1`. The keys
+`edit_budget`, `read_range_max`, `scan_gate` and `gated_extensions` enforce nothing in Claude sessions. `policy_profile=engineering-conventions` enables the
 optional conventions profile (`policies/engineering-conventions.md`): the lead receives it at session start and every implementer
 receives its "Every agent" section; `monitor_model=` names the monitor runner; `codex_add_dirs=` lists Codex's extra writable dirs.
 Also: `runs_dir=` (the canonical run registry; `FSA_CODEX_RUNS_DIR` still wins),
@@ -438,13 +423,8 @@ A binding the project leaves unset means that route is unavailable, not that a d
 | Implementer | *(In T3 the `/fsa` routing table alone sets engine and model. Elsewhere `scripts/codex-task.sh` runs Codex by default. The brief's `IMPLEMENTER:` takes precedence over session settings, then `FSA_IMPLEMENTER`. Select Claude Sonnet with `FSA_IMPLEMENTER=claude` or `/fullstack-agents:implementer claude`. A new session copies the saved default. Session settings also carry engine models and the Grok scan switch.)* |
 | Wide read-only scan | *(Use `codex-task.sh investigate` (Codex) by default. If Codex is unavailable, use `fullstack-agents:bounded-extractor`. Use Grok only with `FSA_IMPLEMENTER=grok FSA_GROK_INVESTIGATE=1`. Each scan needs a `FILES:` block and a `REPORT:` line.)* |
 | Bounded extraction | `fullstack-agents:bounded-extractor` — narrowed file list, mechanical only |
-| Read guard | *(hook refusing unranged dumps of gated files)* |
-| Scan gate | *(hook refusing a brief without `FILES:` and `REPORT:`)* |
-| Direct-edit budget | *(number of uncommitted source files)* |
-| Gated extensions | *(e.g. `.rs`, `.ts`, `.tsx`)* |
 | Risk carve-outs | *(vendored trees, migrations, process-ownership code)* |
 | Build / test entry points | *(project scripts)* |
 | Tests never to run | *(any test that touches production)* |
 | Enforcement | *(hooks, each with its own test)* |
 | Override | *(env var, and it needs the user's word)* |
-| Source edits | `Write`/`Edit` only — a shell write skips the gate |

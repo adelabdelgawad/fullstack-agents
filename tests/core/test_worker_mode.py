@@ -43,7 +43,8 @@ class WorkerModeTests(unittest.TestCase):
 
     def test_worker_sessions_get_no_lead_text(self):
         for event in ("SessionStart", "UserPromptSubmit"):
-            self.assertTrue(any(out for _, out in self.outputs(event, {})), event)
+            if event == "SessionStart":
+                self.assertTrue(any(out for _, out in self.outputs(event, {})), event)
             for name, out in self.outputs(event, {"FSA_ROLE": "worker"}):
                 with self.subTest(event=event, hook=name):
                     self.assertEqual(out, "")

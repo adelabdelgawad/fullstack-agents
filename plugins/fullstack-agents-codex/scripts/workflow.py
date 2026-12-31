@@ -24,11 +24,6 @@ def classify(config, paths, opened, risks):
     if risks or any(fnmatchcase(p, g) or fnmatchcase(p + "/child", g)
                     for p in paths for g in config.get("carve_outs", [])):
         return "specialist"
-    limit = config.get("edit_budget")
-    extensions = tuple("." + ext for ext in config.get("gated_extensions", []))
-    new = {p for p in paths - opened if p.endswith(extensions)}
-    if limit and new and len(new) + sum(p.endswith(extensions) for p in opened) > limit:
-        return "delegate"
     return "direct"
 
 

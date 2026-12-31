@@ -1,0 +1,13 @@
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -15,10 +15,8 @@
+ | Implementer | T3 only: `delegate_task`, with provider and model from the user's words, else from the T3 routing table. No other dispatch script (Adel, 2026-12-30). The brief is a file, passed by absolute path, and names its scope (files), `ACCEPTANCE:` and the worktree |
+ | Wide read-only scan / extraction | `fullstack-agents:bounded-extractor`; the brief needs a `FILES:` block and a `REPORT:` line. Claude plans |
+ | Reference study | Open WebUI behaviour: grep + bounded reads of `/home/adel/workspace/open-webui-claude-look`. claude.ai look: the `reverse-engineer-anything` skill and `rea` MCP, results recorded in `docs/ui-tone.md` |
+-| Direct-edit budget | `edit_budget` (5) and `gated_extensions` (`rs ts tsx`) in `.claude/fsa-team.conf` |
+ | Risk carve-outs | `carve_outs` in `.claude/fsa-team.conf`: migrations, auth, LDAP and JWT code — always delegated, always audited with `LENS: security` |
+ | Deploy classes | compose stack: `scripts/deploy.sh` (api + web, see Deploy flow); host dev: backend (restart `cargo run -p api`), frontend (`pnpm dev` hot reload, reached only at :3400); db (compose `db`). Every plan names one |
+-| Read budget | `read_range_max` (200) in `.claude/fsa-team.conf` |
+ | Implementer BUILD | Backend: `cd backend && cargo clippy --workspace --all-targets -- -D warnings` (no Docker, no DB); frontend: `cd frontend && pnpm exec tsc --noEmit && pnpm exec eslint <paths>`. The lead reruns clippy across the workspace after each implementer batch, before any test run |
+ | Verification scope | Affected targets first (`cargo test -p <crate>` with `DATABASE_URL` on `assist_test`, `pnpm exec vitest run <paths>`); one `cargo test --workspace` and one `pnpm build` per deliverable, at the end |
+ | Mechanical units | A rename or new field repeated across many files is one unit, never several 8-path units |

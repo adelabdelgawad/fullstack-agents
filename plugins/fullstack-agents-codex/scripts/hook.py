@@ -62,65 +62,6 @@ def policy_addition(cwd):
     return f"\n\nPolicy profile {name} (complete file: {profile}):\n" + profile.read_text()
 
 
-def patch_paths(command):
-    paths = []
-    for line in command.splitlines():
-        match = re.match(r"^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$", line)
-        if match:
-            paths.append(match[1])
-    return paths
-
-
-def post(payload):
-    command = payload.get("tool_input", {}).get("command", "")
-    root = Path(payload.get("cwd", ".")).resolve()
-    messages = []
-    failed = False
-    for raw in dict.fromkeys(patch_paths(command)):
-        path = (root / raw).resolve()
-        if not path.is_relative_to(root) or not path.is_file():
-            continue
-        if path.suffix not in {".py", ".rs"}:
-            continue
-        # Use the nearest service directory for tool configuration.
-        service = path.parent
-        while service != root and not any((service / marker).exists() for marker in ("pyproject.toml", "Cargo.toml")):
-            service = service.parent
-        tool = "ruff" if path.suffix == ".py" else "rustfmt"
-        local = service / ".venv/bin" / tool
-        executable = str(local) if local.is_file() else shutil.which(tool)
-        if not executable:
-            messages.append(f"{raw}: {tool} unavailable; explicit project validation still required.")
-            continue
-        # Never fetch tools or mutate formatting from a feedback hook.
-        if tool == "ruff":
-            args = [executable, "check", "--output-format", "concise", "--", str(path)]
-        else:
-            # cargo fmt supplies the correct project edition; no guessed edition.
-            messages.append(f"{raw}: check only this file: rustfmt --check --edition <crate edition> {raw} (never a workspace-wide cargo fmt).")
-            continue
-        try:
-            result = subprocess.run(args, cwd=service, capture_output=True, text=True, timeout=20)
-            if result.returncode:
-                failed = True
-                messages.append(f"{raw}: lint failed\n" + (result.stdout + result.stderr)[-4000:])
-        except (OSError, subprocess.TimeoutExpired) as error:
-            failed = True
-            messages.append(f"{raw}: validation incomplete: {error}")
-    if messages:
-        output = {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": "\n".join(messages)}}
-        if failed:
-            output.update({"decision": "block", "reason": "Fix the reported lint failures and revalidate before audit."})
-        print(json.dumps(output))
-
-
-ROUTING = ("Codex leads: reuse the cached scan and skills, route by service/lane, search before bounded reads. Follow "
-           "fullstack-agents-task-flow: investigate, plan, implement, validate, bounded read-only Opus audit, scoped Codex "
-           "repair. Pick the tier first: simple work keeps no records, medium work uses the native plan tool only, and complex "
-           "work registers a repository ledger with scripts/tasks.py and records phases with scripts/phase.py; complete "
-           "only when the work is done. Do not add approval rounds for already authorized work. Batch independent reads into "
-           "one call; start every spawn_agent worker with fork_turns \"none\" and a self-contained brief.")
-
 # Fraction of the model window past which each prompt carries the context-budget note.
 BUDGET_SHARE = 0.5
 TAIL_BYTES = 4 << 20
@@ -151,22 +92,11 @@ def budget_note(transcript):
     if not usage or not usage[1] or usage[0] < usage[1] * BUDGET_SHARE:
         return ""
     used, window = usage[0] // 1000, usage[1] // 1000
-    if os.environ.get("T3CODE_THREAD_ID") or os.environ.get("T3CODE_HOME"):
-        shared_lib()
-        from usage import t3_handoff
-        return (f"Context budget: {used}k of {window}k tokens. If this starts a new deliverable or topic, " +
-                t3_handoff("Save state with scripts/tasks.py checkpoint or an absolute checkpoint file.") +
-                " For an ongoing deliverable continue in place with bounded reads.")
     return (f"Context budget: this session already carries {used}k of {window}k tokens, and every tool call re-sends "
             "all of it. If this prompt starts a new deliverable or topic, write a checkpoint with scripts/tasks.py "
             "checkpoint and ask the user to continue in a fresh session before doing the work. If it continues the "
             "current deliverable, put several reads in one call and give wide reads to a spawn_agent worker with "
             "fork_turns \"none\".")
-
-
-def pre(payload):
-    # This hook matches only T3 delegate_task. The host validates and executes the target.
-    return 0
 
 
 WORKER = ("Fullstack Agents: this is a dispatched {role} run (FSA_ROLE={role}). Follow the {role} "
@@ -185,8 +115,6 @@ def worker_hook(mode, payload, role):
         context("SessionStart", text)
     elif mode == "prompt" and role == "worker":
         guard().record_prompt(payload)
-    elif mode == "post":
-        post(payload)
     elif mode not in ("prompt", "stop"):
         raise ValueError("unknown hook mode")
     return 0
@@ -196,8 +124,6 @@ def main():
     try:
         payload = json.load(sys.stdin)
         mode = sys.argv[1]
-        if mode == "pre":
-            return pre(payload)
         role = os.environ.get("FSA_ROLE")
         if role in {"implementer", "worker"}:
             return worker_hook(mode, payload, role)
@@ -211,6 +137,10 @@ def main():
             resume = guard().continuation_line(payload.get("session_id"), payload.get("cwd"))
             launcher = launcher_hint() + ("\n" + resume if resume else "")
             profile = policy_addition(payload.get("cwd", os.getcwd()))
+            if os.environ.get("T3CODE_THREAD_ID") or os.environ.get("T3CODE_HOME"):
+                shared_lib()
+                import t3_routing
+                profile += "\n\n" + t3_routing.pointer()
             if payload.get("source") in {"resume", "compact"}:
                 shared_lib()
                 import task_recovery
@@ -227,9 +157,8 @@ def main():
             guard().record_prompt(payload)
             if any(marker in prompt for marker in ("SYSTEM NOTIFICATION - NOT USER INPUT", "<task-notification>")):
                 return 0
-            notes = [note for note in (budget_note(payload.get("transcript_path")),) if note]
-            if len(prompt.split()) >= 6:
-                notes.insert(0, ROUTING)
+            in_t3 = os.environ.get("T3CODE_THREAD_ID") or os.environ.get("T3CODE_HOME")
+            notes = [note for note in ("" if in_t3 else budget_note(payload.get("transcript_path")),) if note]
             shared_lib()
             import t3_routing
             routing = t3_routing.note(payload)
@@ -237,8 +166,6 @@ def main():
                 notes.append(routing)
             if notes:
                 context("UserPromptSubmit", "\n\n".join(notes))
-        elif mode == "post":
-            post(payload)
         elif mode == "stop":
             reason = guard().decide(payload.get("session_id"), payload.get("cwd"),
                                     payload.get("last_assistant_message"), "codex")
