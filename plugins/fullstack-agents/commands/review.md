@@ -1,6 +1,6 @@
 ---
 description: Review code for quality, security, performance, or patterns
-allowed-tools: Read, Glob, Grep, Bash
+allowed-tools: Read, Glob, Grep, Bash(git status:*), Bash(git diff:*), Bash(git log:*)
 ---
 
 # Review Command

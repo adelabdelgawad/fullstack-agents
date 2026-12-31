@@ -1,7 +1,7 @@
 ---
 description: Show or switch this session's implementer - claude (claude-sonnet-5-6) or codex (gpt-6.3-astra)
 argument-hint: claude | codex
-allowed-tools: Bash
+allowed-tools: Bash(python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/lib/agent_config.py" implementer:*)
 ---
 
 # Implementer Command

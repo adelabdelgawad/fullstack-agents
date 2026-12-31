@@ -60,7 +60,7 @@ def enabled(root):
 
 def store_dir(root):
     base = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
-    return base / "fullstack-agents" / "code-map" / hashlib.sha1(root.encode()).hexdigest()
+    return base / "fullstack-agents" / "code-map" / hashlib.sha1(root.encode(), usedforsecurity=False).hexdigest()
 
 
 def eligible(path):

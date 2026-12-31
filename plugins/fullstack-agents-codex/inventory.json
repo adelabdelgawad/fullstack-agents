@@ -80,7 +80,7 @@
     }
   ],
   "source_hashes": {
-    ".claude-plugin/plugin.json": "eb93769159ca7c6e3fb7c7dd15ec95c9cdba5d10b62cf95034bfc13a60385ce0",
+    ".claude-plugin/plugin.json": "baed19c6c66746a22fcb92a3b4cecf93e22eeaa5a5fb71dd27c88f9f9cc177f8",
     "README.md": "dc82241641183a996a0041fdb30fdda248f14dae956d35ca29a12b1f6f750361",
     "agents/lead/bounded-extractor.md": "610bd8956a5df0204e6b8257dea773cfe30d0416407e58554c39a7f4593c1f56",
     "agents/lead/diff-reviewer.md": "ba2aceaff93ab259f2f518860545a6a23671b991d727e8c26fadb5495085189c",
@@ -92,8 +92,8 @@
     "agents/review/patterns-compliance.md": "3589cb3004c35d0b026f19081acb6092343c86d485f23698847e484b86512b2e",
     "agents/review/performance.md": "d4311bad200876a704d6db6408ad0181995cda8f61593589ce60c49adf4ce3cd",
     "agents/review/security.md": "81bc02b26397b6fe5074a9649ba8b4bc9d28037cd8d44df2f5a1730b240077a3",
-    "commands/implementer.md": "8ef020ab1e08cb3ac1bcd213e3bffe75dbdb0c132ffd7e87c0e5e88885a209c7",
-    "commands/review.md": "d8c7800480faed7c6e731db886f1e499c687977428a968da5792c9ebb66bfe5f",
+    "commands/implementer.md": "885d4be3b1287e3257a5834e215670ae2a3cb0ce8a1f1fbd83fab6f54552955b",
+    "commands/review.md": "81c0aab2ddcb955f1b0c15eb0adec345b6fb5d28fb619c501d3d3f2d76cd9b9d",
     "hooks/agent-model": "338345c17ee8b3a59073d4886d2a5a3b635da81e5049ce2c2574a469c7701d17",
     "hooks/auto-handoff": "b1864503135261cdb7ef9f7988873ecef441e10d4221281d9517105ee2f4f086",
     "hooks/command-guard": "ed4a0c6a2b7a96a13816d96756b827a1306846feb9da11e747a9c9c8b035d371",
@@ -142,7 +142,7 @@
     "scripts/lib/allowed-paths-fence": "60f10c946c3987a9c99b4e55d46a7724dcf3b38b924df89f1b9e3301870dd2ec",
     "scripts/lib/auto_handoff.py": "eed9e12c958dd8f3427f79e5599965751fbdfa07f18b5efb5e1ff137c0959c63",
     "scripts/lib/claude_cli.py": "79be204fa1b67ed5b95a088256b204b0e2a17d5526a9f962b47e38677270e381",
-    "scripts/lib/code_map.py": "01a39e4bc09e6e3864428c7eec2aeda1df5f7ed7e4dbb4f138936012649a2532",
+    "scripts/lib/code_map.py": "79e17343ee9f0003e0333ec1898dfd41b80554436f4661881eddeace64979a0a",
     "scripts/lib/code_map_joins.py": "d7758e702ee24f96197b747ec536a75651b8c898a4d78a5334a81fcaf7f6a3f9",
     "scripts/lib/command_guard.py": "1f2b43aa7f84bbb3825da381093db42f6e744a9ca62c299540ba6816e585ac72",
     "scripts/lib/command_risk.py": "37181822a56325ccccde6408b512d6c380bf9c75f60bdfdd1a6a94cdff171898",
