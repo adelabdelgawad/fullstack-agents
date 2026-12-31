@@ -80,17 +80,16 @@ you report one of its five outcomes, and it changes no production or approval bo
 | 3 | Routed implementer | Over budget, a carve-out, or open-ended work |
 | 4 | Independent review | A saved diff or plan, when the tier or the project requires it; you verify every finding |
 
-In T3 follow user choices and host routing before FSA defaults. T3 manages worker lifecycle. Outside T3 use
-`scripts/codex-task.sh` for scans and implementation and `scripts/fsa-worker` for tests and other labour. An explicit
-user choice of model or effort wins. Never substitute an unavailable model silently. Never put a model in front of a
-question `grep` answers, and ask a worker for a table of facts, never "why"; only the independent investigation of an
-escalated case asks for an explanation.
+Who runs rungs 1–4: `task-flow` "In T3" (the host dispatches, schedules and monitors) or "Outside T3" (FSA's own scripts).
+An explicit user choice of model or effort wins; never substitute an unavailable model silently. Never put a model in
+front of a question `grep` answers, and ask a worker for a table of facts, never "why"; only the independent
+investigation of an escalated case asks for an explanation.
 
 ## Skills
 
 Load a skill when the task's lane is known, not when code is about to be written: an investigation or a review needs the
-lane's failure modes as much as an edit does. Invoke every skill the `prompt-scan` line names before the first root
-cause, plan, brief or edit, or say in one line why one does not apply. Re-route when the evidence names another layer.
+lane's failure modes as much as an edit does. The `prompt-scan` line suggests skills; load the ones that apply.
+Re-route when the evidence names another layer.
 `using-fullstack-agents` holds the full table; these are easy to miss:
 
 - any bug, error, slow page or latency: `debug` plus the lane skill;
@@ -112,11 +111,9 @@ Done means all of: the planned tests are green against the stated known-red base
 read, restricted to the touched paths; the authoritative document is updated if a boundary, invariant, configuration
 owner or recovery procedure changed. Commit only when the user or the project authorizes it.
 
-A dispatch's `STATUS=OK` is execution, not acceptance. A worker that reports `source-ready` returned finished code with
-checks owed: run exactly those checks yourself, and accept the unit only when they pass. `INSTRUCTIONS_CHANGED`: the project rules changed mid-run, so
-review against the current ones. `OWNERSHIP_HELD` or an `uncertain` run keeps its paths until you confirm nothing can
-still edit and run `codex-task.sh release`. `PLUGIN_CHANGED`: report it; `FSA_ACCEPT_PLUGIN_CHANGE=1` is only for
-plugin development. `USAGE_LIMIT_HOLD`: never re-dispatch in a loop (`FSA_ACCEPT_USAGE_LIMIT=1` only on the user's word).
+A finished worker is execution, not acceptance. `source-ready` means finished code with checks owed: run exactly those
+checks yourself, and accept the unit only when they pass. Outside T3 the dispatcher's other `STATUS` lines are explained
+in the guide ("Watching a run").
 
 ## Autonomy and approvals
 
@@ -148,14 +145,9 @@ Then carry out the decision unless it is unsafe or contradicts a higher rule; st
 ## Context and cost
 
 Every tool call re-reads the whole context, so batch independent commands, never re-read what is in context, and keep
-large output in files read by the failing lines. For complex work run `scripts/fsa-usage` before large delegated work
-and once for the final report, which names the estimated cost as an estimate. A plan window at 100% with credits left is
-not exhausted capacity; unknown credits are unknown, never zero; only the engine's own refusal confirms a limit. Say so
-before large delegated work when a window is at 90% or more.
+large output in files read by the failing lines.
 
-In T3 checkpoint when useful and leave continuation to the host. Elsewhere start no new background work and use
-`EnterPlanMode`, then `ExitPlanMode` with a short resume plan whose first line is `# HANDOFF RESUME` (goal, done, next
-step, absolute paths of the checkpoint and authoritative files, and first the `fsa-task adopt` command the notice
-names), approved with "Yes, clear context". `PLAN-HANDOFF:` asks for the same at the plan boundary, unless the user still
-has to approve the plan. A session that opens with such a handover has the user's approval to continue: adopt first, read
-the checkpoint, keep pending decisions. Outside these handovers never advise `/clear` or a fresh session.
+In T3 the host owns context and continuation; checkpoint when useful. Outside T3, on a `HANDOFF:` or `PLAN-HANDOFF:`
+notice start no new background work and follow the guide's "Context handover". A session that opens with
+`# HANDOFF RESUME` has the user's approval to continue: adopt first, read the checkpoint, keep pending decisions. Outside
+these handovers never advise `/clear` or a fresh session.

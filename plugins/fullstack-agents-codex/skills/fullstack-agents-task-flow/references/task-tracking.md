@@ -218,6 +218,22 @@ scripts/fsa-task set --root /absolute/project --file docs/tasks/example.md --id 
 scripts/fsa-task show --root /absolute/project --file docs/tasks/example.md
 ```
 
+## Scheduling and batch updates
+
+Standalone sessions only; in T3 the host schedules. `schedule` is advisory: refresh it when a claim changes.
+
+- `init --schedule FILE` records the first wave with a new ledger; `schedule --root ROOT --input FILE` checks current claims.
+  The JSON has `done` and `opened` arrays plus `jobs` with `id`, `state` (active/ready/blocked), `kind` (write/verify/review)
+  and `paths`, `inputs`, `needs`, `resources` and `risks` arrays. `opened` lists every uncommitted gated file this session
+  edited; active write claims reserve capacity too. List exact files for writes. A review needs its verification job.
+
+In any session:
+
+- `batch --root ROOT --file LEDGER --input FILE` writes several updates at once (an `updates` array with id, status, note,
+  owner or activity, and an optional top-level `checkpoint`).
+- `check run --resource NAME` (repeatable) holds a lock for a shared build directory or fixture database.
+- `recover --compact --cwd ROOT` on resume; expand missing, stale or ambiguous records.
+
 ## Ownership
 
 `init` and `bind` make the calling session the ledger's **owner**. After that, `set`, `add`, `checkpoint` and `close` from any other session are refused, and so is the dispatcher's row update when it runs under another session.
@@ -349,7 +365,7 @@ The offer is a convenience, not a requirement. To continue a task later, or afte
 
 - It is historical. Re-check the repository before editing.
 - A field shortened to fit is marked `[truncated]`, and omitted items are listed under `Omitted:`. In either case the summary says that reading the full checkpoint is required before any edit or dispatch.
-- Rerun a check before relying on its result. A verification line marked `inputs changed` or `unknown` certainly needs a rerun.
+- Rely on a check only while its inputs are unchanged. A verification line marked `inputs changed` or `unknown` needs a rerun.
 - Read the full checkpoint before the first edit, and whenever the summary lists omissions.
 - `scripts/fsa-task recover --cwd <session cwd>` prints the summary again for the session's bound ledger. `adopt` includes it in its output.
 

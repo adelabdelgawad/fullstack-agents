@@ -59,6 +59,29 @@ disabled, start with `$fullstack-agents-using-fullstack-agents` to load the flow
 explicitly. The session-start hook loads the Codex-specific guide without editing
 the application's shared `AGENTS.md` or `CLAUDE.md`.
 
+### What an untrusted hook costs
+
+**Every release resets hook trust.** After an upgrade all five hooks show `modified`, and Codex
+skips them silently until the user approves them in `/hooks`. Until then a Codex session has the skills but not:
+
+- the lead guide and the project's `engineering-conventions` policy at session start;
+- prompt recording, so a hold or request the user types is not captured in the coordination log;
+- the routing and context notes, lint feedback after a patch, and the `Stop` guard.
+
+No deploy or shell-write guard is lost, because the Codex edition has none: the `PreToolUse` hook is a
+no-op. Project rules, holds and approvals must therefore reach Codex as text.
+
+What always reaches Codex, trusted or not: the global `~/.codex/AGENTS.md`, the project's `AGENTS.md`
+files (32 KiB in total by default) and the text of the task it is given. So:
+
+- **A rule a Codex worker must follow belongs in the project's `AGENTS.md`.** `policy_profile=` alone
+  does not deliver it.
+- Check trust as the last step of a release: `codex app-server` answers `hooks/list` with each hook's
+  status, and the user approves changed hooks in `/hooks`. Only the user can grant trust.
+
+A project that relies on `policy_profile=engineering-conventions` for Codex should copy the few rules it needs into
+its `AGENTS.md`.
+
 Installation writes only:
 
 - `.codex/fullstack-agents/`: generated standalone bundle and its inventory.
@@ -83,8 +106,8 @@ python3 integrations/codex/scripts/build.py /tmp/fullstack-codex-bundle
 The build directory must be empty. Shared engineering skills, references, examples,
 helpers and agent roles come from `plugins/fullstack-agents/`; runtime-dependent
 skills have explicit Codex overrides. `inventory.json` records source hashes.
-Generated skill entry points are short section indexes; full engineering guides
-live in references and are read in targeted ranges. Native role instructions
+Generated skill entry points carry each skill's rules; longer guides and examples
+live in references and are read when their topic comes up. Native role instructions
 also point to their guide instead of embedding every example in the agent config.
 `plugins/fullstack-agents-codex/` is the checked-in generated release package;
 `.agents/plugins/marketplace.json` exposes it without changing the Claude
@@ -119,8 +142,7 @@ the turn back with the open ids unless the final line is `Waiting on: you - ...`
 `Paused: ...` or `Blocked: ...`, or the reply closes with a question. A user
 prompt that asks to stop or pause releases it; every other prompt re-arms it. An
 unchanged ledger is sent back at most three times. `FSA_STOP_GUARD=off` disables
-it. Codex runs a new hook only after it is trusted: open `/hooks` once after
-upgrading and trust the `Stop` entry. Verified on Codex CLI 0.162.1: the hook
+it. It runs only while trusted ("What an untrusted hook costs"). Verified on Codex CLI 0.162.1: the hook
 receives `session_id`, `cwd` and `last_assistant_message`, and `decision: block`
 continues the turn with the reason as the next instruction. The Claude plugin
 registers the same guard (`hooks/stop-guard`), where `Waiting on: <background

@@ -151,7 +151,7 @@ def render(output):
             if path.name == "SKILL.md":
                 override = ADAPTER / "skills" / name / "SKILL.md"
                 if override.exists():
-                    body = re.sub(r"\{\{shared: (.+)\}\}", lambda m: adapt(shared_section(name, m[1]), skill_names),
+                    body = re.sub(r"\{\{shared: (.+)\}\}", lambda m: adapt(shared_section(name, m[1]), skill_names).replace("fsa-task", "scripts/tasks.py"),
                                   override.read_text())
                     if name == "team-coordination":
                         body = body.rstrip() + "\n\n" + BARE_METAL_COORDINATION

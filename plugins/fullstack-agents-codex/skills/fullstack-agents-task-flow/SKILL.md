@@ -99,7 +99,7 @@ Finish the edits, then lint and type check, then test. Fix all failures of one r
 
 **A pass stays valid until something it depends on changes:** the code and tests in its scope, its dependencies, its
 command or its environment. Age, a new owner, a commit of the same content or a review is not a reason to run it again.
-This holds for the lead, workers and reviewers, on a shared checkout too. `fsa-task check run` applies it and answers
+This holds for the lead, workers and reviewers, on a shared checkout too. `scripts/tasks.py check run` applies it and answers
 `reused`; without a ledger, keep the command and the hash of the touched files beside the log and compare them.
 
 - Declare the real dependencies: shared modules, lockfile, test helpers, migrations. Keep documents out of a code check's
@@ -181,66 +181,38 @@ Do not mark done until required checks and audit are complete. Read
 
 ## Keep work moving
 
-Choose a coherent deliverable with observable acceptance criteria, not a quota of files or phases. Reuse the current scan, source evidence, plan and loaded skills until an assumption changes. Once the cause and required behavior are established and a change was asked for, implement; another investigation needs a named unresolved question.
+- Choose a coherent deliverable with observable acceptance criteria, not a quota of files or phases. Reuse the scan,
+  evidence, plan and loaded skills until an assumption changes. Once the cause and required behaviour are established and
+  a change was asked for, implement; another investigation needs a named open question.
+- File budgets size briefs; they are not user approval gates. Enforced write allowlists and project prohibitions still
+  apply: amend the brief before a new path is written. A worker reports the path it needs and continues independent work.
+- Audit finished evidence, not moving fragments or pending test runs. Never infer approval or success from a worker event
+  or a completion notice.
+- Reload native services once per integrated batch, after its checks pass; account for automatic watchers before
+  concurrent edits.
+- A question for the user blocks only its row and the rows that depend on it. Record it with `scripts/tasks.py block --kind user`
+  (question, options, recommendation, why the user must decide, the rows it blocks), list it in each progress report, and
+  take the next independent row. When the user answers, resolve the blocker and resume; authorized work needs no second
+  approval. A new assignment, an unapproved plan, a scope change, a user hold and a destructive action outside the
+  approved scope still need the user, for the work they cover.
+- Keep the task registration bound to the session's working directory when operating on a second repository.
 
-Default file budgets size briefs; they are not user approval gates. The lead may extend a bounded read-only investigation to directly related source/assets without asking the user. A worker reports the needed paths and continues independent work; the lead answers promptly. Explicit project prohibitions and enforced write allowlists still apply: amend the brief before writing a newly required path.
+## In T3
 
-When delegation is authorized, give independent implementation and validation work to available workers with disjoint write ownership. Do not serialize unrelated units behind a single worker. Resume an idle worker using the runtime's task/follow-up operation; a message that does not start execution is not a dispatch. Track actual activity, and clear activity when work pauses or finishes.
+T3 owns the selected lead, dispatch, scheduling, monitoring, retries, completion, context and continuation. Follow its
+instructions and skip "Outside T3". FSA adds only what T3 cannot know:
 
-For a program of several units, write the dependency graph once, at intake, as ledger steps: per unit its write set (files), its prerequisites (code, commit or rollout order) and the shared resources its checks use (test database lock, build directory, host limits). Then, every time a worker or check finishes, dispatch every unit whose prerequisites are met and whose write set is disjoint from every running and every uncommitted unit, up to the project's concurrency limits; never leave a ready unit queued behind an unrelated one. While a unit is blocked, write its migration, contract and brief so it starts the moment it unblocks. Commit order follows the graph, not the dispatch order: a unit whose files overlap an uncommitted unit waits for that commit. Write a brief and confirm it was saved before dispatching it, never in the same step. When the implementer cannot run the project's database tests, the brief names fixtures from test files the lead has seen pass, and the lead runs those suites as soon as the unit lands.
+- A worker's task names its scope, the skills and project documents to follow, the acceptance criteria, the checks it
+  owes and the holds in force.
+- An explicit user choice of model or effort comes first, then the host's routing. `t3_routing.py target TASK` fills only
+  what both leave open; `t3_routing.py status` answers `/fsa status`. Report an unavailable choice; never substitute.
+- A required review goes to a fresh task. An unavailable reviewer is never a PASS.
+- A control lift or narrowing can omit `--request` when `--quote` matches one later user request in this thread. Never
+  manufacture a prompt, infer consent, or release a hold on worker evidence.
 
-If progress stalls, inspect actual worker/tool activity and the outstanding dependency, then remove the bottleneck or rebalance the work. Explain concrete completed behavior and the next deliverable; repeated planning or status updates do not count as implementation.
+## Outside T3
 
-Keep operation boundaries aligned with delivery: perform one native reload after
-an integrated batch passes, then verify readiness. Avoid restarting services for
-each worker fragment; account for automatic watchers before concurrent edits.
-A status question or continuation does not restart intake, planning or completed
-checks. Keep the task registration bound to the session cwd even when operating
-on a second repository; do not overwrite it with that repository's task ledger.
-
-## Delegating in T3
-
-In T3 keep the selected lead. Follow explicit user choices first, then host routing. Only fill unspecified
-settings from the FSA session, project and default routes using `t3_routing.py target TASK`. Report unavailable
-choices without substitution. T3 manages dispatch, concurrency, retries, completion, context and continuation.
-Keep project holds, acceptance criteria, evidence and required independent reviews. Standalone orchestration
-instructions below apply only outside T3. Use the routing script's status command for `/fsa status`.
-
-Include scope and verification requirements. ROUTE, UNIT and REPORT are optional. Reuse captured user
-decisions. In T3 a control lift or narrowing can omit --request when --quote matches one later user
-request in this thread. Never manufacture a prompt, infer consent, or release a hold on worker evidence.
-
-## Ending a turn outside T3
-
-While ledger tasks are open, answer mid-work questions and continue. Wait for
-`wait_agent` workers and shells in the turn with one long timeout, never with short polls or sleeps. Otherwise end the
-turn only when the ledger is done or with a final line
-`Waiting on: you - <decision>`, `Paused: <user instruction>` or `Blocked: <cause>`. The bundle's
-`Stop` hook enforces this (see `AGENTS.md`, "Turn ending and continuity").
-
-## Coordinating a change
-
-Use `scripts/tasks.py` from this bundle. Check project carve-outs and semantic risks (including migrations,
-security, ownership, recovery and telephony) before counting distinct gated paths. Delegate risky
-work even for one file. Never split to evade a limit. Check actual changed paths again before
-acceptance. Preserve project authorizations, locks and all per-unit tests, commits and reviews.
-For a new ledger combine the initial wave with `init --schedule FILE`.
-For overlapping or parallel work use `schedule --root ROOT --input FILE` with current claims.
-JSON has done and opened arrays plus jobs with id, state (active/ready/blocked), kind
-(write/verify/review), paths, inputs, needs, resources and risks arrays. Include all affected
-dependencies, active writers and shared resources. List exact files for writes. Opened includes
-every uncommitted gated file directly edited by this session. Active write claims also reserve capacity. The result is advisory. Refresh on change.
-A review needs the verification job. Batch compatible checks. Never validate a moving target.
-Pass repeated --resource NAME flags to check run for shared build and fixture locks.
-
-Use `batch --root ROOT --file LEDGER --input FILE` for progress (updates array with id, status,
-note, owner or activity and optional top-level checkpoint). Keep decisions, blockers, approval
-quotes and done gates distinct. Report changes and pending IDs, expanding new questions.
-On resume use `recover --compact --cwd ROOT` and expand missing, stale or ambiguous records.
-Never infer approval or success from a worker event. Keep user messages separate even if they
-contain a completion notice.
-
-In T3 honor explicit user choices and host routing before FSA defaults. Use supported
-host delegation with a fresh task per review. Validate the target against host capabilities,
-stop that dispatch on mismatch, and use completion events without polling. Outside T3 use
-native project bindings. Never silently switch models or equate an unavailable audit with PASS.
+- Give independent units to available `spawn_agent` workers with disjoint write ownership; a message that does not start
+  execution is not a dispatch. The dependency graph and scheduling helpers are in the guide's "Parallel implementation" and
+  in [task tracking](references/task-tracking.md).
+- While ledger tasks are open, end a turn only as `AGENTS.md`, "Turn ending and continuity", allows.

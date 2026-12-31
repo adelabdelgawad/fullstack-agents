@@ -1,10 +1,11 @@
 # Agent task flow
 
-Operating flow for a repository where the lead plans and reviews and an implementer supplies the labour. In T3 the
-`/fsa` routing table names the engine and model of every role. Outside T3 the headless implementer is
+Operating flow for a repository where the lead plans and reviews and an implementer supplies the labour. T3
+runs its own workers (`SKILL.md`, "In T3"); Roles, Visible workers, Watching a run and Ending a turn apply outside T3. There the headless implementer is
 `scripts/codex-task.sh`: Codex by default, Codex the configured Codex model or Grok through opencode (`grok`) as alternatives. When the
 user asks for another engine, put `IMPLEMENTER: grok` (or `claude`) in every brief it covers; the brief line wins over
-`FSA_IMPLEMENTER`, because the lead's shell state does not persist between calls. Every engine reads the same
+`FSA_IMPLEMENTER`, because the lead's shell state does not persist between calls; `/fullstack-agents-implementer` switches
+the session. Every engine reads the same
 `CLAUDE.md`, `AGENTS.md` and `.claude/rules/`, so both sides work to one set of project conventions.
 Everything above **Project bindings** is project-independent; the bindings come from the project.
 
@@ -21,7 +22,7 @@ Everything above **Project bindings** is project-independent; the bindings come 
 The lead owns the plan, briefs, review, verification and conclusion. Start with one grep.
 Standalone triage scans go to Codex (`codex-task.sh investigate`), or to `fullstack-agents-bounded-extractor` when
 Codex is unavailable. Run a short scoped check batch directly. For longer checks use one test-runner per verification
-group (the T3 test target, or `scripts/fsa-worker run --role test-runner`), exact `COMMANDS:` and a `LOGS:` directory.
+group (`scripts/fsa-worker run --role test-runner`), exact `COMMANDS:` and a `LOGS:` directory.
 Include database tests through the project's test script. The lead reads the summary and failure lines from the logs.
 
 ## The size threshold
@@ -186,9 +187,18 @@ unit with `FSA_MAX_ALLOWED_PATHS` raised to the file count, never several 8-path
 uniform, so one run and one audit cover it. While a long test run executes, dispatch the next
 independent units: the test binaries are already built, so new edits no longer race them.
 
+For a program of several units, write the dependency graph once, at intake, as ledger steps: per unit its write set, its
+prerequisites (code, commit or rollout order) and the shared resources its checks use (test database lock, build directory).
+When a worker or check finishes, dispatch every unit whose prerequisites are met and whose write set is disjoint from every
+running and uncommitted unit, up to the project's limits. Commit order follows the graph: a unit whose files overlap an
+uncommitted unit waits for that commit. While a unit is blocked, prepare its brief. Save a brief before the step that
+dispatches it. When the implementer cannot run the project's database tests, the brief names fixtures from test files the
+lead has seen pass, and the lead runs those suites when the unit lands. `task-tracking.md` "Scheduling and batch updates"
+has the helper commands.
+
 ## Visible workers (worker sessions)
 
-Outside T3 only; in T3 a delegate is a child task of the thread. Inside herdr (`HERDR_ENV=1`) each worker opens its own
+Inside herdr (`HERDR_ENV=1`) each worker opens its own
 tab in a workspace named for the lead's session; outside herdr it runs headless, as its own session.
 `--headless` or `FSA_WORKER_VISIBLE=0` hides it.
 
@@ -233,6 +243,30 @@ exits 0 and only the `STATUS=` lines differ. A run owns its paths until `scripts
 edit for it and the engine's own record shows completion. A launcher exiting proves nothing, and Codex may run commands through a
 shared daemon. `STATUS=OWNERSHIP_HELD` or an `uncertain` run keeps its paths. Release them with
 `codex-task.sh release <run-id> [--confirm]` only after checking. `--confirm` overrides a missing engine record, never a live process.
+
+`INSTRUCTIONS_CHANGED`: the project rules changed during the run; review against the current ones. `PLUGIN_CHANGED`: report it;
+`FSA_ACCEPT_PLUGIN_CHANGE=1` is only for plugin development. `USAGE_LIMIT_HOLD`: never re-dispatch in a loop
+(`FSA_ACCEPT_USAGE_LIMIT=1` only on the user's word).
+
+## Ending a turn
+
+While ledger tasks are open, an answer or a progress report is not the end of the work: answer briefly and continue. End
+the turn only when the ledger is done or with a final line `Waiting on: you - <decision>`, `Waiting on: <background task>`,
+`Paused: <user instruction>` or `Blocked: <cause>`. `Waiting on: you` names a real decision, never the next step of
+authorized work, and only when no independent eligible row remains. The `stop-guard` hook enforces this from the session
+ledger (three continuations per unchanged ledger; `FSA_STOP_GUARD=off` disables it), so mark finished or abandoned rows.
+
+## Context handover
+
+Use `EnterPlanMode`, then `ExitPlanMode` with a short resume plan whose first line is `# HANDOFF RESUME`: goal, done, next
+step, absolute paths of the checkpoint and authoritative files, and first the `fsa-task adopt` command the notice names. The
+user approves it with "Yes, clear context". `PLAN-HANDOFF:` asks for the same at the plan boundary, unless the user still
+has to approve the plan.
+
+For complex work run `scripts/fsa-usage` before large delegated work and once for the final report, which names the
+estimated cost as an estimate. A plan window at 100% with credits left is not exhausted capacity; unknown credits are
+unknown, never zero; only the engine's own refusal confirms a limit. Say so before large delegated work when a window is
+at 90% or more.
 
 ## Auditing
 

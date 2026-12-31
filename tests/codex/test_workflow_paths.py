@@ -45,7 +45,7 @@ class WorkflowPathTests(unittest.TestCase):
     def test_both_editions_share_one_proof_and_review_rule(self):
         rule = flat(re.search(r"^## Proof and review\n.*?(?=^## )", SKILL, re.S | re.M)[0])
         generated = PLUGIN.parent / "fullstack-agents-codex/skills/fullstack-agents-task-flow/SKILL.md"
-        self.assertIn(rule, flat(generated.read_text()))
+        self.assertIn(rule.replace("fsa-task", "scripts/tasks.py"), flat(generated.read_text()))
         self.assertIn("A pass stays valid until something it depends on changes", rule)
         self.assertIn("An approval or final review that the user, the project or CI requires always stands", rule)
         for text in (SKILL, CODEX_SKILL, LEAD, (PLUGIN / "skills/task-flow/references/skill-guide.md").read_text()):
