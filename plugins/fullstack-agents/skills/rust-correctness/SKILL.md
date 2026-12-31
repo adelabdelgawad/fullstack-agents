@@ -14,5 +14,6 @@ Project rules win. These cover mistakes that compile and fail later:
 - Return errors with `?`. No `unwrap`, `expect` or `panic!` outside tests, startup and an unreachable case whose message
   says why.
 - Match every variant of the project's own enums; no catch-all `_` that would hide a new one.
-- No `unsafe` unless it is isolated in one module with the invariant that makes it sound.
+- No `unsafe` in application services. FFI or a sound abstraction that needs it: one module, a safety contract on every
+  block, tests for the invariants, and never `transmute` as a shortcut.
 - Fix a borrow or lifetime error by changing ownership or scope, never by a `.clone()` that only silences it.

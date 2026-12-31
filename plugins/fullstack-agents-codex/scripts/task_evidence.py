@@ -173,9 +173,8 @@ def deliverable_state(root, spec, ledger_path=None):
         count += 1
         full = root / rel
         if full.is_file():
-            data = full.read_bytes()
-            total_bytes += len(data)
-            entries.append([rel, hashlib.sha256(data).hexdigest()])
+            total_bytes += full.stat().st_size
+            entries.append([rel, verification.content(full)])
         else:
             entries.append([rel, "missing"])
     for rel in scope.get("inputs", []):
@@ -184,15 +183,14 @@ def deliverable_state(root, spec, ledger_path=None):
         full = root / rel
         count += 1
         if full.is_file():
-            data = full.read_bytes()
-            total_bytes += len(data)
-            entries.append([f"input:{rel}", hashlib.sha256(data).hexdigest()])
+            total_bytes += full.stat().st_size
+            entries.append([f"input:{rel}", verification.content(full)])
         else:
             entries.append([f"input:{rel}", "missing"])
     if count > MAX_SCOPE_FILES or total_bytes > MAX_SCOPE_BYTES:
         raise ValueError("narrow the scope")
     for name in sorted(scope.get("env", [])):
-        entries.append([f"env:{name}", hashlib.sha256(os.environ.get(name, "").encode()).hexdigest()])
+        entries.append([f"env:{name}", verification.variable(name)])
     canonical = json.dumps(entries, sort_keys=True, ensure_ascii=False)
     return {"digest": hashlib.sha256(canonical.encode()).hexdigest(), "head": _head(root), "files": count}
 
@@ -716,7 +714,20 @@ def _check_report(root, spec, check_id, current_state):
     status = "accepted" if result.get("executor") != "attested" else "accepted (attested, not executed by fsa-task)"
     return {"method": check["method"], "status": status}, None
 
-def build_report(root, block, deliverable_id, ledger_path=None):
+def _environment_problem(root, spec, check_id):
+    """Why a passing tool run no longer matches the caller's environment, or None."""
+    check, result = spec["checks"][check_id], spec["results"][check_id]
+    if not result.get("environment"):
+        return None
+    try:
+        execution_root = _execution_root(root, spec["scope"])
+        current = verification.environment(execution_root, _resolve_cwd(execution_root, check.get("cwd", ".")), check["command"])
+    except (OSError, ValueError) as error:
+        return f"{check_id}: environment unreadable: {error}"
+    return None if current == result["environment"] else f"{check_id}: stale, environment changed since this result"
+
+def build_report(root, block, deliverable_id, ledger_path=None, environment=False):
+    """`environment` compares the caller's shell too; a hook process leaves it off because its settings differ."""
     spec = block["deliverables"].get(deliverable_id)
     if spec is None:
         return {"id": deliverable_id, "ok": False, "blocking": ["no evidence spec recorded; run accept"], "checks": {}}
@@ -730,6 +741,8 @@ def build_report(root, block, deliverable_id, ledger_path=None):
         blocking.append(str(error))
     for check_id in used_checks:
         entry, problem = _check_report(root, spec, check_id, current_state)
+        if environment and problem is None and (problem := _environment_problem(root, spec, check_id)):
+            entry = {**entry, "status": "stale (environment changed)"}
         checks_report[check_id] = entry
         if problem is not None:
             blocking.append(problem)
@@ -749,7 +762,7 @@ def render_report_text(report):
 
 def require_done(block, deliverable_id, root, ledger_path=None):
     """Raise ValueError(verify report) when the gate blocks; else stamp completion onto block and return log lines."""
-    report = build_report(root, block, deliverable_id, ledger_path)
+    report = build_report(root, block, deliverable_id, ledger_path, environment=True)
     if not report["ok"]:
         raise ValueError(render_report_text(report))
     spec = block["deliverables"][deliverable_id]
@@ -770,7 +783,7 @@ def cmd_verify(args, root, path):
     if item.get("parent"):
         raise ValueError(f"Completion evidence applies to deliverables only; {args.id} is a step")
     block = load_block(text)
-    return build_report(root, block, args.id, path)
+    return build_report(root, block, args.id, path, environment=True)
 
 def print_verify(args, root, path):
     report = cmd_verify(args, root, path)

@@ -11,7 +11,8 @@ ships it carry the summary.
 | `6339bae` | Skills cut to preferences and safeguards; hooks suggest instead of force | `git revert` |
 | `435c669` | One proof and review rule; checks reused until an input changes | `git revert` |
 | `b47b203` | Orchestration left to T3; Codex hook trust documented | `git revert` |
-| UCM `19594e015` | Table reference page and Rust safeguards in UCM's own documents | `git revert`, independent of FSA |
+| "fix(fsa): close the review findings" | Environment and file mode bound into evidence; three lost rules restored | `git revert` |
+| UCM `19594e015` and its wording follow-up | Table reference page and Rust safeguards in UCM's own documents | `git revert`, independent of FSA |
 
 Revert the FSA commits newest first, then rebuild the Codex edition. Every removed text is recoverable from `f5aca8b`.
 
@@ -54,7 +55,7 @@ reviews, escalated investigations.
 | Channel | Claude | Codex |
 |---|---|---|
 | Project `AGENTS.md` | Yes | Yes |
-| `engineering-conventions` policy | Yes | Only with trusted hooks |
+| `engineering-conventions` policy | Yes | Lead and T3 sessions: only with trusted hooks. `worker.py` workers: yes, in the prompt |
 | Skills | Yes | Yes, when selected |
 
 [codex.md](../codex.md#what-an-untrusted-hook-costs) explains the trust reset. UCM's `AGENTS.md` therefore repeats the few rules
@@ -71,6 +72,11 @@ applies. Its own verification scope, carve-outs, security review and deploy rule
 - Codex hook trust can only be granted by the user, in `/hooks`, after a release.
 
 ## Verification
+
+One independent review (GPT-6.3 Astra, medium) of `f5aca8b..35ffdf9` found one blocker, six important defects and one minor
+one. The lead confirmed all eight in the source and fixed them: environment ignored at completion and in the review digest,
+unset equal to empty, executable bit ignored, a commit forcing a rerun, the full `unsafe` rule, confirmation before large
+concurrent work, the first-paint trace for medium work, and the policy missing from dispatched Codex workers.
 
 Each batch ran the tests that cover the files it changed; all passed: skill gate, prompt scan, prompt polish, classify and
 library hooks; the Codex listing, integration, dispatch, roles, session context, versions, policy, workflow paths and

@@ -674,6 +674,13 @@ class CLITests(unittest.TestCase):
         return run([sys.executable, str(self.bundle / "scripts/worker.py"), mode, str(brief),
                     "--root", str(self.root), "--runs-dir", str(runs_dir or self.runs), *extra], env=self.env)
 
+    def test_worker_prompt_carries_the_project_policy_without_a_hook(self):
+        write(self.root / ".claude/fsa-team.conf", "policy_profile=engineering-conventions\n")
+        self.assertEqual(self.worker().returncode, 0)
+        prompt = next(self.runs.glob("fsa-codex-worker-*/prompt.txt")).read_text()
+        self.assertIn("PROJECT POLICY:\n- Repro before hypothesis", prompt)
+        self.assertNotIn("### Monitoring", prompt)
+
     def test_run_records_own_worker_and_audit_results(self):
         self.env.pop("FSA_CLAUDE_AUDIT_MODEL", None)
         home = Path(self.env["CODEX_HOME"])

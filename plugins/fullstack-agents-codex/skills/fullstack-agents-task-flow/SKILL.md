@@ -95,7 +95,8 @@ in two stores. The steps below describe complex work; the other tiers skip what 
 3. Go wider only for a reason you can name: a shared contract or module changed, or the project, CI or the user requires
    it. A whole suite runs only on the user's request (`FSA_FULL_TESTS=1`).
 
-Finish the edits, then lint and type check, then test. Fix all failures of one run together.
+Finish the edits, then lint and type check, then test. Fix all failures of one run together. A changed frontend page, in any
+tier, also needs its first-paint trace from a real browser (guide, "Auditing").
 
 **A pass stays valid until something it depends on changes:** the code and tests in its scope, its dependencies, its
 command or its environment. Age, a new owner, a commit of the same content or a review is not a reason to run it again.

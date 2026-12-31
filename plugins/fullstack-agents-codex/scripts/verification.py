@@ -14,15 +14,27 @@ VARIABLES = ("DATABASE_URL", "NODE_ENV", "PYTHONPATH", "RUSTFLAGS", "RUSTUP_TOOL
 TOOLCHAIN_FILES = ("rust-toolchain.toml", "rust-toolchain", ".nvmrc", ".node-version", ".python-version", ".tool-versions")
 
 
+OUTPUT = re.compile(r"(?:>+|\btee(?:\s+-a)?\s|\s-o\s|--(?:out|report|junit|log)[\w-]*[= ])\s*[^\s;|&]+")
+
+
+def variable(name):
+    """Digest of one environment variable; unset differs from empty."""
+    value = os.environ.get(name)
+    return "unset" if value is None else hashlib.sha256(value.encode()).hexdigest()
+
+
+def content(path):
+    """Digest of a file's bytes, marked when the file is executable."""
+    digest = hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    return digest + "+x" if os.stat(path).st_mode & 0o100 else digest
+
+
 def environment(root, cwd, command):
     """Digest of what a check depends on outside its declared scope: host, settings, tools, scripts and toolchain files."""
-    def content(path):
-        return hashlib.sha256(path.read_bytes()).hexdigest()
-
-    found = {name: hashlib.sha256(os.environ.get(name, "").encode()).hexdigest() for name in VARIABLES}
+    found = {name: variable(name) for name in VARIABLES}
     for folder in {Path(root), Path(cwd)}:
         found.update({str(folder / name): content(folder / name) for name in TOOLCHAIN_FILES if (folder / name).is_file()})
-    for word in set(re.findall(r"[\w./+@-]+", command)):
+    for word in set(re.findall(r"[\w./+@-]+", OUTPUT.sub(" ", command))):
         script, tool = Path(cwd) / word, None if "/" in word else shutil.which(word)
         if script.is_file():
             found[str(script)] = content(script)
@@ -38,7 +50,7 @@ def reusable(root, spec, key, before, current, runs, identifier):
     import task_evidence as evidence
     prior = spec["results"].get(key, {})
     if (prior.get("environment") != current or prior.get("result") != "pass" or prior.get("exit") != 0
-            or prior.get("executor") != "tool" or prior.get("state_before") != before or not prior.get("evidence")
+            or prior.get("executor") != "tool" or prior["state_before"]["digest"] != before["digest"] or not prior.get("evidence")
             or any(run["deliverable"] == identifier for run in runs.values())):
         return False
     return evidence._check_report(root, spec, key, before)[1] is None

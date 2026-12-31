@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 BASE = Path(__file__).resolve().parents[2] / "plugins"
 CLAUDE = Path(os.getenv("FSA_TEST_CLAUDE", BASE / "fullstack-agents")) / "scripts"
@@ -171,6 +172,9 @@ class Delivery(unittest.TestCase):
         after = json.loads(self.task("delivery"))
         self.assertNotEqual([c["run"] for c in before["checks"].values()], [c["run"] for c in after["checks"].values()])
         self.assertEqual(before["delivery_digest"], after["delivery_digest"])
+        with patch.dict(self.env, {"SQLX_OFFLINE": "changed"}):
+            self.check()
+            self.assertNotEqual(after["delivery_digest"], json.loads(self.task("delivery"))["delivery_digest"])
 
     def say(self, session, text):
         self.call(sys.executable, CODEX / "hook.py", "prompt",

@@ -163,7 +163,8 @@ def packet(root, path, items, block, session):
                 require(result["executor"] == "tool" and result["exit"] == 0,
                         f"{row}/{name}: command was not executed successfully")
             checks[f"{row}/{name}"] = {"definition": check, "evidence": result["evidence"],
-                                       "state": result["state_after"]["digest"], "run": result["finished_at"]}
+                                       "state": result["state_after"]["digest"],
+                                       "environment": result.get("environment"), "run": result["finished_at"]}
     observations = {}
     for rid, rule in contract.items():
         for layer, proof in rule["proof"].items():
@@ -183,7 +184,7 @@ def packet(root, path, items, block, session):
                                 for entry in data["confirmed"]]
     # The review stays valid while code, dependencies, commands and observations do: a rerun's log and time do not count.
     bound = {**payload, "observations": {key: seen["text"] for key, seen in observations.items()},
-             "checks": {key: {"definition": check["definition"], "state": check["state"]} for key, check in checks.items()}}
+             "checks": {key: {k: check[k] for k in ("definition", "state", "environment")} for key, check in checks.items()}}
     return {"delivery_digest": digest(bound), **payload}
 
 

@@ -151,6 +151,31 @@ class TaskEvidenceTests(unittest.TestCase):
         (self.root / "unrelated.md").write_text("notes")
         self.assertTrue(reused())
 
+    def test_reuse_and_completion_see_the_environment_and_file_mode_but_not_a_commit(self):
+        script = self.root / "check.sh"
+        script.write_text("#!/bin/sh\nexit 0\n")
+        script.chmod(0o755)
+        spec = self.basic_spec(scope={"env": ["FSA_TEST_FLAVOR"]})
+        spec["checks"]["C1"]["command"] = "./check.sh > out.log"
+        self.accept("D1", spec)
+        run = lambda: self.call("check", "run", "--id", "D1", "--check", "C1")
+        with patch.dict(os.environ):
+            for name in ("NODE_ENV", "FSA_TEST_FLAVOR"):
+                os.environ.pop(name, None)
+            run()
+            self.assertTrue(run()["reused"])
+            git(["add", "src"], self.root)
+            git(["commit", "-q", "--allow-empty", "-m", "same content"], self.root)
+            self.assertTrue(run()["reused"])
+            self.assertTrue(self.verify("D1")["ok"])
+            for name in ("NODE_ENV", "FSA_TEST_FLAVOR"):
+                with self.subTest(empty=name), patch.dict(os.environ, {name: ""}):
+                    self.assertFalse(self.verify("D1")["ok"])
+                    self.assertIn("stale", str(self.done("D1", fails=True)))
+            script.chmod(0o644)
+            self.assertFalse(self.verify("D1")["ok"])
+            self.assertEqual(run()["result"], "unavailable")
+
     def test_a_failed_check_is_never_reused(self):
         spec = self.basic_spec()
         spec["checks"]["C1"]["command"] = "false"

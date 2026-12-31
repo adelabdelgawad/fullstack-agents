@@ -11,6 +11,7 @@ import tomllib
 from pathlib import Path
 
 from handoff import BUNDLE, git, repo_path, routed
+from hook import policy_addition
 from phase import start_run, publish_run, child_thread, configured_model
 
 
@@ -71,6 +72,12 @@ def snapshot(root, content_paths=(), exclude=None):
     return result
 
 
+def policy(root):
+    """The profile's rules for every agent, in the prompt because a dispatched worker gets no policy from a hook."""
+    section = re.search(r"^## Every agent\n.*?(?=^## |\Z)", policy_addition(root), re.S | re.M)
+    return "\n\nPROJECT POLICY:\n" + section[0].split("\n", 1)[1].strip() if section else ""
+
+
 def worker(args):
     session = os.environ.get("CODEX_THREAD_ID")
     root = args.root.resolve()
@@ -113,7 +120,7 @@ def worker(args):
               "Use a supplied style profile rather than scanning the repository again. "
               "For implementation, edit only ALLOWED_PATHS. If another path is needed, stop and put it in open_risks. "
               "Run only the brief's authorized checks. Save full logs, return concise evidence.\n"
-              + "SKILL_FILES:\n" + "\n".join(skills) + "\n\n" + text)
+              + "SKILL_FILES:\n" + "\n".join(skills) + policy(root) + "\n\n" + text)
     if args.mode == "investigate":
         prompt = ("Read-only allows shell reads. Run rg -n via exec_command on FILES before reporting. "
                   "Cite file:line for each fact. Leave diagnosis to the lead.\n" + prompt)

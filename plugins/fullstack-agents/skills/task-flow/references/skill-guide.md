@@ -182,6 +182,9 @@ A coherent change larger than 8 paths becomes sequential units, each with its ow
 one verification at the deliverable boundary. The user may raise `FSA_MAX_ALLOWED_PATHS` for one change instead. Never split
 coherent work only to make units smaller, and record the reason for any split in the brief.
 
+Confirm concurrent workers with the user before a large repetitive request (a change across many pages), unless the user or
+the project already authorized them.
+
 A mechanical change repeated across many files (adding a field to every literal, a rename) is one
 unit with `FSA_MAX_ALLOWED_PATHS` raised to the file count, never several 8-path units: the edit is
 uniform, so one run and one audit cover it. While a long test run executes, dispatch the next

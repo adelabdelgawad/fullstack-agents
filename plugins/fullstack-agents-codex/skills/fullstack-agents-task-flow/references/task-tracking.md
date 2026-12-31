@@ -168,7 +168,9 @@ deleted), the declared inputs, hashed values of the declared environment variabl
 working directory and criteria. `check run` also records the host, common tool settings, the tools and scripts the command
 names and the project's toolchain files. When all of it matches an earlier pass and its log is intact, `check run` returns
 that result as `reused`; `--fresh` runs it anyway. Age never counts, and committing unchanged content keeps evidence
-current. Repeating an unchanged check leaves an imported review valid. The record cannot see a change made and undone
+current. `verify` and `done` compare that environment again, so run them in the shell
+that ran the check; hooks compare only the scope. Repeating an unchanged check leaves an imported review valid; a repeat in
+another environment does not. The record cannot see a change made and undone
 during a run, or anything undeclared (services, database rows, other environment variables, an updated `stable`
 toolchain): declare it or use `--fresh`.
 

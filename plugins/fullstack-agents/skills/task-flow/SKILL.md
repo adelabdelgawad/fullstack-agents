@@ -24,7 +24,7 @@ Pick the tier at intake and say it in one line. Move up the moment a higher tier
 An edit to a gated file makes a simple task medium. Complex triggers: a delegated implementer or parallel
 workers; a carve-out path; more files than the budget; a migration, deploy, service reload or production action;
 a wire-contract, ownership or architecture change; another session working on the same paths; or the user asks for
-tracking. Simple and medium work skip the ledger, `fsa-usage` calls, the detailed guide and `team-board` calls.
+tracking. Simple and medium work skip the ledger, `fsa-usage` calls, the detailed guide (except a section a rule names) and `team-board` calls.
 In every tier the safeguards, the deploy hold, the lane skills, the evidence rules and the audit of your own diff
 still apply. Never keep the same task in two stores.
 
@@ -79,7 +79,8 @@ still apply. Never keep the same task in two stores.
 3. Go wider only for a reason you can name: a shared contract or module changed, or the project, CI or the user requires
    it. A whole suite runs only on the user's request (`FSA_FULL_TESTS=1`).
 
-Finish the edits, then lint and type check, then test. Fix all failures of one run together.
+Finish the edits, then lint and type check, then test. Fix all failures of one run together. A changed frontend page, in any
+tier, also needs its first-paint trace from a real browser (guide, "Auditing").
 
 **A pass stays valid until something it depends on changes:** the code and tests in its scope, its dependencies, its
 command or its environment. Age, a new owner, a commit of the same content or a review is not a reason to run it again.
@@ -134,15 +135,15 @@ Filter passing noise, deny dependency/build/archive reads.
 - Line 28: The size threshold
 - Line 59: Briefs
 - Line 169: Parallel implementation
-- Line 199: Visible workers (worker sessions)
-- Line 214: Watching a run
-- Line 251: Ending a turn
-- Line 259: Context handover
-- Line 271: Auditing
-- Line 346: Scanning wide
-- Line 376: Cost discipline
-- Line 389: Working alongside other sessions
-- Line 400: Project bindings
+- Line 202: Visible workers (worker sessions)
+- Line 217: Watching a run
+- Line 254: Ending a turn
+- Line 262: Context handover
+- Line 274: Auditing
+- Line 349: Scanning wide
+- Line 379: Cost discipline
+- Line 392: Working alongside other sessions
+- Line 403: Project bindings
 
 ## Task tracking
 

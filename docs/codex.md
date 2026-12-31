@@ -64,7 +64,8 @@ the application's shared `AGENTS.md` or `CLAUDE.md`.
 **Every release resets hook trust.** After an upgrade all five hooks show `modified`, and Codex
 skips them silently until the user approves them in `/hooks`. Until then a Codex session has the skills but not:
 
-- the lead guide and the project's `engineering-conventions` policy at session start;
+- the lead guide and the project's `engineering-conventions` policy at session start (a worker started by
+  `scripts/worker.py` gets the policy in its prompt instead, hooks or not);
 - prompt recording, so a hold or request the user types is not captured in the coordination log;
 - the routing and context notes, lint feedback after a patch, and the `Stop` guard.
 
