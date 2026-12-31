@@ -250,7 +250,8 @@ class HookTests(unittest.TestCase):
         guard = ("command-guard",)
         for command in ("echo x > db/migrations/1.sql", "echo x >>'db/migrations/1.sql'", "cat a | tee -a db/migrations/1.sql",
                         "sed -i s/a/b/ db/migrations/1.sql", "sed -i -es/a/b/ db/migrations/1.sql",
-                        "sed -Ei s/a/b/ db/migrations/1.sql", "sed -ni -e p db/migrations/1.sql", "echo x >\"$PWD/db/migrations/1.sql\"",
+                        "sed -Ei s/a/b/ db/migrations/1.sql", "sed -i --exp=s/a/b/ db/migrations/1.sql",
+                        "sed --in-pl s/a/b/ db/migrations/1.sql", "echo x >$PWD/db/migrations/1.sql", "echo x >& db/migrations/1.sql", "sed -ni -e p db/migrations/1.sql", "echo x >\"$PWD/db/migrations/1.sql\"",
                         "echo x >\"${PWD}/db/migrations/1.sql\"", "bash -c 'echo x > db/migrations/1.sql'", "> db/migrations/1.sql"):
             with self.subTest(command):
                 self.assertEqual(self.hook(guard, command).returncode, 2)
@@ -263,11 +264,18 @@ class HookTests(unittest.TestCase):
 
     def test_protected_names_are_judged_as_the_paths_they_are(self):
         guard = ("command-guard",)
-        for glob, command in (("123", "echo x >123"), ("..private/*", "echo x >..private/a.py")):
+        for glob, command in (("1", "echo x >1"), ("123", "echo x >123"), ("..private/*", "echo x >..private/a.py")):
             with self.subTest(command):
                 self.conf(f"carve_outs={glob}\n")
                 self.assertEqual(self.hook(guard, command).returncode, 2)
+        self.conf("carve_outs=1\n")
+        for command in ("echo ok 2>&1", "echo ok >&1", "cat <&1"):
+            with self.subTest(command):
+                self.assertEqual(self.hook(guard, command).returncode, 0)
         self.conf("carve_outs=protected/*\n")
+        for command in ("echo ok >'$PWD/protected/a'", "echo ok >\\$PWD/protected/a"):
+            with self.subTest(command):
+                self.assertEqual(self.hook(guard, command).returncode, 0)
         (self.repo / "tmp").mkdir()
         payload = {"session_id": "s1", "cwd": str(self.repo / "tmp"), "tool_input": {"command": "echo x >protected/a.py"}}
         out = subprocess.run(["bash", str(HOOKS / "command-guard")], input=json.dumps(payload), env=self.env,

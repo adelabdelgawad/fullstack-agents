@@ -11,7 +11,7 @@ WRAPPERS = {"sudo": {"-u", "-g", "-h", "-p", "-C"}, "env": {"-u", "-C", "-S"}, "
             "xargs": {"-I", "-n", "-P", "-L", "-d", "-a", "-s", "-E"}}
 ASSIGNMENT = re.compile(r"^([A-Za-z_]\w*)=(.*)$", re.DOTALL)
 HEREDOC = re.compile(r"<<(-?)[ \t]*(?:'([^'\n]+)'|\"([^\"\n]+)\"|\\?([^\s;|&<>()'\"]+))")
-REDIRECT = re.compile(r"(?:\d*|&)(?:>>|>\||>&|<>|>|<)(?:&(?:\d+|-)(?=[\s;|&)]|$))?")
+REDIRECT = re.compile(r"(?:\d*|&)(?:[<>]&(?:\d+|-)(?=[\s;|&)]|$)|>>|>\||>&|<>|>|<)")
 OPERATORS = ("&&", "||", ";;", "|&", ";", "|", "&", "\n")
 MAX_DEPTH = 6
 
@@ -23,6 +23,7 @@ class Command:
     scope: tuple = ()     # one id per enclosing subshell: a `cd` inside it does not leak out
     stdin: str = ""       # heredoc, here-string or what a piped echo, printf or cat feeds it
     redirects: list = field(default_factory=list)  # files an output redirect writes
+    live_pwd: set = field(default_factory=set)  # words where the shell expands $PWD (not quoted literally)
 
 
 class _Parser:
@@ -31,6 +32,7 @@ class _Parser:
         self.scope, self.pos, self.count = scope, 0, 0
         self.commands, self.words, self.stdin = [], [], ""
         self.redirects = []
+        self.live_pwd, self.has_pwd = set(), False
         self.word, self.pending, self.skip_word, self.here_string = None, [], "", False
         self.producer, self.pipes = None, []
 
@@ -89,7 +91,7 @@ class _Parser:
         if not match or match.end() == self.pos:
             return False
         self._end_word()
-        self.skip_word = "" if re.search(r"&(?:\d+|-)$", match[0]) else match[0]
+        self.skip_word = "" if re.search(r"[<>]&(?:\d+|-)$", match[0]) else match[0]
         self.pos = match.end()
         return True
 
@@ -142,6 +144,7 @@ class _Parser:
     def _substitution(self, char):
         """`$(...)` and backticks run their content; the word keeps the raw text, which no path rule can resolve."""
         text, start = self.text, self.pos
+        self.has_pwd = self.has_pwd or text.startswith(("$PWD", "${PWD}"), start)
         if char == "`":
             end = text.find("`", start + 1)
             end = len(text) if end < 0 else end
@@ -164,6 +167,9 @@ class _Parser:
     def _end_word(self):
         if self.word is None:
             return
+        if self.has_pwd:
+            self.live_pwd.add(self.word)
+            self.has_pwd = False
         if self.here_string:
             self.stdin, self.here_string = self.word, False
         elif self.skip_word:
@@ -178,9 +184,10 @@ class _Parser:
         self._end_word()
         words, stdin, producer, redirects = self.words, self.stdin, self.producer, self.redirects
         self.words, self.stdin, self.producer, self.skip_word, self.redirects = [], "", None, "", []
+        live_pwd, self.live_pwd = self.live_pwd, set()
         if words or redirects:
             command = _unwrap(words or [":"], self.scope, stdin)
-            command.redirects = redirects
+            command.redirects, command.live_pwd = redirects, live_pwd
             for owner in self.pending:
                 owner["command"] = owner["command"] or command
             self.commands.append(command)

@@ -122,3 +122,6 @@
 - Review: one independent review (GPT-6.3 Astra, medium) of `1d55d25` returned FAIL with seven findings
   (`fsa-hook-lite-review.md`). All were reproduced and fixed with tests; the repair had no second independent review.
 - Two `phase complete` cases in `team-board.test.sh` fail, as they do on `8f57cb6`.
+- Second review (GPT-6.3 Astra, medium) of `ed756ef`: the seven findings closed, three new ones in the shell check
+  (`fsa-hook-lite-review2.md`), verdict FAIL. All three were reproduced and fixed with tests; not yet re-reviewed, so the
+  release is not accepted and not activated.

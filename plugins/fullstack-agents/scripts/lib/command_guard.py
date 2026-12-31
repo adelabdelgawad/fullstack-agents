@@ -24,9 +24,10 @@ def _sed_files(args):
     """The files `sed` rewrites: none without an in-place flag, and never its script or `-f` file."""
     plain, inplace, scripted, rest = [], False, False, iter(args)
     for arg in rest:
-        if arg.startswith("--"):
-            inplace = inplace or arg.startswith("--in-place")
-            if arg.startswith(("--expression", "--file")):
+        if arg.startswith("--") and len(arg) > 2:  # GNU sed accepts any unambiguous prefix of a long option
+            name = arg.split("=", 1)[0]
+            inplace = inplace or "--in-place".startswith(name)
+            if "--expression".startswith(name) or "--file".startswith(name):
                 scripted = True
                 if "=" not in arg:
                     next(rest, None)
@@ -76,7 +77,7 @@ def protected_refusal(command, cwd, root):
         return ""
     for part in shell_commands.parse(command):
         for target in _written(part):
-            path = re.sub(r"\$(PWD\b|\{PWD\})", lambda _: str(cwd), target)
+            path = re.sub(r"\$(PWD\b|\{PWD\})", lambda _: str(cwd), target) if target in part.live_pwd else target
             relative = os.path.relpath(os.path.join(cwd, path), root)
             if relative == ".." or relative.startswith("../"):
                 continue
