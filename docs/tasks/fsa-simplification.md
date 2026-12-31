@@ -86,7 +86,9 @@ files mistaken for output files, results without a recorded environment still ac
 recognised, and unclear policy wording. All four were fixed.
 
 A third review found the command reader still dropping two real inputs. It was removed: every file a command names is now an
-input, and the files the run itself rewrites are observed, not guessed.
+input, and the files the run itself rewrites are observed, not guessed. A fourth review closed those findings and found one more:
+quoted file names with spaces or brackets were missed. They are now read as the shell reads them, only adding candidates; the
+lead verified that fix with tests, without a fifth review.
 
 `test_task_workflow` and `test_bundle_current` have no `unittest.main()`, so running the file directly executes nothing. They
 were first counted as passed on zero tests; run through `python3 -m unittest discover` they pass (6 and 2 tests). Always check

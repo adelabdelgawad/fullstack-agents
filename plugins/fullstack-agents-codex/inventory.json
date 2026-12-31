@@ -230,7 +230,7 @@
     "scripts/lib/vendor/xterm/addon-webgl.js": "9ffa9ac3ff6d47d4e6216ed1972ca8e0b5336cef744f50ebdc3f67b0ed727cdb",
     "scripts/lib/vendor/xterm/xterm.css": "ba8e6985669488981ccf40c0cefe3aba80722cb6c92de7ad628b0bd717faf2b6",
     "scripts/lib/vendor/xterm/xterm.js": "1f991ac3b4b283ebf96e60ae23a00a52765dd3a2e46fa6fdda9f1aab032f7495",
-    "scripts/lib/verification.py": "dd3f106dac8810de62b7adbfbad80e8a0637e0f4afd95367617943eeaa29e37c",
+    "scripts/lib/verification.py": "5b5b69b30c201d36358d4e0baf608bcf48a781ea9983cebcca717e8626c881e3",
     "scripts/lib/workflow.py": "b50a8578c311a3eaffd71da453be699bdef6477022405980228e7d0483c3621c",
     "scripts/team-board": "28e59afc662d6524b21f30b7bc813cfe12c5fe6b35609f8d8da8777233d8dc93",
     "settings.json": "cad36623c35ee4cb39d21eadfa3309a7fbed943717e4f45147651c896cec4e02",

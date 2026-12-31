@@ -180,12 +180,17 @@ class TaskEvidenceTests(unittest.TestCase):
         (self.root / "fixture.json").write_text("{}")
         (self.root / "check.sh").write_text("# --outputFile\n")
         (self.root / "tracked.log").write_text("old\n")
-        git(["add", "fixture.json", "check.sh", "tracked.log"], self.root)
+        (self.root / "test data.json").write_text("{}")
+        (self.root / "(group)[id].txt").write_text("x")
+        git(["add", "."], self.root)
         git(["commit", "-qm", "files"], self.root)
         run = lambda: self.call("check", "run", "--id", "D1", "--check", "C1")
         for command, named in (("tee a.log b.log < fixture.json | cat", "fixture.json"),
                                ("grep -q -- --outputFile ./check.sh", "check.sh"),
                                ("grep -q '#' check.sh > out.log 2>&1", "check.sh"),
+                               ('cat "test data.json"', "test data.json"), ("cat test\\ data.json", "test data.json"),
+                               ('true --config="test data.json"', "test data.json"),
+                               ("cat '(group)[id].txt'", "(group)[id].txt"), ("true " + "x" * 9000 + " check.sh", "check.sh"),
                                ("true --reporter ./check.sh --junitxml r.xml", "check.sh")):
             with self.subTest(command=command):
                 spec = self.basic_spec()

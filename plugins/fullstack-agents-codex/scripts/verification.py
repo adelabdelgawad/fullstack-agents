@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import shlex
 import shutil
 import subprocess
 
@@ -27,14 +28,24 @@ def content(path):
     return digest + "+x" if os.stat(path).st_mode & 0o100 else digest
 
 
+def words(command):
+    """Every candidate name in a command: bare words, plus shell-decoded ones for quoted or escaped paths."""
+    found = set(re.findall(r"[\w./+@-]+", command))
+    try:
+        decoded = shlex.split(command)
+    except ValueError:
+        decoded = []
+    return found.union(decoded, (word.split("=", 1)[1] for word in decoded if "=" in word))
+
+
 def dependencies(root, cwd, command):
     """What a check depends on outside its declared scope: host, settings, toolchain files, and every tool or file it names."""
     found = {"host": platform.node(), **{name: variable(name) for name in VARIABLES}}
     for folder in {Path(root), Path(cwd)}:
         found.update({str(folder / name): content(folder / name) for name in TOOLCHAIN_FILES if (folder / name).is_file()})
-    for word in set(re.findall(r"[\w./+@-]+", command)):
+    for word in words(command):
         named, tool = Path(cwd) / word, None if "/" in word else shutil.which(word)
-        if named.is_file():
+        if os.path.isfile(named):
             found[str(named)] = content(named)
         elif tool:
             stat = os.stat(tool)
