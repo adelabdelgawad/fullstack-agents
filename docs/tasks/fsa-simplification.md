@@ -1,6 +1,6 @@
 # FSA simplification: what was kept, removed and checked
 
-Status: complete on branch `t3-thin`, unreleased. Owner: Adel. Retire this file when the release notes of the version that
+Status: released in 3.136.0 once its last review passes. Owner: Adel. Retire this file when the release notes of the version that
 ships it carry the summary.
 
 ## Commits and rollback points
@@ -13,6 +13,7 @@ ships it carry the summary.
 | `b47b203` | Orchestration left to T3; Codex hook trust documented | `git revert` |
 | "fix(fsa): close the review findings" | Environment and file mode bound into evidence; three lost rules restored | `git revert` |
 | "fix(fsa): tell a command's inputs from its outputs" | Repair of the second review's findings | `git revert` |
+| "fix(fsa): observe what a check writes" | Third review's findings; the command reader is gone | `git revert` |
 | UCM `19594e015`, `ebb518a76` and one wording follow-up | Table reference page and Rust safeguards in UCM's own documents | `git revert`, independent of FSA |
 
 Revert the FSA commits newest first, then rebuild the Codex edition. Every removed text is recoverable from `f5aca8b`.
@@ -82,7 +83,10 @@ concurrent work, the first-paint trace for medium work, and the policy missing f
 
 A second review, of that repair only, closed six of the eight and found two high defects, one medium and one minor in it: input
 files mistaken for output files, results without a recorded environment still accepted, only the first `tee` target
-recognised, and unclear policy wording. All four are fixed and the first three have tests. No third review was made of this last repair.
+recognised, and unclear policy wording. All four were fixed.
+
+A third review found the command reader still dropping two real inputs. It was removed: every file a command names is now an
+input, and the files the run itself rewrites are observed, not guessed.
 
 `test_task_workflow` and `test_bundle_current` have no `unittest.main()`, so running the file directly executes nothing. They
 were first counted as passed on zero tests; run through `python3 -m unittest discover` they pass (6 and 2 tests). Always check
@@ -91,5 +95,4 @@ the `Ran N tests` line.
 Each batch ran the tests that cover the files it changed; all passed: skill gate, prompt scan, prompt polish, classify and
 library hooks; the Codex listing, integration, dispatch, roles, session context, versions, policy, workflow paths and
 context budget tests; the core escalation, evidence, delivery, brief, blocker, workflow and format tests. A reference check over
-both editions found no broken link, and the generated Codex edition equals a fresh build. No whole-suite run, benchmark,
-release or installation was made.
+both editions found no broken link, and the generated Codex edition equals a fresh build. No whole-suite run or benchmark was made.

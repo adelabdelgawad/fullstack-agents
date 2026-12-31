@@ -582,7 +582,8 @@ def cmd_check_run(args, root, path):
         _validate_log_path(root, spec, log_path)
         execution_root = _execution_root(root, spec["scope"])
         cwd, command = _resolve_cwd(execution_root, check.get("cwd", ".")), check["command"]
-        environment = verification.environment(execution_root, cwd, command)
+        started = verification.dependencies(execution_root, cwd, command)
+        environment = verification.fingerprint(started)
         before = deliverable_state(root, spec, path)
         if not args.fresh and verification.reusable(root, spec, args.check, before, environment, block["runs"], args.id):
             log = spec["results"][args.check]["evidence"][0]["path"]
@@ -596,6 +597,7 @@ def cmd_check_run(args, root, path):
     timeout = args.timeout or DEFAULT_TIMEOUT
     exit_code, timed_out = _execute(command, cwd, log_path, timeout)
     raw_result, reason = _map_exit(exit_code, timed_out)
+    environment = verification.after_run(execution_root, cwd, command, started)
     with task_tracking._lock(root, path):
         path, text, items, start, end, _item, block = _load(root, path, args)
         run = block["runs"].get(run_id)

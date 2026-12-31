@@ -5,7 +5,6 @@ import importlib.util
 import io
 import json
 import os
-import re
 from pathlib import Path
 import subprocess
 import sys
@@ -177,17 +176,32 @@ class TaskEvidenceTests(unittest.TestCase):
             self.assertFalse(self.verify("D1")["ok"])
             self.assertEqual(run()["result"], "unavailable")
 
-    def test_only_files_a_command_writes_are_left_out_of_its_fingerprint(self):
-        import verification
-        for command, written in (
-                ("./a.sh > out.log 2>&1", ["out.log"]), ("printf ok | tee -a a.log b.log", ["a.log", "b.log"]),
-                ("pytest --junitxml=r.xml t.py", ["r.xml"]), ("pytest --junitxml r.xml t.py", ["r.xml"]),
-                ("vitest run --reporter ./reporter.js", []), ("run -o conf.ini --log-config=log.yml", []),
-                ("grep '>' check.sh", []), ('run --exec="x > y.sh"', []), ("grep tee check.sh", []),
-                ("echo a | tee a.log\n./check.sh", ["a.log"]), ("tee a.log && ./check.sh", ["a.log"])):
+    def test_every_file_a_command_names_is_an_input_unless_the_run_itself_writes_it(self):
+        (self.root / "fixture.json").write_text("{}")
+        (self.root / "check.sh").write_text("# --outputFile\n")
+        (self.root / "tracked.log").write_text("old\n")
+        git(["add", "fixture.json", "check.sh", "tracked.log"], self.root)
+        git(["commit", "-qm", "files"], self.root)
+        run = lambda: self.call("check", "run", "--id", "D1", "--check", "C1")
+        for command, named in (("tee a.log b.log < fixture.json | cat", "fixture.json"),
+                               ("grep -q -- --outputFile ./check.sh", "check.sh"),
+                               ("grep -q '#' check.sh > out.log 2>&1", "check.sh"),
+                               ("true --reporter ./check.sh --junitxml r.xml", "check.sh")):
             with self.subTest(command=command):
-                files = set(re.findall(r"[\w-]+\.(?:sh|log|xml|py|js|ini|yml)\b", command))
-                self.assertEqual({name for name in files if name not in verification.inputs(command)}, set(written))
+                spec = self.basic_spec()
+                spec["checks"]["C1"]["command"] = command
+                self.call("accept", "--id", "D1", "--input", self.write_json(spec), "--reason", "next command")
+                self.assertEqual(run()["result"], "pass")
+                self.assertTrue(self.verify("D1")["ok"])
+                self.assertTrue(run()["reused"])
+                with (self.root / named).open("a") as stream:
+                    stream.write(" ")
+                self.assertFalse(self.verify("D1")["ok"])
+                self.assertNotIn("reused", run())
+        spec["checks"]["C1"]["command"] = "date +%N > tracked.log"
+        self.call("accept", "--id", "D1", "--input", self.write_json(spec), "--reason", "tracked output")
+        run()
+        self.assertFalse(self.verify("D1")["ok"])
 
     def test_a_tool_result_without_an_environment_needs_a_new_run(self):
         self.accept("D1", self.basic_spec())
