@@ -3,7 +3,7 @@
 <!-- fsa:tasks:start -->
 | ID | Status | Task | Note | Owner | Activity | Active until | Parent |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| H1 | done | Hook set 32->21 Claude, 5->3 Codex, tests, one review, release prepared | release prepared, not activated |  |  |  |  |
+| H1 | done | Hook set 32->21 Claude, 5->3 Codex, tests, one review, release prepared | accepted and activated; Codex hook trust pending |  |  |  |  |
 <!-- fsa:tasks:end -->
 
 ## Task log
@@ -106,7 +106,9 @@
 
 ## Activation and rollback
 
-- State: prepared, not activated. Activation needs the owner's approval of the final report.
+- State: activated on the owner's words "run one more review of the last fix, then activate". Release
+  `3.137.0-53d16daaa683`, Claude and Codex. Codex hook trust and running-session refresh are tracked outside this file.
+- Backups of the Claude and Codex settings: `~/.local/share/fullstack-agents/activation-3.137.0`.
 - Activate: install the exported 3.137.0 release for Claude and Codex, trust the three Codex hooks in `/hooks`, then
   apply `fsa-hook-lite-ucm.patch` (UCM) and `fsa-hook-lite-assist.patch` (andalusia-assist) and merge
   `release/3.137.0` into `main`.
@@ -123,5 +125,7 @@
   (`fsa-hook-lite-review.md`). All were reproduced and fixed with tests; the repair had no second independent review.
 - Two `phase complete` cases in `team-board.test.sh` fail, as they do on `8f57cb6`.
 - Second review (GPT-6.3 Astra, medium) of `ed756ef`: the seven findings closed, three new ones in the shell check
-  (`fsa-hook-lite-review2.md`), verdict FAIL. All three were reproduced and fixed with tests; not yet re-reviewed, so the
-  release is not accepted and not activated.
+  (`fsa-hook-lite-review2.md`), verdict FAIL. All three were reproduced and fixed with tests; re-reviewed below.
+- Third review of `ed756ef..53d16da` (`fsa-hook-lite-review3.md`): PASS, two notes left as they are. `2>& 1` or
+  `2>&"1"` is read as a write to file `1`, and a literal redirect whose text equals an expanded argument is treated
+  as expanded. Both only over-refuse when the matching name is a protected path.
