@@ -103,13 +103,10 @@ A brief names the skill files its implementer must follow. The project's archite
 
 ## Tests and completion
 
-Order for one deliverable: load every named skill, finish all edits and test proofs, then lint and type check, then the
-tests, once each. An edit a gate refused is still owed: make it before any whole-project check. Select frontend tests by
-dependency (`npx vitest related --run <changed files>`, see `task-flow`); zero tests found is never a pass.
-
-Test only what this session's tasks changed: name the test file, target or filter in every command, database tests
-included. A whole suite runs only when the user asks for it (`FSA_FULL_TESTS=1` is for the user's word only). Read the
-summary and failure lines from the saved logs yourself.
+`task-flow` ("Proof and review") owns which checks run, when a pass is reused and what a re-review covers. In short:
+closest test first, wider only for a named reason, a pass stays valid until something it depends on changes, and a
+re-review covers only the repair and open findings. Name a test file, target or filter in every command. Read the summary
+and failure lines from the saved logs yourself.
 
 Done means all of: the planned tests are green against the stated known-red baseline, in logs you read; the diff was
 read, restricted to the touched paths; the authoritative document is updated if a boundary, invariant, configuration

@@ -53,18 +53,10 @@ in two stores. The steps below describe complex work; the other tiers skip what 
    into main.
    For complex work, bind original user decisions via `delivery --input` before editing.
    Follow the delivery format in [task tracking](references/task-tracking.md). Preserve IDs on resume and handoff.
-4. **Validate.** Load the needed skills and finish all edits and test proofs first, then lint and type check, then the
-   tests, once each. Review the completed deliverable and use its affected checks. Select frontend tests by dependency
-   (`npx vitest related --run <changed files>`, "Frontend test selection" in the guide); zero tests found is never a pass.
+4. **Validate** by "Proof and review" below. Run short known checks directly and save their output to a log.
    A `source-ready` unit is finished code with checks owed: run them, accept it only when they pass.
-   Run known local checks that finish in about a minute with short output directly,
-   saving their output to a log; delegating them adds avoidable startup overhead.
-   Reuse only protected matching evidence. On shared trees commission one integrated check after
-   affected writers finish. Read its log once. Never reuse a previous shared-tree run.
-   Serialize checks sharing database names, fixture state or a native build target;
-   parallelize only independent resources. Fix failures in one batch, verify once.
-   Save logs and identify their source revision. Read-only
-   investigations need source verification rather than a fabricated diff audit.
+   Serialize checks that share a database, fixtures or a native build target. A read-only investigation needs source
+   evidence, not a diff audit.
 5. **Claude audit** (complex work, or when the project requires it). Audit once per coherent deliverable after required checks
    have finished and passed. Do not audit a moving diff, each worker fragment,
    formatting-only follow-ups, or a test run whose result is still pending.
@@ -79,8 +71,8 @@ in two stores. The steps below describe complex work; the other tiers skip what 
 6. **Repair.** Read `handoff.json` and `repair-brief.md`. Reopen every cited source
    location; reject unsupported findings with evidence. Fix confirmed issues
    only within their repair scope. A new required path must be surfaced before
-   broadening the work. Revalidate and rerun the focused audit, including the
-   prior handoff as context using `--previous`. After two unsuccessful repairs, diagnose and change approach. Keep genuine blockers scoped.
+   broadening the work. Then run the affected checks and a scoped audit, passing the
+   prior handoff with `--previous`. After two unsuccessful repairs, diagnose and change approach. Keep genuine blockers scoped.
 7. **Conclude.** Import the independent PASS with `delivery --review <handoff.json>` before final done. State what changed, checks run, audit verdict, and limitations.
    An incomplete Claude audit remains incomplete. Do not claim approval from a
    worker's summary or start a deploy merely because checks passed. Bare-metal
@@ -92,6 +84,8 @@ in two stores. The steps below describe complex work; the other tiers skip what 
    authorized native development reload or development migration unless the user
    explicitly forbids reloads, migrations, or commits. Never infer permission to
    mutate production from development authorization.
+
+{{shared: Proof and review}}
 
 ## Headless Codex worker brief
 
@@ -163,8 +157,6 @@ When delegation is authorized, give independent implementation and validation wo
 
 For a program of several units, write the dependency graph once, at intake, as ledger steps: per unit its write set (files), its prerequisites (code, commit or rollout order) and the shared resources its checks use (test database lock, build directory, host limits). Then, every time a worker or check finishes, dispatch every unit whose prerequisites are met and whose write set is disjoint from every running and every uncommitted unit, up to the project's concurrency limits; never leave a ready unit queued behind an unrelated one. While a unit is blocked, write its migration, contract and brief so it starts the moment it unblocks. Commit order follows the graph, not the dispatch order: a unit whose files overlap an uncommitted unit waits for that commit. Write a brief and confirm it was saved before dispatching it, never in the same step. When the implementer cannot run the project's database tests, the brief names fixtures from test files the lead has seen pass, and the lead runs those suites as soon as the unit lands.
 
-Batch validation and one independent audit around the completed deliverable, including coupled worker changes. Do not audit each exploratory step, asset or file separately. Re-run only checks affected by repairs or new evidence. Preserve required lane gates, audit independence and authorization boundaries.
-
 If progress stalls, inspect actual worker/tool activity and the outstanding dependency, then remove the bottleneck or rebalance the work. Explain concrete completed behavior and the next deliverable; repeated planning or status updates do not count as implementation.
 
 Keep operation boundaries aligned with delivery: perform one native reload after
@@ -208,19 +200,13 @@ dependencies, active writers and shared resources. List exact files for writes. 
 every uncommitted gated file directly edited by this session. Active write claims also reserve capacity. The result is advisory. Refresh on change.
 A review needs the verification job. Batch compatible checks. Never validate a moving target.
 Pass repeated --resource NAME flags to check run for shared build and fixture locks.
-Only a trusted harness with an isolated protected checkout separate from the ledger may pass
---isolated-context FILE to check run. Declare FILE as a snapshot-relative scope input. Supply JSON with protected true and nonempty snapshot,
-toolchain, environment, schema and fixtures identities. Declare all dependencies, test inputs
-and environment names in the scope. Never self-attest protection for an ordinary worktree.
-A reuse hit returns reused true with the existing log. Verify the evidence before acceptance.
 
 Use `batch --root ROOT --file LEDGER --input FILE` for progress (updates array with id, status,
 note, owner or activity and optional top-level checkpoint). Keep decisions, blockers, approval
 quotes and done gates distinct. Report changes and pending IDs, expanding new questions.
 On resume use `recover --compact --cwd ROOT` and expand missing, stale or ambiguous records.
 Never infer approval or success from a worker event. Keep user messages separate even if they
-contain a completion notice. One independent audit per required boundary. On repair recheck
-findings and affected regressions, broadening for changed risk or scope.
+contain a completion notice.
 
 In T3 honor explicit user choices and host routing before FSA defaults. Use supported
 host delegation with a fresh task per review. Validate the target against host capabilities,

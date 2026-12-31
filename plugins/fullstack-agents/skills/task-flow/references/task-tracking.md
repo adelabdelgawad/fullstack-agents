@@ -163,13 +163,14 @@ contains the same signatures. The original failure, both logs, the baseline code
 deliverable shows as *done with baseline failures*, never as a plain pass. `timeout`, `unavailable` and `inconclusive`
 results cannot be attributed.
 
-**Freshness and its limits.** A result's code state is a content hash of the scoped files (tracked, untracked and deleted),
-the declared inputs and hashed values of the declared environment variables; each check's command, working directory and
-criteria are bound separately by its definition digest, so changing one check does not stale the others. It is
-computed only when the check starts and finishes, never re-stamped. Committing unchanged content keeps evidence current;
-another session's edit to a scoped file makes it stale. It cannot see a change made and undone during a run, anything
-outside the declared scope (build caches, toolchains, databases, services, undeclared environment), or a change in the
-moment after the gate passes. The evidence identifies what was tested; it does not guarantee the result still holds.
+**Freshness, reuse and their limits.** A result is bound to a content hash of the scoped files (tracked, untracked and
+deleted), the declared inputs, hashed values of the declared environment variables, and a digest of the check's command,
+working directory and criteria. `check run` also records the host, common tool settings, the tools and scripts the command
+names and the project's toolchain files. When all of it matches an earlier pass and its log is intact, `check run` returns
+that result as `reused`; `--fresh` runs it anyway. Age never counts, and committing unchanged content keeps evidence
+current. Repeating an unchanged check leaves an imported review valid. The record cannot see a change made and undone
+during a run, or anything undeclared (services, database rows, other environment variables, an updated `stable`
+toolchain): declare it or use `--fresh`.
 
 **Completion kinds.** `show` distinguishes `done` with evidence, with baseline failures, and *unrecorded*
 (closed without passing the gate: before L2, or carried over by `upgrade`). The kind is stamped only when the gate passes

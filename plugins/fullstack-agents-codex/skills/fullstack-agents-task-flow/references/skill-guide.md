@@ -240,7 +240,7 @@ Runtime bindings win over the historical dispatcher rules below: in the Codex-le
 the lead and native workers may run assigned checks within their actual tool permissions;
 the independent auditor only performs the bounded read-only audit. Test-suite denial below
 applies to the historical headless implementer dispatcher, not native workers. Never bypass
-an enforced tool restriction. Evidence for the current tree state is not rerun solely to change the runner; a result from an earlier state is reused only under the D6 rule in SKILL.md (protected inputs plus a matching fingerprint), never on a fingerprint alone.
+an enforced tool restriction. "Proof and review" in SKILL.md owns which checks run, when a result is reused and what a re-review covers.
 
 The implementer's completion report is not evidence. Read the git diff restricted to the paths the
 run reports as touched and review it for conformity: the brief's scope, the project's architecture
@@ -250,16 +250,9 @@ Read the summary and failure lines from the saved logs yourself. A targeted run 
 diff touched is not a green result. The implementer does not run test suites (they are denied to the implementer); it runs only the brief's
 `BUILD:` compile or type check, so test output never inflates its context.
 
-Once every unit of the deliverable has landed, run one fast compile/lint check on the integrated state before any
-test run (Rust: the project's scoped clippy, which also type-checks; a separate check only for configurations clippy did
-not exercise). Do not rerun it merely because work changed hands; rerun after a later change. A compile failure goes
-back as a repair, not into a test run. Split a test run expected to exceed ~8 minutes into target groups, each its own
-`fsa-task check` with its own log, run one after another; a group that timed out or never ran blocks completion.
-Verification then runs only the affected test targets, every touched crate/package in one invocation
-(one compile, one test-database lock wait); a whole-crate/package suite runs only on the user's request.
-Affected means the tests of the files this session's tasks changed: every command names a test file, a test target or a
-filter. The `command-guard` hook, `fsa-worker` and `fsa-task check run` refuse a whole suite; `FSA_FULL_TESTS=1` in front of
-the command lets it through and is used only when the user asked for the full suite.
+Once every unit of the deliverable has landed, run the lint and type check on the integrated state, then the tests. Split
+a test run expected to exceed ~8 minutes into target groups, each its own `fsa-task check` with its own log, run one
+after another; a group that timed out or never ran blocks completion.
 
 ### Frontend test selection
 

@@ -181,7 +181,10 @@ def packet(root, path, items, block, session):
     if data.get("confirmed"):
         payload["confirmed"] = [{**entry, "texts": {key: inbox[key]["text"] for key in entry["requests"]}}
                                 for entry in data["confirmed"]]
-    return {"delivery_digest": digest(payload), **payload}
+    # The review stays valid while code, dependencies, commands and observations do: a rerun's log and time do not count.
+    bound = {**payload, "observations": {key: seen["text"] for key, seen in observations.items()},
+             "checks": {key: {"definition": check["definition"], "state": check["state"]} for key, check in checks.items()}}
+    return {"delivery_digest": digest(bound), **payload}
 
 
 def validate_review(review, packet, session):

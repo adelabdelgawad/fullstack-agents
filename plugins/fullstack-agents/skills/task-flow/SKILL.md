@@ -66,33 +66,48 @@ still apply. Never keep the same task in two stores.
    Re-editing an opened path is free. Live worker paths belong to that run until
    it finishes. Vendored forks, migrations and ownership/lifecycle code always
    go to the implementer; scope these risks to the actual process-owning tree.
-4. Audit: read touched-path diff; check scope, architecture, lanes, wire contract
-   and UI accessibility. Reuse a passing check (decision D6) only when its
-   inputs were protected for the whole run — an isolated snapshot no other
-   writer can reach — and its recorded fingerprint matches the current inputs.
-   A shared working tree is never protected (other sessions, editors,
-   implementers writing outside ALLOWED_PATHS, shared build caches): rerun the
-   affected checks there and report "reuse unavailable: shared tree". Reading
-   the log of a check commissioned for the current state is evidence, not reuse.
-   Finish all writers and required checks before one audit of the coherent
-   deliverable. Serialize checks sharing fixture databases or native build state.
-   Finish every edit and test proof first; an edit a gate refused is still owed.
-   Run one fast compile/lint check (Rust: scoped clippy, which type-checks) on the
-   integrated state before any test, not again merely because work changed hands;
-   long test runs split into target groups (none counts as passed unless it finished);
-   then only the affected test targets, every touched crate/package in one invocation
-   and each naming a test file, target or filter for this session's tasks (a whole
-   suite only on the user's request, with `FSA_FULL_TESTS=1`; `command-guard` refuses
-   it otherwise). Frontend tests are selected by dependency, see "Frontend test selection" in the guide.
-   A `source-ready` unit is finished code with checks owed: run them, accept it only when they pass.
-   Dispatch independent units
-   while long test runs execute. A mechanical change repeated across many files is one
-   unit with `FSA_MAX_ALLOWED_PATHS` raised to the file count, never several 8-path units.
-   Mark every acceptance item with evidence. Worker findings stay
-   hypotheses until verified; confirmed repairs go back in bounded briefs.
+4. Audit: read the touched-path diff; check scope, architecture, lanes, wire contract
+   and UI accessibility, and mark every acceptance item with evidence. "Proof and review" says which checks and
+   reviews are due. A `source-ready` unit is finished code with checks owed: run them, accept it only when they pass.
+   A mechanical change repeated across many files is one unit with `FSA_MAX_ALLOWED_PATHS` raised to the file count,
+   never several 8-path units.
 5. Loop: pass raw failing lines, not entire logs. No fixed retry limit: after two failed repairs of
    one approach, establish the root cause and change the approach inside the approved scope. Record a
    blocker only when progress is genuinely prevented. Skipped surfaces never count as green.
+
+## Proof and review
+
+**Checks grow with the change and its risk.**
+
+1. Start with the closest test that fails without the change, plus one lint and type check.
+2. Add the tests that depend on the changed files: one command per runner, each naming a file, target or filter.
+   Frontend: `npx vitest related --run <changed files>`. Zero tests found is never a pass.
+3. Go wider only for a reason you can name: a shared contract or module changed, or the project, CI or the user requires
+   it. A whole suite runs only on the user's request (`FSA_FULL_TESTS=1`).
+
+Finish the edits, then lint and type check, then test. Fix all failures of one run together.
+
+**A pass stays valid until something it depends on changes:** the code and tests in its scope, its dependencies, its
+command or its environment. Age, a new owner, a commit of the same content or a review is not a reason to run it again.
+This holds for the lead, workers and reviewers, on a shared checkout too. `fsa-task check run` applies it and answers
+`reused`; without a ledger, keep the command and the hash of the touched files beside the log and compare them.
+
+- Declare the real dependencies: shared modules, lockfile, test helpers, migrations. Keep documents out of a code check's
+  scope, or a wording fix invalidates the tests.
+- Run again (`--fresh`) when the result depends on a live service, rows that already exist in a database, or timing, and
+  whenever you doubt that the scope is complete.
+- After a later change, run only the checks it affects.
+- Agree numeric tolerances with the user before the first benchmark.
+
+**Review the whole change once, then only what moved.**
+
+- Reopen every cited line before acting on a finding. Fix a small confirmed one yourself.
+- A re-review gets the earlier verdict and the diff since. It covers the unresolved findings, the repair and the
+  behaviour the repair affects, and carries over the earlier conclusions on files that did not change.
+- When no code defect remains and the open point is evidence or an acceptance criterion, supply the evidence or ask the
+  user. That needs no further full review.
+- A reviewer reads the logs; a valid check is not run again for the review.
+- An approval or final review that the user, the project or CI requires always stands.
 
 ## Briefs and scans
 
@@ -150,10 +165,10 @@ Markdown links are relocated.
 - Line 189: Visible workers (worker sessions)
 - Line 204: Watching a run
 - Line 237: Auditing
-- Line 319: Scanning wide
-- Line 349: Cost discipline
-- Line 362: Working alongside other sessions
-- Line 373: Project bindings
+- Line 312: Scanning wide
+- Line 342: Cost discipline
+- Line 355: Working alongside other sessions
+- Line 366: Project bindings
 
 ## Task tracking
 
@@ -177,13 +192,10 @@ When delegation is authorized, give independent implementation and validation wo
 
 For a program of several units, write the dependency graph once, at intake, as ledger steps: per unit its write set (files), its prerequisites (code, commit or rollout order) and the shared resources its checks use (test database lock, build directory, host limits). Then, every time a worker or check finishes, dispatch every unit whose prerequisites are met and whose write set is disjoint from every running and every uncommitted unit, up to the project's concurrency limits; never leave a ready unit queued behind an unrelated one. While a unit is blocked, write its migration, contract and brief so it starts the moment it unblocks. Commit order follows the graph, not the dispatch order: a unit whose files overlap an uncommitted unit waits for that commit. Write a brief and confirm it was saved before dispatching it, never in the same step. When the implementer cannot run the project's database tests, the brief names fixtures from test files the lead has seen pass, and the lead runs those suites as soon as the unit lands.
 
-Batch validation and one independent audit around the completed deliverable, including coupled worker changes. Do not audit each exploratory step, asset or file separately. Re-run only checks affected by repairs or new evidence. Preserve required lane gates, audit independence and authorization boundaries.
-
 If progress stalls, inspect actual worker/tool activity and the outstanding dependency, then remove the bottleneck or rebalance the work. Explain concrete completed behavior and the next deliverable; repeated planning or status updates do not count as implementation.
 
 Audit completed evidence, not moving worker fragments or pending test runs.
-After repairs, rerun only affected checks and the scoped audit. Reuse loaded
-skills, the cached scan and existing plan across status questions and continuations.
+Reuse loaded skills, the cached scan and existing plan across status questions and continuations.
 Reload native services once per integrated batch after required checks pass;
 account for automatic watchers before concurrent edits. Keep task registration
 bound to the session cwd when operating on a second repository.
@@ -232,19 +244,13 @@ dependencies, active writers and shared resources. List exact files for writes. 
 every uncommitted gated file directly edited by this session. Active write claims also reserve capacity. The result is advisory. Refresh on change.
 A review needs the verification job. Batch compatible checks. Never validate a moving target.
 Pass repeated --resource NAME flags to check run for shared build and fixture locks.
-Only a trusted harness with an isolated protected checkout separate from the ledger may pass
---isolated-context FILE to check run. Declare FILE as a snapshot-relative scope input. Supply JSON with protected true and nonempty snapshot,
-toolchain, environment, schema and fixtures identities. Declare all dependencies, test inputs
-and environment names in the scope. Never self-attest protection for an ordinary worktree.
-A reuse hit returns reused true with the existing log. Verify the evidence before acceptance.
 
 Use `batch --root ROOT --file LEDGER --input FILE` for progress (updates array with id, status,
 note, owner or activity and optional top-level checkpoint). Keep decisions, blockers, approval
 quotes and done gates distinct. Report changes and pending IDs, expanding new questions.
 On resume use `recover --compact --cwd ROOT` and expand missing, stale or ambiguous records.
 Never infer approval or success from a worker event. Keep user messages separate even if they
-contain a completion notice. One independent audit per required boundary. On repair recheck
-findings and affected regressions, broadening for changed risk or scope.
+contain a completion notice.
 
 In T3 honor explicit user choices and host routing before FSA defaults. Use supported
 host delegation with a fresh task per review. Validate the target against host capabilities,

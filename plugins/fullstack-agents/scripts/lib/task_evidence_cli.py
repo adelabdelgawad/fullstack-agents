@@ -65,7 +65,7 @@ def add_arguments(command, sub):
         run.add_argument("--id", required=True)
         run.add_argument("--check", required=True)
         run.add_argument("--log")
-        run.add_argument("--isolated-context")
+        run.add_argument("--fresh", action="store_true", help="run again even when an earlier pass is reusable")
         run.add_argument("--resource", action="append", default=[])
         run.add_argument("--timeout", type=int, default=task_evidence.DEFAULT_TIMEOUT)
         attribute = checks.add_parser("attribute")

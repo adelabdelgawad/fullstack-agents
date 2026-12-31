@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 BASE = Path(__file__).resolve().parents[2] / "plugins"
@@ -56,9 +57,9 @@ class Delivery(unittest.TestCase):
         return self.call(sys.executable, CLAUDE / "fsa-task", name, "--root", self.root,
                          "--file", "task.md", "--session", "lead", *args, **opts)
 
-    def check(self):
+    def check(self, *args):
         self.call(sys.executable, CODEX / "tasks.py", "check", "run", "--root", self.root, "--file",
-                  "task.md", "--id", "M5", "--check", "C1", "--log", self.root / "run.log")
+                  "task.md", "--id", "M5", "--check", "C1", "--log", self.root / "run.log", *args)
 
     def phases(self, error=None):
         self.call(sys.executable, CLAUDE / "team-board", "--session", "lead", "--board", self.root / "board",
@@ -161,6 +162,15 @@ class Delivery(unittest.TestCase):
         (self.root / "run.log").write_text("unit tests passed")
         self.phases("evidence missing or altered")
         self.stops("Task complete")
+
+    def test_rerunning_an_unchanged_check_keeps_the_review_valid(self):
+        self.check()
+        before = json.loads(self.task("delivery"))
+        time.sleep(1.1)
+        self.check("--fresh")
+        after = json.loads(self.task("delivery"))
+        self.assertNotEqual([c["run"] for c in before["checks"].values()], [c["run"] for c in after["checks"].values()])
+        self.assertEqual(before["delivery_digest"], after["delivery_digest"])
 
     def say(self, session, text):
         self.call(sys.executable, CODEX / "hook.py", "prompt",

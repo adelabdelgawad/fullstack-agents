@@ -123,53 +123,40 @@ class TaskEvidenceTests(unittest.TestCase):
         git(["worktree", "add", "-qb", "feature", str(worktree)], self.root)
         return worktree
 
-    def test_protected_reuse_checks_manifest_log_and_reverted_inputs(self):
-        tree = self.linked_worktree()
-        self.accept("D1", self.basic_spec(scope={"worktree": str(tree), "inputs": ["README.md", "context.json"],
-                                                  "dependencies": ["lib/"], "env": ["FSA_TEST_FLAVOR"]}))
-        ctx = dict(snapshot="s1", protected=True, environment="linux", schema="empty",
-                   toolchain="python", fixtures="v1")
+    def test_a_pass_is_reused_until_something_it_depends_on_changes(self):
+        script = self.root / "check.sh"
+        script.write_text("exit 0\n")
+        spec = self.basic_spec(scope={"inputs": ["README.md"], "dependencies": ["lib/"], "env": ["FSA_TEST_FLAVOR"]})
+        spec["checks"]["C1"]["command"] = "sh check.sh"
+        self.accept("D1", spec)
 
-        def check():
-            manifest = tree / "context.json"
-            if not manifest.exists() or manifest.read_text() != json.dumps(ctx):
-                manifest.write_text(json.dumps(ctx))
-            return self.call("check", "run", "--id", "D1", "--check", "C1",
-                             "--resource", "fixture", "--isolated-context", "context.json")
+        def reused(*args):
+            return bool(self.call("check", "run", "--id", "D1", "--check", "C1", *args).get("reused"))
 
-        first = check()
-        self.assertTrue(check()["reused"])
-        Path(first["log"]).write_text("tampered")
-        self.assertNotIn("reused", check())
-        for name in ("toolchain", "environment", "schema", "fixtures", "snapshot"):
-            ctx[name] += "2"
-            (tree / "context.json").write_text(json.dumps(ctx))
-            self.assertFalse(self.verify("D1")["ok"])
-            self.assertNotIn("reused", check())
-            self.assertTrue(check()["reused"])
-        for name in ("src/app.py", "lib/helper.py", "README.md"):
-            path = tree / name
-            original = path.read_bytes()
-            path.write_bytes(b"drift")
-            path.write_bytes(original)
-            self.assertNotIn("reused", check())
-        with patch.dict(os.environ, FSA_TEST_FLAVOR="different"):
-            self.assertNotIn("reused", check())
+        self.assertFalse(reused())
+        self.assertTrue(reused())
+        self.assertFalse(reused("--fresh"))
+        for name in ("src/app.py", "lib/helper.py", "README.md", "check.sh", ".python-version"):
+            with self.subTest(changed=name):
+                (self.root / name).write_text("exit 0 # changed\n")
+                self.assertFalse(reused())
+                self.assertTrue(reused())
+        for name in ("FSA_TEST_FLAVOR", "DATABASE_URL"):
+            with self.subTest(changed=name), patch.dict(os.environ, {name: "different"}):
+                self.assertFalse(reused())
+            self.assertFalse(reused())
+        log = self.call("check", "run", "--id", "D1", "--check", "C1")["log"]
+        Path(log).write_text("tampered")
+        self.assertFalse(reused())
+        (self.root / "unrelated.md").write_text("notes")
+        self.assertTrue(reused())
 
-    def test_shared_tree_and_failed_check_are_never_reused(self):
-        ctx = self.write_json(dict(snapshot="s1", protected=True, environment="linux", schema="none",
-                                   toolchain="python", fixtures="v1"))
-        self.accept("D1", self.basic_spec(scope={"inputs": ["README.md"]}))
-        args = ("run", "--id", "D1", "--check", "C1", "--isolated-context", ctx)
-        self.assertIn("protected checkout", self.call("check", *args, fails=True))
-        tree = self.linked_worktree()
-        spec = self.basic_spec(scope={"worktree": str(tree), "inputs": ["README.md", "context.json"]})
-        (tree / "context.json").write_bytes(Path(ctx).read_bytes())
-        args = (*args[:-1], "context.json")
+    def test_a_failed_check_is_never_reused(self):
+        spec = self.basic_spec()
         spec["checks"]["C1"]["command"] = "false"
-        self.accept("D1", spec, reason="test failure")
+        self.accept("D1", spec)
         for _ in range(2):
-            result = self.call("check", *args)
+            result = self.run_check("D1", "C1")
             self.assertNotIn("reused", result)
             self.assertEqual(result["result"], "fail")
 
@@ -918,6 +905,7 @@ class TaskEvidenceTests(unittest.TestCase):
             with contextlib.redirect_stdout(output):
                 self.assertEqual(tasks.main(argv), 0)
             self.assertEqual(json.loads(output.getvalue())["result"], "pass")
+        self.assertTrue(json.loads(output.getvalue())["reused"])
 
 
 if __name__ == "__main__":

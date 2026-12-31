@@ -92,6 +92,12 @@ def adapt(text, skill_names):
     return text
 
 
+def shared_section(name, title):
+    """One section of the Claude skill, so an override never carries its own copy."""
+    text = (SOURCE / "skills" / name / "SKILL.md").read_text()
+    return re.search(rf"^## {re.escape(title)}\n.*?(?=^## |\Z)", text, re.S | re.M)[0].rstrip()
+
+
 def write(path, content):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(content)
@@ -145,7 +151,8 @@ def render(output):
             if path.name == "SKILL.md":
                 override = ADAPTER / "skills" / name / "SKILL.md"
                 if override.exists():
-                    body = override.read_text()
+                    body = re.sub(r"\{\{shared: (.+)\}\}", lambda m: adapt(shared_section(name, m[1]), skill_names),
+                                  override.read_text())
                     if name == "team-coordination":
                         body = body.rstrip() + "\n\n" + BARE_METAL_COORDINATION
                     path.write_text(body)

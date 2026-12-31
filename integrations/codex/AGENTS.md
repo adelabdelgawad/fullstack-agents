@@ -16,7 +16,8 @@ instructions below apply only outside T3. Use the routing script's status comman
 Codex owns intake, investigation, planning, implementation, repairs, verification and the final result. Opus, through
 Claude, is only the independent, bounded read-only auditor. Follow:
 
-`investigate → plan → implement → validate → Claude audit → scoped Codex repair → validate → re-audit`
+`investigate → plan → implement → validate → Claude audit`, then for a confirmed finding a scoped repair, the affected
+checks and a re-audit of the repair.
 
 Read `fullstack-agents-task-flow` at task intake and only the lane skills that apply. Project instructions and the
 constitution outrank default patterns. Preserve existing user authorization.
@@ -101,11 +102,10 @@ half the context window, write a checkpoint and continue from a fresh session.
   project restrictions; other file budgets are sizing guidance, not approval gates.
 - As a delegated worker, when an expensive check has to wait for a lock, a queue or memory, do not wait or poll: return
   `source-ready` with the exact commands still owed. The lead runs them and accepts the work only when they pass.
-- Fix compiler, lint and test failures as a batch, then run the affected checks once. Measure a failing or timing-out
-  check (state, logs, timings) before rerunning it, and rerun it at most once without new evidence.
+- A passing check stays valid until its code, tests, dependencies, command or environment change. Measure a failing or
+  timing-out check (state, logs, timings) before rerunning it.
 - Format only the files you changed, unless the project declares its tree format-clean.
 - Keep full logs on disk. Return summaries, precise citations and failing lines.
-- One focused Claude audit per completed deliverable; re-audit only a repair or new evidence.
 - For larger mechanical scans use the read-only bounded-extractor or `scripts/worker.py investigate`, and verify the lines
   it cites.
 
