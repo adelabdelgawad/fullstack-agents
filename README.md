@@ -1,152 +1,31 @@
 # Fullstack Agents
 
-A Claude Code plugin that makes the AI work like a careful senior engineer: **one lead takes
-responsibility for every task and follows a fixed workflow**. It is built for web apps with Python
-(FastAPI) or Rust (Axum) backends and a Next.js frontend. The rules are not just advice — **the
-plugin blocks the AI when it tries to skip a step**. And it is **cheap to run**: expensive thinking
-goes only where it is needed.
+A plugin for Claude Code that makes the AI work like a careful senior engineer. **One lead owns every
+task**: it finds the cause, plans, checks the work and gives the answer. It is built for web apps with
+Python (FastAPI) or Rust (Axum) backends and a Next.js frontend, and hooks enforce the most important
+rules instead of only describing them.
 
-```bash
+## Install
+
+You need Claude Code, Python 3.11 or newer, Git and Bash. Inside Claude Code, run:
+
+```text
 /plugin marketplace add https://github.com/adelabdelgawad/fullstack-agents
 /plugin install fullstack-agents
 ```
 
-There is also a version for Codex: see [Codex setup](docs/codex.md).
+Start a new session after installing or updating. To update later, run these in a terminal:
 
-## The rules
-
-1. **One lead is responsible.** The lead finds the cause, makes the plan, checks the work and gives
-   the answer. It can hand out work, but never the thinking or the final decision.
-2. **Helpers give facts, not answers.** The lead checks every claim against the real code before it
-   acts. Test results count only after the lead reads them itself.
-3. **Cheapest tool first.** A plain search comes before any AI. Helpers are asked for facts, never
-   for opinions.
-4. **Know-how before code.** For each request, the plugin picks the right guides. The AI cannot
-   edit code until it has read them. Python, Rust and frontend rules never mix.
-5. **Plan, build, check.** Small changes the lead makes itself. Bigger ones go to a helper with a
-   strict written job. The lead reviews the whole change once, after the tests pass. If a fix fails
-   twice, it stops and reports.
-6. **Your project's rules win.** Each project can set its own rules, and they always come first.
-7. **Safe with other sessions.** Several AI sessions can share one project without stepping on
-   each other. If you say "do not deploy", nothing deploys until you say so.
-
-## The workflow
-
-| Path | When | What happens |
-|------|------|--------------|
-| **Short** | Questions, research, small safe fixes | Read the right guide, fix, check, review the change |
-| **Full** | Bigger work, risky files, database changes, releases | Written plan (reviewed when risky), task list, helpers working in parallel, full test run, one final review |
-
-## Helpers
-
-The lead hands out **work, never the thinking**. Each helper gets a narrow job and returns a short
-list of facts. The lead checks those facts before it uses them.
-
-```text
-Lead (strongest model) ── finds the cause · plans · reviews · decides
- │
- ├─ fact finder    (smallest model)  reads given files    → short list of facts
- ├─ web researcher (mid model)       public docs only     → facts with links
- ├─ test runner    (mid model)       runs the tests       → full results saved for the lead
- ├─ reviewer       (mid model)       security · UX · code · plan → list of problems
- └─ implementer    (mid model, or Codex / Grok on request)
-                                     strict job, allowed files only → the code change
- │
- └─► Lead checks every fact, reads the change and the test results, then decides
+```bash
+claude plugin marketplace update fullstack-agents
+claude plugin update fullstack-agents@fullstack-agents
 ```
 
-- **A clear job**: each implementer gets the goal, the plan, the exact files it may touch, and the
-  checks that prove it is done.
-- **A fence**: the implementer cannot change files outside its list. The lead does not touch those
-  files while the implementer works.
-- **In parallel**: jobs that touch different files run at the same time.
-- **No blind trust**: "finished" is not "accepted". The lead reviews every change. After two failed
-  fixes it stops and reports.
-- **Code review on demand**: `/review` runs four review agents — quality, patterns, performance and
-  security.
-- **Watch live**: in T3 every helper is its own thread. In a terminal, say "use herdr" to see each helper work in its
-  own window.
-
-More: [Agents](docs/agents.md).
-
-## Long tasks do not lose their way
-
-AI conversations get slow and forgetful when they grow too long. Before that happens, the plugin
-hands the task to a fresh conversation with nothing lost.
-
-```text
- conversation gets too long  ──►  lead saves progress     ──►  short hand-over note
-                                  (task list + evidence)       goal · done · next step
-                                                                        │
- fresh conversation loads the note  ◄──  you approve (or it is approved for you)
- → same task list, same checks, continues where it stopped
-```
-
-- **At the right moment**: after a big investigation, it can hand over as soon as the plan is
-  ready, so the building starts with a clean slate.
-- **Never mid-job**: it waits until no helper or test is still running.
-- **Your instructions carry over**: a "do not deploy" stays in force in the new conversation.
-- **Survives restarts**: after a restart or a shortened conversation, the task list comes back.
-
-## A task list you can see
-
-Bigger tasks keep a written task list, one line per piece of work. It moves to the new conversation at a
-hand-over, and **the AI cannot just stop while items are still open** — it must finish them or say what it is
-waiting for. Smaller tasks use the task list built into Claude Code or Codex.
-
-## It saves money
-
-Every step re-reads the whole conversation, so the plugin keeps the conversation small and gives
-each job to the cheapest model that can do it.
-
-| How | Result |
-|-----|--------|
-| **Guides load in small pieces** | Only a short summary loads first; details load when needed. The ten largest guides load **83% less text** at the start |
-| **The right model for each job** | The strongest model only thinks and decides; fact finding, tests, reviews and coding go to cheaper models |
-| **Search before AI** | Plain search tools answer what they can; helpers return short lists, not whole files |
-| **Short path by default** | Small jobs skip the paperwork |
-| **Only what matters** | Long files and test logs stay on disk; only the important lines enter the conversation |
-| **Fresh start before overload** | Long tasks move to a clean conversation instead of an overloaded one |
-
-More: [Token efficiency](docs/token-efficiency.md).
-
-## The rules are enforced
-
-| The plugin stops the AI from... |
-|---------------------------------|
-| Editing code before it read the right guides |
-| Changing more files by hand than the project allows, or touching off-limit files |
-| Editing files a helper is still working on |
-| Reading huge files whole, or sending a helper out without a clear list of files and questions |
-| Leaving style errors behind (Python and Rust code is checked after every edit) |
-| Stopping while the task list still has open items |
-| Deploying after you said "do not deploy", or while another session is deploying |
-| Running out of room in a long conversation without saving its progress |
-
-## Safe for teams
-
-- A **shared board** shows which session works on what. Sessions take turns for releases, restarts
-  and database changes, and a deploy is blocked while another session is deploying.
-- Each session works on **its own copy of the code**, or follows the project's own branch rules.
-- A project can write down its **main principles** in one short file (a "constitution"); the plugin
-  checks work against it.
-
-### On Windows
-
-The task list, team board and file locks also run on native Windows (Python 3.11 or newer). Linux needs nothing
-extra; Windows needs one package to read running processes:
-
-```powershell
-python -m pip install psutil      # required: session and process discovery
-```
-
-Hooks and dispatch scripts run
-in Git Bash, which Claude Code on Windows already requires. Windows support is new and has not yet been tested
-on a real Windows machine; please report anything that breaks.
+There is also a separate edition in which Codex is the lead: see [Codex setup](docs/codex.md).
 
 ## Try it
 
-Open a project and ask in plain words:
+Open a project and ask in plain words, in English or Arabic:
 
 ```text
 add a "deleted" flag to products and hide deleted products from the list
@@ -154,21 +33,167 @@ the campaigns page takes 4 seconds to open, find out why
 /review security src/api/
 ```
 
+## How it works
+
+1. **One lead is responsible.** It can hand out work, but never the thinking or the final decision.
+2. **Helpers give facts, not answers.** The lead checks each fact against the real code before using it,
+   and reads test results itself.
+3. **Cheapest tool first.** A plain search comes before any AI helper.
+4. **Know-how before code.** Each request is matched to the right guides, and code edits are refused
+   until those guides are read.
+5. **Your rules win.** Your instruction comes first, then the project's `CLAUDE.md` and `AGENTS.md`,
+   then this plugin.
+
+The lead sizes each task and uses only the steps it needs:
+
+| Size | When | What happens |
+|------|------|--------------|
+| **Simple** | Questions, lookups, reports, document edits | Answer from evidence, no paperwork |
+| **Medium** | One small change with no risky files | One-line plan, direct edit, focused tests, the lead reviews its own change |
+| **Complex** | Several parts, risky files, database changes, production work | Written plan, saved task list, helpers for separate parts, independent review |
+
+Only tests related to the change are run. A command that runs a whole test suite is refused unless you
+ask for it. If a fix fails twice, the lead goes back to the root cause and changes the approach.
+
+## Helpers
+
+| Helper | Job |
+|--------|-----|
+| Fact finder | Reads a given list of files and returns a table of facts |
+| Web researcher | Reads public web sources only and returns facts with links |
+| Test runner | Runs exact commands and saves the full logs |
+| Diff reviewer | Reviews one change or plan for security, UX, code or plan problems |
+| Implementer | Writes code from a strict brief that lists the files it may change |
+
+- Outside T3 Code, the implementer is Codex by default, which needs the Codex CLI. To use Claude
+  instead, run `/fullstack-agents:implementer claude`.
+- `/fullstack-agents:review` checks quality, security, performance or project patterns.
+
+More: [Agents](docs/agents.md) · [Commands](docs/commands.md)
+
+## Hard investigations
+
+Some problems need more than a quick look: the problem came back, it hurts real users, the numbers say
+everything is fine, a fix did not hold, or you disagree with an earlier conclusion. The lead then
+follows a stricter procedure:
+
+- It checks earlier reports and fixes, and treats old conclusions as claims to test.
+- It follows the whole path from the source to the person affected.
+- It asks whether each number would really change if the problem were real. Healthy metrics alone cannot
+  close the case.
+- If an earlier conclusion failed, a fresh helper investigates without being told that conclusion.
+- It ends with one of five clear outcomes and says what was not measured.
+
+## Holds and approvals
+
+Say "don't deploy" or `متنشرش`, and the lead records a deploy hold in your own words. Holds, pauses and
+approvals are read in English, formal Arabic, Egyptian Arabic and mixed text.
+
+- **Only you can end a hold**, with one plain message such as `deploy now` or `انشر الآن`.
+- A question, a condition, a quotation or "someone told me to" never ends it.
+- The check is strict on purpose. An unusual go-ahead is refused, and the lead asks for one plain line.
+- An Arabic message that may restrict a release but is not clearly understood is passed to the lead to
+  judge. That warning does not block a deploy by itself.
+
+**To block deploy commands, the project must name them** with `deploy_regex` (see
+[Project settings](#project-settings)). Without it, the hold is recorded but no command is stopped. In
+the Codex edition, hooks do not detect a hold or block a deploy.
+
+## What the hooks enforce
+
+| Always on | After you add project settings |
+|-----------|--------------------------------|
+| Read the right guides before editing code | Limit how many files the lead edits by hand |
+| Refuse whole test suites you did not ask for | Send risky files to an implementer |
+| Fix Python lint errors after each edit, and format Rust files | Stop unranged dumps of source files into the conversation |
+| Keep the lead away from files a running implementer owns | Require a file list and a report format for scans |
+| Warn before commands that destroy data | Block deploys during a hold, or while another session deploys |
+
+Outside T3 Code, a hook also stops the lead from ending its turn while saved tasks are still open and
+nothing explains the wait.
+
+These hooks guard against mistakes. They are not a security boundary.
+
+## Long tasks
+
+Bigger tasks keep a saved task list with evidence, so work continues after a restart or a shortened
+conversation. Outside T3 Code, the lead can also hand a long task to a fresh conversation: it saves its
+progress, you approve a short note, and the new conversation continues from there. A deploy hold stays
+active across the handover.
+
+A question for you pauses only the task it belongs to. Independent work continues.
+
+## With T3 Code
+
+In T3 Code, T3 starts the helpers and controls waiting, context and handovers. The plugin keeps the
+engineering rules, holds, evidence and reviews. When you have not chosen a model, a routing table
+suggests one per kind of task. Type `fsa status` in the chat to see it, or change it:
+
+```text
+fsa set session test sonnet
+fsa set project code astra
+fsa reset session test
+```
+
+## Project settings
+
+Everything works without settings. To turn on the extra checks, add `.claude/fsa-team.conf` to the
+project:
+
+```ini
+edit_budget=5
+gated_extensions=py rs ts tsx
+carve_outs=*migrations/* services/payments/*
+read_range_max=200
+scan_gate=on
+deploy_regex=scripts/deploy\.sh|docker compose .* up
+```
+
+| Setting | Meaning |
+|---------|---------|
+| `edit_budget` | How many code files the lead may edit by hand per change |
+| `gated_extensions` | Which file types those limits cover |
+| `carve_outs` | Risky paths the lead must not edit by hand |
+| `read_range_max` | The longest source range a shell command may print, in lines |
+| `scan_gate` | Require a file list and a report format for delegated scans |
+| `deploy_regex` | Which commands count as a deploy |
+
+`test_scope=off` allows whole test suites. `destructive_guard=block` refuses destructive commands
+instead of only warning.
+
 ## What it knows
 
-| Area | Tools |
-|------|-------|
-| Python | FastAPI, SQLAlchemy, Pydantic, Celery |
-| Rust | Axum, SQLx, Tokio |
-| Frontend | Next.js, React, TanStack Table, Tailwind |
-| Servers | Docker, PostgreSQL, Redis, Nginx |
+| Area | Topics |
+|------|--------|
+| Python | FastAPI, SQLAlchemy, Pydantic, Celery, scheduled jobs, WebSockets |
+| Rust | Axum, SQLx, Tokio, service structure, testing |
+| Frontend | Next.js, React, data tables, data fetching |
+| Servers and data | Docker, Nginx, PostgreSQL, safe changes to live data |
+| Other | Debugging, call audio in the browser, moving an app to another framework, disk cleanup |
 
-Plus debugging, moving an app to a new framework, safe changes to live data and browser call audio —
-33 guides in all: [full list](docs/skills.md).
+There are 34 guides: [full list](docs/skills.md). They load in small pieces to save tokens:
+[token efficiency](docs/token-efficiency.md).
+
+## Several sessions on one project
+
+A shared board shows which session works on what. Sessions take turns for deploys, restarts and
+database changes. A project can also write its main principles in one short file, a "constitution",
+that the lead checks work against.
+
+## Windows
+
+The hooks and scripts run in Git Bash. Install one extra package so the plugin can see running
+processes:
+
+```powershell
+python -m pip install psutil
+```
+
+Windows support has not been tested on a real Windows machine yet. Please report anything that breaks.
 
 ## More
 
 [Getting started](docs/getting-started.md) · [Agents](docs/agents.md) · [Commands](docs/commands.md) ·
-[Skills](docs/skills.md) · [Token efficiency](docs/token-efficiency.md)
+[Skills](docs/skills.md) · [Codex edition](docs/codex.md) · [Release notes](docs/releases)
 
 Author: [Adel Abdelgawad](https://github.com/adelabdelgawad) · License: MIT
