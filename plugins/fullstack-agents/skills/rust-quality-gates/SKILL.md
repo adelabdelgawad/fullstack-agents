@@ -17,8 +17,7 @@ generic forms only where the project names nothing.
 | Lint + compile | `cargo clippy -p <touched crates> --all-targets -- -D warnings` (plus the project's required env/features, e.g. `SQLX_OFFLINE=true`) | clippy performs the full type-check, so no separate `cargo check` for the same configuration |
 | Other configurations | one extra `cargo check` per configuration clippy did not exercise (another feature set, `--no-default-features`, another target or profile, live SQLx validation) | list them in the project binding; skip when there are none |
 
-The implementer runs the lint + compile gate before returning. The lead runs it **once on the integrated state** (after
-all units of the deliverable landed), not again merely because work changed hands; rerun only after a later change.
+Run the lint + compile gate once on the finished change. `task-flow` ("Proof") says when a result is reused.
 
 ## Tests (through the project's runner)
 
@@ -26,8 +25,8 @@ all units of the deliverable landed), not again merely because work changed hand
   disposable database, fixtures, a test container). Never against a production database, a production
   `DATABASE_URL`, or shared live services, during development or release. If the runner cannot prove isolation, do not
   run the tests: report the gap.
-- Affected test targets only, every touched crate in one invocation (`-p a -p b --test x --test y`): one compile and
-  one test-database lock wait. A whole-crate run only on the user's request.
+- Put the affected targets of every touched crate in one invocation (`-p a -p b --test x --test y`): one compile and
+  one test-database lock wait.
 - Split a run expected to exceed ~8 minutes into target groups, each its own command with its own log, run one after
   another (never two Cargo jobs on one build directory at once). A group that timed out or did not run is not a pass;
   report which groups completed.
@@ -37,7 +36,6 @@ all units of the deliverable landed), not again merely because work changed hand
   target as the cause and propose a per-worktree one. `Blocking waiting for file lock on build directory` means a peer
   holds it: report that time as waiting, not build time. `cargo clean -p` on a shared target is a shared-cache clean
   (team-coordination).
-- Add tests at the cheapest layer that proves the behaviour (see rust-testing). There is no coverage percentage gate.
 
 ## Release only
 
@@ -49,7 +47,7 @@ only with isolated test infrastructure as above.
 - Warnings are errors; no `#[allow(...)]` in crate/app code: fix the root cause (generated code in its own module is the
   only exception).
 - Destructive migrations (`DROP`, `TRUNCATE`) are marked `-- @destructive` with a rollback plan, or rewritten.
-- Fix all errors from one gate before rerunning it (batch-error-resolution), in the order fmt → clippy → tests.
+- Fix all errors from one gate before rerunning it in the order fmt → clippy → tests.
 - No hook runs these gates for you: the plugin's edit hook formats changed Rust files only where the project allows it.
 
 ## Remediation

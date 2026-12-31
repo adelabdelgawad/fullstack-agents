@@ -7,7 +7,7 @@ building or redesigning a page:
    admin overview, a settings form, a list). Read its component tree and copy its structure: page
    header, sections, cards, spacing, empty and loading states.
 2. **Reuse the app's components.** Filters, selects, date ranges, tables, tabs, badges, dialogs and
-   charts come from the project's shared components (`codebase-scanning` finds them). A native
+   charts come from the project's shared components. A native
    `<select>`, a hand-rolled table or a new chart library is a defect unless no shared one exists.
 3. **Group, don't stack.** A settings or overview page has titled sections or cards per topic, the
    primary numbers first (stat tiles, then charts, then the detail table), and actions next to what

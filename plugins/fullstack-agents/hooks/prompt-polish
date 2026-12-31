@@ -7,7 +7,6 @@
 #     wording ("the attached", "similar to", "clean up", "better" ...);
 #   - never: questions, research, control replies ("continue", "yes"), notifications, prompts that are already a
 #     structured spec (two or more Goal/Context/Requirements/Constraints/... headings), precise requests.
-# The full directive goes in once per session; later qualifying prompts get a one-line reminder.
 set -uo pipefail
 
 source "$(dirname "$0")/lib.sh"
@@ -18,37 +17,5 @@ case "$HOOK_INPUT" in *"SYSTEM NOTIFICATION - NOT USER INPUT"*|*"<task-notificat
 mapfile -t ROUTE < <(printf '%s' "$HOOK_INPUT" | python3 -I "$(dirname "$0")/../scripts/lib/route.py" classify --lines 2>/dev/null)
 [ "${#ROUTE[@]}" -ge 7 ] || exit 0
 [ "${ROUTE[4]}" = "1" ] || exit 0
-session_id="${ROUTE[5]}"
-
-polished_flag=""
-[ -n "$session_id" ] && polished_flag="$(state_dir)/polished-${session_id}"
-
-if [ -n "$polished_flag" ] && [ -f "$polished_flag" ]; then
-    printf '[fullstack-agents] Refine the request before acting (prompt-polish): clarify intent, scope, and success criteria; ask up to 3 questions only if genuinely ambiguous; pass the refined spec — not the raw prompt — to any worker subagents.\n'
-    exit 0
-fi
-[ -n "$polished_flag" ] && touch "$polished_flag"
-
-cat <<'CONTEXT'
-[fullstack-agents] PROMPT POLISH — before acting on the request below, refine it
-into a precise internal spec (skill: fullstack-agents:prompt-polish):
-
-  1. Intent — one sentence: the outcome the user wants.
-  2. Scope — exact files / layers / pages / entities in and out of scope. State
-     breadth explicitly; do not silently generalize "this" to "all".
-  3. Success criteria — how correct-and-done is judged (behavior, tests, contract
-     parity, lint/typecheck).
-  4. Constraints — patterns to follow, what not to touch, the constitution if any.
-  5. Output & action — the deliverable's form, and whether to make changes or only
-     advise (use a direct verb when action is wanted).
-
-Scale to the request: pass trivial or already-clear prompts through unchanged;
-fully refine vague or large ones. If a point that changes the outcome is genuinely
-ambiguous, ask up to 3 focused questions first; otherwise state your interpretation
-in one line and proceed. When delegating, give each worker the refined spec for the
-unit it owns. A large, repetitive request (e.g. a change across many pages) should
-goes through task-flow: split it into tracked units, confirm concurrency with
-the user, and audit each unit.
-CONTEXT
-
+printf '[fullstack-agents] Settle outcome, scope and success criteria before acting; ask at most 3 questions, only if the answer changes the outcome. Workers get the clarified task, not the raw prompt.\n'
 exit 0

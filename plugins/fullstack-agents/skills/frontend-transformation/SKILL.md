@@ -14,21 +14,6 @@ Transform an existing frontend application into the target framework
 This is **NOT** a redesign, modernization, refactor, or reimplementation. It is
 a **framework migration only**. Replicate exactly what already exists.
 
-**This skill is RIGID.** The investigation phase runs before any code is
-written, and the completion criteria are non-negotiable.
-
-## When to Use This Skill
-
-Use this skill when asked to:
-- Port / migrate / convert a React app to Next.js (or another target framework)
-- Move from React Router to the Next.js App Router while keeping the UI identical
-- Move a Next.js frontend to Leptos (Rust/WASM) page by page
-- "Transform", "recreate", or "rebuild in framework X" an existing frontend
-- Reproduce an existing UI 1:1 in a new stack
-
-Do **not** use it for building new pages from scratch (use `nextjs` or
-`data-table`) or for backend work (use `backend-migration-from-frontend`).
-
 ## How This Fits the Plugin
 
 - **Language lane:** FRONTEND. The target patterns (server components, App
@@ -37,11 +22,7 @@ Do **not** use it for building new pages from scratch (use `nextjs` or
   idioms while this skill governs *fidelity to the source*.
 - **Leptos target:** read [references/leptos.md](references/leptos.md) before the inventory; the
   Rust lane skills then govern the target code.
-- **Scan first:** run `codebase-scanning` on BOTH the source and target projects
-  before generating, so the migration matches the target project's conventions.
-- **Senior-engineer discipline still applies** to the code you write in the
-  target — but never at the cost of changing what the UI does. Fidelity to the
-  source outranks refactoring instinct here.
+- Fidelity to the source outranks refactoring.
 
 ## Core Principle — Preserve Everything
 

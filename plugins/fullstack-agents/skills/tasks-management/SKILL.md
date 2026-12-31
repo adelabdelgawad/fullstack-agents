@@ -7,17 +7,13 @@ description: Python scheduled and periodic jobs — APScheduler with Celery exec
 
 Detect existing scheduler, task model and registration conventions. Reuse the
 APScheduler integration and match persistence/schedule/execution behavior.
-Read Key Patterns before edits; load only relevant scheduler, task-definition
-or API examples. Preserve project timezone, concurrency, retry and shutdown
+Preserve project timezone, concurrency, retry and shutdown
 rules. Celery worker tasks use `celery`; keep Python and Rust lanes separate.
 
 ## Detailed guide
 
-Complete rules/examples: [references/skill-guide.md](references/skill-guide.md).
-Read shared requirements and relevant sections before acting. Use bounded reads
-(200 lines by default, project limits win); do not load every example or reread
-sections still in context. Prose/code paths resolve beside this `SKILL.md`;
-Markdown links are relocated.
+[references/skill-guide.md](references/skill-guide.md), on demand: open a section only when you need its detail.
+Paths in it resolve beside this `SKILL.md`.
 
 - Line 5: When to Use This Skill
 - Line 14: Architecture Overview

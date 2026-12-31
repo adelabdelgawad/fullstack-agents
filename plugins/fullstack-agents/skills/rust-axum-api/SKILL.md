@@ -3,144 +3,20 @@ name: rust-axum-api
 description: Rust Axum handlers, routers, extractors, middleware, error mapping, JWT auth, WebSocket and graceful shutdown.
 ---
 
-# Axum API Patterns
+# Axum HTTP layer
 
-The HTTP layer of a Rust service. Handlers are THIN: extract, call one use
-case, map the result. Business logic lives in `application` (see
-rust-clean-architecture).
+Handlers extract, call one use case and map the result. Business rules live in the application layer.
 
-## Path Syntax — CRITICAL since Axum 0.8
+- **Paths:** `/users/{id}` and `/files/{*path}` since Axum 0.8. `/users/:id` compiles and panics when the router is built.
+- **Extractors:** the one that consumes the body (`Json`, `Form`, `Bytes`, `String`) comes last. `State` carries
+  application state; `Extension` only per-request data set by middleware, such as claims. `TypedHeader` is in `axum-extra`.
+- **Errors:** one type at the HTTP boundary implements `IntoResponse` and maps not found 404, validation 422, conflict 409,
+  unauthenticated 401, forbidden 403, internal 500. Log internal detail; never put it, or a `sqlx::Error`, in a response.
+- **Middleware:** `route_layer` covers only the routes registered before it, so authentication goes there; `layer` wraps
+  everything, including the fallback, so tracing and timeouts go there. In `ServiceBuilder` the first one is outermost.
+- **Tokens:** claims carry identity only. Authorization is resolved on the server for each request.
+- **WebSocket:** ping on an interval, drop a peer that misses its pongs, and handle `Message::Close`. Proxies close idle
+  connections silently.
+- **Shutdown:** `axum::serve(...).with_graceful_shutdown(...)`.
 
-```rust
-Router::new()
-    .route("/users/{id}", get(get_user))          // {id} — Axum 0.8+
-    .route("/files/{*path}", get(serve_file))     // wildcard
-// .route("/users/:id", ...)                      // FORBIDDEN: panics AT RUNTIME
-```
-
-`:id` does not fail at compile time — it panics when the router is built.
-This is the #1 Axum migration foot-gun. Always `{name}`.
-
-## Extractor Ordering
-
-Extractors implementing `FromRequestParts` (State, Path, Query, headers) can go
-in any position. Body-consuming extractors (`Json`, `Form`, `Bytes`, `String`)
-must be LAST — there is only one body.
-
-```rust
-async fn create_user(
-    State(state): State<AppState>,       // app state — any position
-    Path(id): Path<Uuid>,                // params — any position
-    Json(payload): Json<CreateUserDto>,  // body consumer — ALWAYS LAST
-) -> Result<Json<UserDto>, ApiFailure> {
-    let dto = application::identity::use_cases::create_user(
-        &state.pool, state.users.as_ref(), state.hasher.as_ref(), payload,
-    ).await?;
-    Ok(Json(dto))
-}
-```
-
-- `State<T>` for application state (pools, ports, config) — composes via `FromRef`
-  for sub-states. `Extension<T>` ONLY for per-request data injected by middleware
-  (e.g. authenticated `Claims`). Never `Extension` for app state.
-- `TypedHeader` lives in `axum-extra`, not `axum`.
-
-## Error Mapping (IntoResponse)
-
-One newtype wraps `AppError` at the HTTP boundary:
-
-```rust
-// apps/api/src/error.rs
-pub struct ApiFailure(pub AppError);
-impl From<AppError> for ApiFailure { fn from(e: AppError) -> Self { Self(e) } }
-
-impl IntoResponse for ApiFailure {
-    fn into_response(self) -> Response {
-        let status = match &self.0 {
-            AppError::NotFound => StatusCode::NOT_FOUND,
-            AppError::Validation(_) | AppError::Domain(_) => StatusCode::UNPROCESSABLE_ENTITY,
-            AppError::Conflict(_) => StatusCode::CONFLICT,
-            AppError::Unauthorized => StatusCode::UNAUTHORIZED,
-            AppError::Forbidden => StatusCode::FORBIDDEN,
-            AppError::Internal(detail) => {
-                tracing::error!(%detail, "internal error");   // log detail
-                StatusCode::INTERNAL_SERVER_ERROR             // hide detail
-            }
-        };
-        (status, Json(shared::ApiError::from(self.0))).into_response()
-    }
-}
-```
-
-Never `unwrap()`/`expect()` in handlers — `?` with `ApiFailure`. Never leak
-`sqlx::Error` or internal messages in responses.
-
-## Middleware
-
-```rust
-let app = Router::new()
-    .route("/users/{id}", get(get_user))
-    .route_layer(middleware::from_fn_with_state(state.clone(), require_auth))
-    .route("/healthz", get(|| async { "ok" }))            // outside auth
-    .layer(ServiceBuilder::new()
-        .layer(TraceLayer::new_for_http())
-        .layer(TimeoutLayer::new(Duration::from_secs(30)))
-        .layer(CompressionLayer::new()))
-    .with_state(state);
-```
-
-- `route_layer` applies only to routes registered SO FAR (unmatched paths still
-  404 without running it); `layer` wraps everything including fallback. Auth
-  goes on `route_layer` of protected routes; tracing/timeout on outer `layer`.
-- `ServiceBuilder` order: first listed = outermost.
-- Never block in middleware — `spawn_blocking` for CPU-bound work.
-
-### JWT auth middleware (cookie or bearer)
-
-```rust
-pub async fn require_auth(
-    State(state): State<AppState>,
-    mut req: Request, next: Next,
-) -> Result<Response, ApiFailure> {
-    let token = extract_token(&req).ok_or(AppError::Unauthorized)?;
-    let claims = state.jwt.verify(&token)?;        // AppError::Unauthorized on fail
-    req.extensions_mut().insert(claims);           // Extension<Claims> downstream
-    Ok(next.run(req).await)
-}
-```
-
-Claims carry identity only (`sub`, `jti`, `exp`, `iat`, `iss`, `aud`) — never
-roles or business fields; authorization is resolved server-side per request.
-
-## WebSocket
-
-```rust
-async fn ws_handler(ws: WebSocketUpgrade, State(state): State<AppState>) -> Response {
-    ws.on_upgrade(|socket| handle_socket(socket, state))
-}
-```
-
-- Rooms via `tokio::sync::broadcast` channels.
-- Heartbeat: server pings on an interval; drop the connection on missed pongs.
-- Handle `Message::Close` explicitly — never ignore close frames.
-
-## Graceful Shutdown
-
-```rust
-axum::serve(listener, app.into_make_service())
-    .with_graceful_shutdown(async { tokio::signal::ctrl_c().await.ok(); })
-    .await?;
-```
-
-## Forbidden Patterns
-
-| Pattern | Why |
-|---|---|
-| `:id` path syntax | Runtime panic since Axum 0.8 — use `{id}` |
-| Body extractor not last | Compiles in some orders, breaks — keep `Json`/`Form` last |
-| `Extension` for app state | `State` + `FromRef` is type-checked at router build |
-| `unwrap`/`expect` in handlers | Propagate with `?` into `ApiFailure` |
-| Business logic in handlers | Extract → one use case → map; nothing else |
-| `sqlx::Error` in response types | Map through `RepoError → AppError → ApiError` |
-| Blocking calls in handlers/middleware | `tokio::task::spawn_blocking` |
-| Missing WebSocket heartbeat | Proxies kill idle connections silently |
+An endpoint that Next.js reads also follows `rust-nextjs-contract`.

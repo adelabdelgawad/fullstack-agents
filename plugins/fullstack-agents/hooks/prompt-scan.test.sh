@@ -35,11 +35,11 @@ expect "sqlx query is slow on the leads table" "lane: rust"
 expect "the login button is broken" "intent: debug"
 expect "add a nginx location for the new service" "lane: infra"
 expect "why does the sidebar show the wrong group" "lane: frontend"
-expect "why does the sidebar show the wrong group" "load these NOW, before the root cause"
-expect "add a create button to the campaigns data table" "data-freshness.md"
+expect "why does the sidebar show the wrong group" "load the ones that apply before the root cause"
+expect "add a create button to the campaigns data table" "data-table for list pages"
 expect "the EventSource stays closed after the realtime service restarts" "lane: frontend"
-expect "the EventSource stays closed after the realtime service restarts" "live-updates.md"
-expect "facet clicks wait before the list reloads" "client-performance.md"
+expect "the EventSource stays closed after the realtime service restarts" "lane: nextjs"
+expect "facet clicks wait before the list reloads" "data-table for list pages"
 
 reject() {
     local prompt="$1" got
@@ -69,7 +69,7 @@ out="$(route_all "$fe" "$tmp/empty.jsonl")"
 check "lane skill missing -> NOT LOADED line" "$(printf '%s' "$out" | grep -qF 'LANE SKILL NOT LOADED THIS SESSION: nextjs' && echo 1 || echo 0)"
 out="$(route_all "$fe" "$tmp/loaded.jsonl")"
 check "lane skill loaded -> no NOT LOADED line" "$(printf '%s' "$out" | grep -qF 'NOT LOADED' && echo 0 || echo 1)"
-check "lane skill loaded -> no repeated 'load these NOW'" "$(printf '%s' "$out" | grep -qF 'load these NOW' && echo 0 || echo 1)"
+check "lane skill loaded -> no repeated 'load the ones that apply'" "$(printf '%s' "$out" | grep -qF 'load the ones that apply' && echo 0 || echo 1)"
 out="$(route_all "<system-reminder>
 [SYSTEM NOTIFICATION - NOT USER INPUT]
 Monitor event: build progress" "$tmp/empty.jsonl")"
@@ -85,7 +85,7 @@ check "no Next.js project -> no NOT LOADED line" "$(printf '%s' "$out" | grep -q
 check "no Next.js project -> no stack doctrine" "$(printf '%s' "$out" | grep -qF 'STACK TOPIC DETECTED' && echo 0 || echo 1)"
 out="$(cd "$tmp" && route_all "the terminal scroller is very slow on vpn" "$tmp/empty.jsonl")"
 check "performance outside Next.js -> no nextjs skills" "$(printf '%s' "$out" | grep -qF 'nextjs' && echo 0 || echo 1)"
-check "no Next.js project -> no 'load these NOW'" "$(printf '%s' "$out" | grep -qF 'load these NOW' && echo 0 || echo 1)"
+check "no Next.js project -> no 'load the ones that apply'" "$(printf '%s' "$out" | grep -qF 'load the ones that apply' && echo 0 || echo 1)"
 
 # Router selection: copy the plugin with a stub Haiku classifier that announces itself.
 stub="$tmp/plugin"

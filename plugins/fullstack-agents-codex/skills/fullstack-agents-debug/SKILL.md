@@ -12,15 +12,26 @@ steps. Native Codex roles replace Claude tools/dispatchers/hooks below. Bundle
 paths resolve from the bundle; skill paths resolve beside `SKILL.md`. Validate
 explicitly; do not assume historical hooks are running.
 
-## Engineering guide
+# Debugging
 
-The complete adapted rules are in [references/engineering-guide.md](references/engineering-guide.md). Before acting, read its relevant requirements/checklist sections and only the examples you need. Start with the section index below and read at most 200 lines per call. Load the complete guide only when the task spans all of it. Paths inside that guide remain relative to this skill directory, beside `SKILL.md`. Project patterns and the constitution win over template defaults.
+**No fix before the cause is understood.**
 
-- Line 3: The Iron Law
-- Line 9: When to Use
-- Line 17: The Process
-- Line 80: Escalated investigations
-- Line 86: Red Flags — STOP and Return to Phase 1
-- Line 101: Common Rationalizations
-- Line 115: Quick Reference
-- Line 124: Impact
+1. **Reproduce** the failure, or collect direct evidence of it: exact output, input, service, time. Failing to reproduce
+   is not a finding that nothing is wrong; report what you tried and what is missing.
+2. **Investigate.** Trace the data from input to failure, read the whole stack trace and the retained logs, and check
+   recent changes to the failing path. For latency measure server and browser time separately; for SQL run
+   `EXPLAIN ANALYZE`. Continue until one sentence explains the whole reported symptom: who is affected, direction,
+   timing and amount. A cause that explains part of it is one cause.
+3. **Fix** the cause with the smallest change. An added catch, a suppression or a longer timeout is not a fix.
+4. **Verify** with the original reproduction and the closest affected tests.
+
+Return to step 2 when a fix moves the problem, when it works and you cannot say why, or after two failed repairs. Do not
+rerun a failing or slow check without new evidence, and measure before raising a timeout.
+
+A question or a report ends at step 2; change code only when a change was asked for.
+
+## Escalated investigations
+
+The symptom was reported before, affects real users or production, contradicts the metrics, persists after a fix, or
+the user disputes an earlier conclusion: read [the escalated procedure](references/escalated-investigation.md) before
+you conclude. Ordinary bugs do not need it.

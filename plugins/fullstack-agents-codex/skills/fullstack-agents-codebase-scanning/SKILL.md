@@ -1,6 +1,6 @@
 ---
 name: fullstack-agents-codebase-scanning
-description: "Detect the project's patterns and coding style before generating code. Mandatory before the first generation in a session."
+description: "Learn an unfamiliar service's conventions from its own code before adding a module or entity to it. Not needed when the change follows a file already read."
 ---
 
 ## Codex runtime binding
@@ -12,14 +12,16 @@ steps. Native Codex roles replace Claude tools/dispatchers/hooks below. Bundle
 paths resolve from the bundle; skill paths resolve beside `SKILL.md`. Validate
 explicitly; do not assume historical hooks are running.
 
-## Engineering guide
+# Learning a service's conventions
 
-The complete adapted rules are in [references/engineering-guide.md](references/engineering-guide.md). Before acting, read its relevant requirements/checklist sections and only the examples you need. Start with the section index below and read at most 200 lines per call. Load the complete guide only when the task spans all of it. Paths inside that guide remain relative to this skill directory, beside `SKILL.md`. Project patterns and the constitution win over template defaults.
+1. Read the project constitution if there is one (`.specify/memory/constitution.md`, `constitution.md`,
+   `CONSTITUTION.md` or `.claude/constitution.md`).
+2. Find the closest existing feature with `rg`, and read one example for each layer this change touches, no others.
+3. Note what the new code must match: error and session handling, naming, wire casing, who commits, how a list repaints
+   after a mutation.
 
-- Line 5: When to Use
-- Line 19: Phase 0: Constitution Load (~2 seconds)
-- Line 39: Phase 1: Structure Detection (~5 seconds)
-- Line 64: Phase 2: Pattern Extraction (~10 seconds)
-- Line 104: Phase 3: Style Profile Construction
-- Line 133: Priority Rule
-- Line 146: Output
+A delegated worker gets the example paths in its brief and does not repeat the scan.
+
+The project's own instructions decide which source wins. Where they are silent: constitution, then existing code, then
+skill examples. Report a conflict; never rewrite existing code to resolve it unasked. An existing table that breaks
+[data-freshness](../fullstack-agents-nextjs/references/data-freshness.md) is reported, not copied.

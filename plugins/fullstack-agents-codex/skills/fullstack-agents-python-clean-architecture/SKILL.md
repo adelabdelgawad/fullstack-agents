@@ -19,16 +19,12 @@ New Python microservices use these rules; existing simplified services retain
 ports are Protocols implemented in infrastructure. Use cases own transactions;
 repositories receive sessions rather than independently opening/committing them.
 Use fallible value objects and four-stage errors; preserve API wire contracts.
-Read Layer Rules, transaction/error requirements before relevant examples.
 Never copy Rust idioms.
 
 ## Detailed guide
 
-Complete rules/examples: [references/skill-guide.md](references/skill-guide.md).
-Read shared requirements and relevant sections before acting. Use bounded reads
-(200 lines by default, project limits win); do not load every example or reread
-sections still in context. Prose/code paths resolve beside this `SKILL.md`;
-Markdown links are relocated.
+[references/skill-guide.md](references/skill-guide.md), on demand: open a section only when you need its detail.
+Paths in it resolve beside this `SKILL.md`.
 
 - Line 12: Service Layout
 - Line 42: Layer Rules

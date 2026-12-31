@@ -16,17 +16,13 @@ explicitly; do not assume historical hooks are running.
 
 Keep lifetime explicit: connect → accept → receive loop → disconnect → cleanup.
 Reuse connection manager, rooms and protocol; validate messages and clean up on
-disconnect/error. Read relevant manager, receive-loop, protocol and error-handling
-rules before editing that part. This skill owns the Python server; browser
+disconnect/error. This skill owns the Python server; browser
 lifecycle belongs to `skills/fullstack-agents-nextjs/references/live-updates.md`.
 
 ## Detailed guide
 
-Complete rules/examples: [references/skill-guide.md](references/skill-guide.md).
-Read shared requirements and relevant sections before acting. Use bounded reads
-(200 lines by default, project limits win); do not load every example or reread
-sections still in context. Prose/code paths resolve beside this `SKILL.md`;
-Markdown links are relocated.
+[references/skill-guide.md](references/skill-guide.md), on demand: open a section only when you need its detail.
+Paths in it resolve beside this `SKILL.md`.
 
 - Line 5: When to Use This Skill
 - Line 14: Core Mental Model

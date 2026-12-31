@@ -1,6 +1,6 @@
 ---
 name: fullstack-agents-rust-correctness
-description: "Rust correctness — ownership, borrowing, lifetimes, async and Send/Sync hazards, error handling, compiler errors E0382/E0499/E0502/E0597. For any non-trivial Rust."
+description: "Rust safeguards the compiler does not enforce — async blocking, locks across await, panics, connection scope, enum matching, unsafe. For Rust source changes."
 ---
 
 ## Codex runtime binding
@@ -12,17 +12,16 @@ steps. Native Codex roles replace Claude tools/dispatchers/hooks below. Bundle
 paths resolve from the bundle; skill paths resolve beside `SKILL.md`. Validate
 explicitly; do not assume historical hooks are running.
 
-## Engineering guide
+# Rust safeguards
 
-The complete adapted rules are in [references/engineering-guide.md](references/engineering-guide.md). Before acting, read its relevant requirements/checklist sections and only the examples you need. Start with the section index below and read at most 200 lines per call. Load the complete guide only when the task spans all of it. Paths inside that guide remain relative to this skill directory, beside `SKILL.md`. Project patterns and the constitution win over template defaults.
+Project rules win. These cover mistakes that compile and fail later:
 
-- Line 7: Ownership & Borrowing
-- Line 21: Panic vs Result
-- Line 29: Async Concurrency (Tokio)
-- Line 43: Smart Pointer Selection
-- Line 56: Lifetimes
-- Line 63: Traits & Generics
-- Line 71: Pattern Matching
-- Line 78: Iterators & Collections
-- Line 85: Unsafe
-- Line 91: Compiler Error Quick-Route
+- Never block a Tokio worker: file I/O, heavy CPU and blocking clients go to `tokio::task::spawn_blocking` or an async
+  equivalent. A blocked worker stalls every task on it.
+- Never hold a lock guard across an unrelated `.await`; take several locks in one documented order.
+- Acquire a database connection late and release it before unrelated awaits.
+- Return errors with `?`. No `unwrap`, `expect` or `panic!` outside tests, startup and an unreachable case whose message
+  says why.
+- Match every variant of the project's own enums; no catch-all `_` that would hide a new one.
+- No `unsafe` unless it is isolated in one module with the invariant that makes it sound.
+- Fix a borrow or lifetime error by changing ownership or scope, never by a `.clone()` that only silences it.

@@ -100,7 +100,7 @@ PLAN: none: the Codex lead owns the saved plan
 ALLOWED_PATHS:
 - app/example.py
 
-SKILLS: fastapi senior-engineer
+SKILLS: fastapi
 PATTERN: app/existing_example.py:20:80
 TASK: implement the agreed change
 ACCEPTANCE: concrete observable behavior

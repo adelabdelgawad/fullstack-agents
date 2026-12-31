@@ -12,14 +12,22 @@ steps. Native Codex roles replace Claude tools/dispatchers/hooks below. Bundle
 paths resolve from the bundle; skill paths resolve beside `SKILL.md`. Validate
 explicitly; do not assume historical hooks are running.
 
-## Engineering guide
+# Rust to Next.js wire contract
 
-The complete adapted rules are in [references/engineering-guide.md](references/engineering-guide.md). Before acting, read its relevant requirements/checklist sections and only the examples you need. Start with the section index below and read at most 200 lines per call. Load the complete guide only when the task spans all of it. Paths inside that guide remain relative to this skill directory, beside `SKILL.md`. Project patterns and the constitution win over template defaults.
+The frontend must not notice which backend serves an endpoint. The source of truth is the contract the project names,
+usually its OpenAPI file with the generated client. Where it names none, read one real response of the closest existing
+endpoint, or the frontend's types, and match it field for field.
 
-- Line 11: JSON Casing — camelCase, always
-- Line 36: Pagination — limit/skip query params
-- Line 72: Filters
-- Line 82: Auth & Headers
-- Line 93: Routes & Mounting
-- Line 111: Type Bindings (recommended)
-- Line 118: Verification Checklist (per endpoint)
+- **JSON bodies** are camelCase: `#[serde(rename_all = "camelCase")]` on every wire type. **Query parameters** are
+  snake_case (`is_active`).
+- **Fields:** bilingual pairs `nameEn`/`nameAr`, soft delete `isActive`, audit `createdAt`/`updatedAt`, ISO 8601 times
+  with a timezone, ids as their plain value.
+- **Lists** take `limit` and `skip` and return the items with `total`, in the envelope the existing endpoints use. Costly
+  facet counts and unbounded option lists get their own endpoint with the same filters
+  (`skills/fullstack-agents-data-table/references/list-loading.md`).
+- **Filters:** `search` matches the entity's display fields without case; an absent `is_active` means all.
+- **Authentication:** accept the same bearer tokens as the other services and apply the same CSRF rule. 401 means not
+  signed in and starts the frontend's token refresh; 403 means not allowed.
+- **Paths** match what the proxy forwards after stripping `/backend`, with the same path shape and status codes as
+  neighbouring endpoints: 201 for create, 404, 409, 422.
+- After a contract change, update the contract file and regenerate the client; never hand-write the generated types.

@@ -18,9 +18,12 @@ Claude, is only the independent, bounded read-only auditor. Follow:
 
 `investigate → plan → implement → validate → Claude audit → scoped Codex repair → validate → re-audit`
 
-Read `fullstack-agents-task-flow` at task intake. For source changes, read `fullstack-agents-codebase-scanning` and
-`fullstack-agents-senior-engineer`, then only the lane skills that apply. Project instructions and the constitution
-outrank default patterns. Preserve existing user authorization.
+Read `fullstack-agents-task-flow` at task intake and only the lane skills that apply. Project instructions and the
+constitution outrank default patterns. Preserve existing user authorization.
+
+**Engineering standard**: search first and extend what exists, never fork business logic; build only what was asked; the
+diff holds only what the task needs; functions < 50 lines, files < 800 lines, nesting <= 4; versions come from the
+project's manifest, lockfile or toolchain, never from memory.
 
 Assess the user's proposals objectively: real benefits, real drawbacks and a clear verdict. Never favour an idea because
 the user suggested it, and never invent objections. Name a better approach when one exists. State a reservation once,

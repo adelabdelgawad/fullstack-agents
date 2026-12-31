@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 # pre-edit-gate — PreToolUse hook for fullstack-agents.
-# BLOCKS edits to code files until codebase-scanning and a lane-relevant
-# skill have been invoked this session. This is the hard guarantee: skills
-# are consulted BEFORE code is written, not promised after.
+# BLOCKS edits to code files until a lane-relevant skill has been invoked this session.
 #
 # Escape hatch: FSA_SKIP_GATE=1 disables the gate (e.g. for emergency fixes).
 set -uo pipefail
@@ -34,51 +32,30 @@ esac
 # A crate nested deeper than the project check looks still governs its own Rust files, and only those.
 is_fullstack_project || { [ "$lane" = rust ] && project_has_lane rust; } || exit 0
 
-# Requirement 2 (checked together with 1 below): a lane-relevant skill was consulted.
 case "$lane" in
     rust)     lane_skills="rust-clean-architecture rust-axum-api rust-sqlx rust-correctness rust-testing rust-quality-gates rust-nextjs-contract frontend-transformation backend-migration-from-frontend debug batch-error-resolution" ;;
     python)   lane_skills="fastapi python-clean-architecture celery tasks-management backend-migration-from-frontend debug batch-error-resolution" ;;
     frontend) lane_skills="nextjs data-table fetch-architecture frontend-transformation backend-migration-from-frontend debug batch-error-resolution" ;;
 esac
 
-# One pass over the session's transcripts answers both requirements.
-missing_now="$(session_missing_skills "$transcript_path" codebase-scanning $lane_skills)"
-scan_ok=true
+missing_now="$(session_missing_skills "$transcript_path" $lane_skills)"
 lane_missing=0
 while IFS= read -r skill; do
-    [ -n "$skill" ] || continue
-    if [ "$skill" = "codebase-scanning" ]; then scan_ok=false; else lane_missing=$((lane_missing + 1)); fi
+    [ -n "$skill" ] && lane_missing=$((lane_missing + 1))
 done <<<"$missing_now"
 lane_total=0
 for skill in $lane_skills; do lane_total=$((lane_total + 1)); done
-lane_ok=true
-[ "$lane_missing" -lt "$lane_total" ] || lane_ok=false
+[ "$lane_missing" -lt "$lane_total" ] && exit 0
 
-[ "$scan_ok" = "true" ] && [ "$lane_ok" = "true" ] && exit 0
-
-# Build the remediation message for exactly what is missing.
-missing=""
-[ "$scan_ok" = "true" ] || missing="${missing}  1. Skill: fullstack-agents:codebase-scanning  (cache the project style profile)
-"
-if [ "$lane_ok" != "true" ]; then
-    case "$lane" in
-        rust)     hint="rust-clean-architecture / rust-axum-api / rust-sqlx (or debug for bug fixes)" ;;
-        python)   hint="fastapi or python-clean-architecture (or debug for bug fixes)" ;;
-        frontend) hint="nextjs / data-table / fetch-architecture (or debug for bug fixes)" ;;
-    esac
-    missing="${missing}  2. A ${lane}-lane skill: ${hint}
-"
-fi
-
-constitution_note=""
-constitution_path=$(find_constitution || true)
-[ -n "$constitution_path" ] && constitution_note="The project constitution (${constitution_path}) is loaded by the scan — its rules are normative.
-"
+case "$lane" in
+    rust)     hint="rust-correctness, rust-axum-api or rust-sqlx (or debug for bug fixes)" ;;
+    python)   hint="fastapi or python-clean-architecture (or debug for bug fixes)" ;;
+    frontend) hint="nextjs, data-table or fetch-architecture (or debug for bug fixes)" ;;
+esac
 
 cat >&2 <<BLOCK
-[fullstack-agents] BLOCKED: editing ${file_path} (${lane} lane) requires consulting skills first:
-${missing}${constitution_note}Invoke via the Skill tool, then retry the edit. This prevents pattern drift
-and wrong-lane idioms. (Override for emergencies: FSA_SKIP_GATE=1)
+[fullstack-agents] BLOCKED: editing ${file_path} (${lane} lane) needs one ${lane}-lane skill first: ${hint}.
+Invoke it via the Skill tool, then retry the edit. (Override for emergencies: FSA_SKIP_GATE=1)
 BLOCK
 
 record_refused_edit "${JSON_FIELDS[2]}" "$file_path"

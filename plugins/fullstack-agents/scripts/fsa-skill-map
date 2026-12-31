@@ -38,7 +38,6 @@ RULES = [
     ("websocket", lambda p, c: p.endswith(".py") and re.search(r"(websocket|_ws\.py$|/ws/)", p)),
     ("docker", lambda p, c: re.search(r"(^|/)(Dockerfile[^/]*|[^/]*compose[^/]*\.ya?ml|nginx[^/]*\.conf|[^/]*\.dockerfile)$", p)
         or re.search(r"(^|/)nginx/", p)),
-    ("senior-engineer", lambda p, c: re.search(r"\.(rs|tsx?|py)$", p) and not c["exists"] and not c["test"]),
 ]
 
 

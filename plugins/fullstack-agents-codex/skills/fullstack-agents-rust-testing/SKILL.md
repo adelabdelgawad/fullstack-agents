@@ -12,13 +12,19 @@ steps. Native Codex roles replace Claude tools/dispatchers/hooks below. Bundle
 paths resolve from the bundle; skill paths resolve beside `SKILL.md`. Validate
 explicitly; do not assume historical hooks are running.
 
-## Engineering guide
+# Rust tests
 
-The complete adapted rules are in [references/engineering-guide.md](references/engineering-guide.md). Before acting, read its relevant requirements/checklist sections and only the examples you need. Start with the section index below and read at most 200 lines per call. Load the complete guide only when the task spans all of it. Paths inside that guide remain relative to this skill directory, beside `SKILL.md`. Project patterns and the constitution win over template defaults.
+Test at the cheapest level that proves the behaviour, through the project's own runner:
 
-- Line 14: Domain Unit Tests (cheapest, most numerous)
-- Line 41: Use-Case Tests with Fakes
-- Line 73: Repository Integration Tests
-- Line 93: HTTP Tests (tower oneshot)
-- Line 110: TDD Flow
-- Line 117: Conventions
+| Behaviour | Level |
+|---|---|
+| Domain rule, value object | `#[test]` beside the code |
+| Use-case orchestration | `#[tokio::test]` with small in-memory fakes of the ports |
+| SQL, constraints, SQLSTATE mapping | `#[sqlx::test]` on the project's isolated database |
+| Routing, auth, status codes, wire shape | `tower::ServiceExt::oneshot` on the built router |
+
+- Never run a database test against the application's `DATABASE_URL`.
+- HTTP tests check that an internal error never exposes its detail.
+- No sleeps, real clocks or network in unit tests: inject the time.
+- Name the behaviour (`create_rejects_empty_title`), one per test. `expect("why")`, not a bare `unwrap()`.
+- A coverage percentage is a gate only when the project sets one.

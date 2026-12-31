@@ -1,6 +1,6 @@
 ---
 name: fullstack-agents-senior-engineer
-description: "Search before implementing, build only what is asked, no duplication, small composable units. Before writing, changing or refactoring application code."
+description: "Reuse, scope and size rules for a refactor, a new module or shared code. Not needed for a routine edit."
 ---
 
 ## Codex runtime binding
@@ -12,13 +12,14 @@ steps. Native Codex roles replace Claude tools/dispatchers/hooks below. Bundle
 paths resolve from the bundle; skill paths resolve beside `SKILL.md`. Validate
 explicitly; do not assume historical hooks are running.
 
-## Engineering guide
+# Reuse, scope and size
 
-The complete adapted rules are in [references/engineering-guide.md](references/engineering-guide.md). Before acting, read its relevant requirements/checklist sections and only the examples you need. Start with the section index below and read at most 200 lines per call. Load the complete guide only when the task spans all of it. Paths inside that guide remain relative to this skill directory, beside `SKILL.md`. Project patterns and the constitution win over template defaults.
-
-- Line 3: Objective
-- Line 9: Required Workflow Before Any Implementation
-- Line 54: Core Principles
-- Line 162: Rationalization Prevention
-- Line 180: Definition of Done (per change)
-- Line 193: Expected Outcomes
+- **Search first.** Look for an existing helper, component or service by name and by concept before writing one. When it
+  almost fits, extend it instead of writing a parallel version.
+- **No duplicated business logic.** Extract the shared part, move the callers this task touches, and list the others.
+- **Only what was asked.** No unused parameter, option, flag, extension point or compatibility shim. Abstract on the
+  second real use.
+- **The diff is the task.** Improve the lines you change; report wider cleanups instead of making them.
+- **Right layer.** Business rules stay out of handlers, pages and queries; dependencies point inward.
+- **Limits for new growth.** Function under 50 lines, file under 800 lines, nesting at most 4 levels.
+- **Versions** come from the project's manifest, lockfile or toolchain, then the registry, never from memory.

@@ -1,57 +1,39 @@
 ---
 name: fullstack-agents-using-fullstack-agents
-description: Bootstrap the standalone Codex-led Fullstack Agents workflow for Python/FastAPI, Rust/Axum and Next.js projects, using Claude only for bounded audits.
+description: "Which fullstack-agents skill fits the work, when the choice is unclear."
 ---
 
-# Using Fullstack Agents in Codex
+## Codex runtime binding
 
-Read the bundle's `AGENTS.md` and `fullstack-agents-task-flow` at intake. Codex
-leads; Claude returns read-only audit issues and scope. Read skills with the
-available tools, once per context. Use the project constitution and detected
-patterns before defaults. Follow existing authorization without extra approval
-steps. Do not assume Claude hooks or tools are active.
+Follow the bundle's `AGENTS.md` and `fullstack-agents-task-flow`: Codex leads,
+Claude audits bounded diffs through `scripts/handoff.py`. Read only relevant
+skill sections once. Existing user authorization wins over historical approval
+steps. Native Codex roles replace Claude tools/dispatchers/hooks below. Bundle
+paths resolve from the bundle; skill paths resolve beside `SKILL.md`. Validate
+explicitly; do not assume historical hooks are running.
 
-| Work | Skills (prefix every name with `fullstack-agents-`) |
+# Choosing a skill
+
+Load the skill that matches the files you change, once per session, and skip it when it does not apply. Project
+instructions win over every skill. Take the language from the file or service and never mix Python and Rust idioms.
+
+| Work | Skill |
 |---|---|
-| Source generation/refactoring | codebase-scanning, senior-engineer, lane skills |
-| Existing FastAPI CRUD | fastapi |
-| New Python DDD service | python-clean-architecture |
-| Rust structure/entity | rust-clean-architecture |
-| Axum HTTP | rust-axum-api |
-| SQLx/persistence/migrations | rust-sqlx |
-| Rust correctness/tests/gates | rust-correctness, rust-testing, rust-quality-gates |
-| Rust consumed by Next.js | rust-nextjs-contract, plus the generating skill |
-| Next.js page/rendering | nextjs |
-| Management/data table page | data-table, nextjs |
-| Fetch/server action/API proxy | fetch-architecture (its plan, implement and validate references) |
-| Background/scheduled work | celery / tasks-management |
-| Python WebSocket | websocket |
-| Browser live updates | nextjs, skills/fullstack-agents-nextjs/references/live-updates.md |
-| Infrastructure | docker |
-| Bugs/latency | debug, applicable lane skill |
-| Multiple check failures | batch-error-resolution |
-| Frontend/backend port | frontend-transformation / backend-migration-from-frontend |
-| Project principles | constitution |
-| High-stakes decision | fusion-panel |
-| Shared operational surface | team-coordination |
-| Work spanning two hosts of one repository | cross-host-coordination |
-| Browser call audio / WebRTC media | webrtc-media |
-| Web extraction, Moli, Playwright or UI acceptance | browser-automation |
-| Production database row changes | production-data-change |
-| Past sessions: find, cost, recurring prompts | session-review |
-| Workspace disk cleanup | workspace-hygiene |
+| List page or table / other Next.js page / fetch layer | data-table / nextjs / fetch-architecture |
+| Rust change / HTTP / SQL / tests / checks | rust-correctness / rust-axum-api / rust-sqlx / rust-testing / rust-quality-gates |
+| Rust endpoint read by Next.js | rust-nextjs-contract |
+| Where Rust code belongs / new Python domain service | rust-clean-architecture / python-clean-architecture |
+| Existing FastAPI / worker / scheduled job / WebSocket server | fastapi / celery / tasks-management / websocket |
+| Containers and proxy | docker |
+| Bug, slowness / many errors at once | debug / batch-error-resolution |
+| Browser call audio | webrtc-media |
+| Web extraction, browser tests, UI acceptance | browser-automation |
+| Port a frontend / a backend | frontend-transformation / backend-migration-from-frontend |
+| Unfamiliar service / refactor or shared module | codebase-scanning / senior-engineer |
+| Project principles / costly trade-off / vague request | constitution / fusion-panel / prompt-polish |
+| Production rows / shared operations / two hosts | production-data-change / team-coordination / cross-host-coordination |
+| Past sessions / disk cleanup | session-review / workspace-hygiene |
+| How a change is planned, checked and reviewed | task-flow |
 
-Route by the file/service: Cargo.toml and `.rs` mean Rust; pyproject.toml,
-requirements.txt and `.py` mean Python; Next.js package.json and `.tsx` mean
-frontend. Never blend Python and Rust idioms. Ask for the language of a new
-service only if it is unspecified and changes the outcome.
-
-Workflow skills: `$fullstack-agents-generate`, `$fullstack-agents-review`,
-`$fullstack-agents-analyze`, `$fullstack-agents-scaffold`,
-`$fullstack-agents-debug` (also the debugging discipline),
-`$fullstack-agents-optimize`, `$fullstack-agents-validate`,
-`$fullstack-agents-status`. Their command references and native agent roles
-retain the existing engineering patterns, with Codex runtime bindings.
-
-Generate → pattern review → fix → validation → Claude audit → scoped repair.
-Use targeted checks and retain full logs on disk. Report missing tooling.
+New service without a stated language: ask. Rust suits long-running, high-throughput services; Python suits data work and
+extending an existing FastAPI service.

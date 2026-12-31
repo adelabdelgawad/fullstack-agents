@@ -12,19 +12,123 @@ steps. Native Codex roles replace Claude tools/dispatchers/hooks below. Bundle
 paths resolve from the bundle; skill paths resolve beside `SKILL.md`. Validate
 explicitly; do not assume historical hooks are running.
 
-## Engineering guide
+# Frontend Transformation
 
-The complete adapted rules are in [references/engineering-guide.md](references/engineering-guide.md). Before acting, read its relevant requirements/checklist sections and only the examples you need. Start with the section index below and read at most 200 lines per call. Load the complete guide only when the task spans all of it. Paths inside that guide remain relative to this skill directory, beside `SKILL.md`. Project patterns and the constitution win over template defaults.
+## Objective
 
-- Line 3: Objective
-- Line 15: When to Use This Skill
-- Line 27: How This Fits the Plugin
-- Line 41: Core Principle — Preserve Everything
-- Line 54: Required Investigation Phase (before any code)
-- Line 69: Component Preservation
-- Line 84: Styling Preservation
-- Line 92: UI Library
-- Line 99: What Actually Gets Migrated
-- Line 115: Missing Code Policy
-- Line 122: Completion Criteria
-- Line 131: Final Verification
+Transform an existing frontend application into the target framework
+(default: **Next.js App Router**) while preserving the application as close to
+**1:1** as technically possible.
+
+This is **NOT** a redesign, modernization, refactor, or reimplementation. It is
+a **framework migration only**. Replicate exactly what already exists.
+
+## How This Fits the Plugin
+
+- **Language lane:** FRONTEND. The target patterns (server components, App
+  Router, server actions, fetch architecture) come from the `nextjs`,
+  `data-table`, and `fetch-architecture` skills — invoke those for the *target*
+  idioms while this skill governs *fidelity to the source*.
+- **Leptos target:** read [references/leptos.md](references/leptos.md) before the inventory; the
+  Rust lane skills then govern the target code.
+- Fidelity to the source outranks refactoring.
+
+## Core Principle — Preserve Everything
+
+The migrated application must be visually and functionally indistinguishable
+from the original.
+
+Do **NOT**:
+- Improve the UI · simplify layouts · reorganize the design
+- Replace components because they "look similar" · remove wrappers
+- Modernize the code · introduce your own architecture · change UX decisions
+- Change spacing · typography · colors · animations
+
+Instead: **replicate exactly what already exists.**
+
+## Required Investigation Phase (before any code)
+
+Fully inspect the source project and document every one of:
+
+- Every page · route · layout · nested layout
+- Every component · dialog · drawer · modal · popover · menu
+- Every table · form · chart · dashboard widget
+- Every loading state · skeleton · empty state · error state
+- Every responsive breakpoint · animation · transition
+- Every CSS source · Tailwind class · global style · font
+- Every asset · icon · image · localization file
+
+**Do not start implementation until the application structure is fully
+understood.** Produce a written inventory first.
+
+## Component Preservation
+
+Component hierarchy must remain identical whenever possible.
+
+Do NOT flatten, merge, split, or rewrite component structure because it is
+"cleaner." If React contains:
+
+```
+A
+ └── B
+      └── C
+```
+
+the migrated version must preserve the same hierarchy.
+
+## Styling Preservation
+
+Copy styling **exactly**. Never recreate styles from memory; never approximate.
+
+Preserve: Tailwind classes · CSS Modules · SCSS · CSS variables · fonts ·
+shadows · borders · radius · colors · opacity · gradients · spacing · responsive
+behavior · hover / focus / disabled / active states.
+
+## UI Library
+
+If both projects use the same UI library (e.g. shadcn/ui), reuse equivalent
+components whenever possible. Do not replace `Card`, `Button`, `Dialog`,
+`Popover`, `Table`, `Badge`, etc. with custom implementations unless absolutely
+necessary.
+
+## What Actually Gets Migrated
+
+Only framework-specific concerns change:
+
+- **Routing** — React Router → Next.js App Router. Preserve route hierarchy,
+  nested layouts, route names, dynamic routes, query parameters, and navigation
+  behavior.
+- **State management** — preserve existing behavior. Do not migrate to another
+  state library unless explicitly requested.
+- **Forms** — preserve validation, error messages, submission flow, disabled
+  logic, and loading indicators.
+- **API calls** — do NOT redesign API communication. Preserve request timing,
+  parameters, payloads, error handling, and retry behavior. Adapt only the
+  framework-specific code (e.g. move fetches into server components / route
+  handlers per `fetch-architecture`).
+
+## Missing Code Policy
+
+Never invent missing components. Never create placeholders. Never silently
+remove features.
+
+If something cannot be migrated: **STOP and explain exactly why.**
+
+## Completion Criteria
+
+The task is NOT complete until every one of these exists and matches:
+
+✓ Every page · route · component · interaction · animation
+✓ Every responsive behavior · dialog · menu · table
+✓ Every loading state · empty state · error state
+✓ Every visual detail
+
+## Final Verification
+
+Perform a complete comparison between the original and migrated applications.
+Identify every difference:
+
+- Missing pages · components · dialogs · routes · assets · CSS · icons
+- Layout · spacing · typography · responsive · animation · interaction differences
+
+**Do not finish until every discrepancy is resolved or explicitly documented.**

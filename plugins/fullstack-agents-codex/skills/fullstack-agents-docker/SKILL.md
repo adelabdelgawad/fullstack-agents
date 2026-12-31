@@ -15,9 +15,7 @@ explicitly; do not assume historical hooks are running.
 # Docker infrastructure
 
 Match existing compose, networks, volumes and environment conventions. Reuse
-shared infrastructure; keep secrets out of committed configuration. Read Key
-Patterns and Environment Variable Strategy before edits, then only relevant
-service/network/Dockerfile examples. Follow project deployment authorization;
+shared infrastructure; keep secrets out of committed configuration. Follow project deployment authorization;
 generating infrastructure does not authorize deploying it.
 
 The examples carry no image versions. Take each one from the project: its compose files and Dockerfiles, then
@@ -28,11 +26,8 @@ older default path; never add or change it on a service that already holds data,
 
 ## Detailed guide
 
-Complete rules/examples: [references/skill-guide.md](references/skill-guide.md).
-Read shared requirements and relevant sections before acting. Use bounded reads
-(200 lines by default, project limits win); do not load every example or reread
-sections still in context. Prose/code paths resolve beside this `SKILL.md`;
-Markdown links are relocated.
+[references/skill-guide.md](references/skill-guide.md), on demand: open a section only when you need its detail.
+Paths in it resolve beside this `SKILL.md`.
 
 - Line 5: When to Use This Skill
 - Line 13: Architecture Overview

@@ -6,7 +6,7 @@ has no compiler-enforced crate boundaries — discipline plus import-linting
 substitute for them.
 
 **Scope boundary:** existing services built on the simplified pattern
-(routers → CRUD helpers, detected by codebase-scanning) stay on the `fastapi`
+(routers → CRUD helpers) stay on the `fastapi`
 skill. THIS skill is for new microservices where DDD pays for itself.
 
 ## Service Layout

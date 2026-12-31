@@ -70,12 +70,11 @@ If the session-start message does not mention fullstack-agents:
 The plugin enforces its workflow with hooks — these behaviors are normal:
 
 - **On session start**, your stack (FastAPI / Rust / Next.js) and project
-  constitution are detected and the routing doctrine is injected.
-- **On every stack-related prompt**, the routing gate is re-armed with the
-  detected language lane and intent.
-- **Edits to `.py`/`.rs`/`.ts`/`.tsx` files are BLOCKED** until the codebase
-  scan and a lane-relevant skill have been invoked in the session. If you see
-  a `[fullstack-agents] BLOCKED` message, invoke the listed skills and retry.
+  constitution are detected and reported.
+- **On a stack-related prompt**, one line names the skills for its lane and intent.
+- **Edits to `.py`/`.rs`/`.ts`/`.tsx` files are BLOCKED** until a skill for that
+  language has been invoked in the session. If you see a
+  `[fullstack-agents] BLOCKED` message, invoke the listed skill and retry.
   Emergency override: set `FSA_SKIP_GATE=1`.
 - **After each edit to a `.py`/`.rs` file**, `ruff` lints Python (violations
   block until fixed) and `rustfmt` auto-formats Rust in the crate's own edition. Run

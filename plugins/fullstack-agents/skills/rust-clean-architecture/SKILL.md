@@ -10,17 +10,13 @@ Application owns repository traits and use-case transactions; infrastructure
 implements ports. Thread `&mut PgConnection` through ports; no Unit-of-Work or
 business logic in Axum handlers. Shared DTOs have no domain/application/infra
 dependencies. Parse value objects fallibly; errors map through four stages.
-Read Layer Rules, transaction/error requirements before relevant examples.
 Rust serves JSON, never a frontend. Next.js consumers also need
 `rust-nextjs-contract`. Keep Python idioms out.
 
 ## Detailed guide
 
-Complete rules/examples: [references/skill-guide.md](references/skill-guide.md).
-Read shared requirements and relevant sections before acting. Use bounded reads
-(200 lines by default, project limits win); do not load every example or reread
-sections still in context. Prose/code paths resolve beside this `SKILL.md`;
-Markdown links are relocated.
+[references/skill-guide.md](references/skill-guide.md), on demand: open a section only when you need its detail.
+Paths in it resolve beside this `SKILL.md`.
 
 - Line 7: Workspace Layout
 - Line 29: Layer Rules (compiler-enforced)

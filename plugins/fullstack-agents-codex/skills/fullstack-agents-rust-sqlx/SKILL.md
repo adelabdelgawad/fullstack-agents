@@ -12,16 +12,29 @@ steps. Native Codex roles replace Claude tools/dispatchers/hooks below. Bundle
 paths resolve from the bundle; skill paths resolve beside `SKILL.md`. Validate
 explicitly; do not assume historical hooks are running.
 
-## Engineering guide
+# SQLx and PostgreSQL
 
-The complete adapted rules are in [references/engineering-guide.md](references/engineering-guide.md). Before acting, read its relevant requirements/checklist sections and only the examples you need. Start with the section index below and read at most 200 lines per call. Load the complete guide only when the task spans all of it. Paths inside that guide remain relative to this skill directory, beside `SKILL.md`. Project patterns and the constitution win over template defaults.
+Repositories live in infrastructure and receive `&mut PgConnection` from the use case, which owns the transaction.
 
-- Line 7: Query Macro Selection
-- Line 35: Executor-Generic Functions
-- Line 53: Type Mapping
-- Line 68: Transactions
-- Line 79: Pool Configuration
-- Line 91: Migrations
-- Line 101: Offline Cache (CI without a database)
-- Line 110: Error Mapping (SQLSTATE)
-- Line 122: Forbidden Patterns
+- **Queries:** prefer the checked macros; runtime `query()` where the project already uses it or the SQL is dynamic. User
+  input always goes in `$n` binds. Since SQLx 0.9 runtime `query()` takes a `&'static str` or an `AssertSqlSafe` wrapper.
+- **Rows:** `fetch_optional` for a lookup that may miss; `fetch_one` only when absence is a bug. Row structs stay private to
+  infrastructure and never reach the wire.
+- **Executors:** a function generic over `Executor<'e, Database = Postgres>` accepts a pool, a connection or a
+  transaction. An object-safe port takes `&mut PgConnection`.
+- **Transactions:** commit explicitly; dropping one rolls it back. A repository never opens its own.
+- **Lists:** a paged `ORDER BY` ends with a unique tie-breaker such as `, id`. Costly counts and unbounded option lists stay
+  out of the list query (`skills/fullstack-agents-data-table/references/list-loading.md`).
+- **Pool:** its size comes from configuration, with an acquire timeout.
+- **Migrations:** keep the project's file naming. A destructive statement needs `-- @destructive` and a rollback plan.
+- **Offline cache:** after a schema or query change run `cargo sqlx prepare` and commit `.sqlx/`.
+
+Map errors at the repository; `sqlx::Error` never leaves infrastructure:
+
+| SQLSTATE | Repository error | Application error |
+|---|---|---|
+| row not found | `NotFound` | `NotFound` |
+| 23505 unique | `UniqueViolation` | `Conflict` |
+| 23514 check | `CheckViolation` | `Validation` |
+| 23503 foreign key | `ForeignKeyViolation` | `Conflict` |
+| other | `Database` | `Internal`, logged and hidden |

@@ -21,15 +21,12 @@ Do not add a server-action → API-route → backend hop or replace shared `api`
 with ad hoc helpers. Reuse detected utilities and match backend wire contracts.
 Per entity: plan with [references/plan.md](references/plan.md), scaffold with
 [references/implement.md](references/implement.md), audit compliance with
-[references/validate.md](references/validate.md). Read applicable anti-patterns before examples.
+[references/validate.md](references/validate.md). The guide's anti-patterns section lists what never to do.
 
 ## Detailed guide
 
-Complete rules/examples: [references/skill-guide.md](references/skill-guide.md).
-Read shared requirements and relevant sections before acting. Use bounded reads
-(200 lines by default, project limits win); do not load every example or reread
-sections still in context. Prose/code paths resolve beside this `SKILL.md`;
-Markdown links are relocated.
+[references/skill-guide.md](references/skill-guide.md), on demand: open a section only when you need its detail.
+Paths in it resolve beside this `SKILL.md`.
 
 - Line 5: When to Use This Skill
 - Line 14: Architecture Overview

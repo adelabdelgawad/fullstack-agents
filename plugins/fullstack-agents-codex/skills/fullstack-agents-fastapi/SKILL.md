@@ -12,14 +12,21 @@ steps. Native Codex roles replace Claude tools/dispatchers/hooks below. Bundle
 paths resolve from the bundle; skill paths resolve beside `SKILL.md`. Validate
 explicitly; do not assume historical hooks are running.
 
-## Engineering guide
+# FastAPI modules (simplified pattern)
 
-The complete adapted rules are in [references/engineering-guide.md](references/engineering-guide.md). Before acting, read its relevant requirements/checklist sections and only the examples you need. Start with the section index below and read at most 200 lines per call. Load the complete guide only when the task spans all of it. Paths inside that guide remain relative to this skill directory, beside `SKILL.md`. Project patterns and the constitution win over template defaults.
+For services that already use this pattern. A new domain-driven service uses `python-clean-architecture`. The project's
+own files win over the names below.
 
-- Line 5: When to Use This Skill
-- Line 13: Architecture Overview
-- Line 61: File Structure
-- Line 90: Core Principles
-- Line 144: Generation Order
-- Line 154: Quick Reference
-- Line 178: References
+- **Session:** one per request, through the typed `session: SessionDep`, passed down. Not `Depends(get_session)`.
+- **Router** (`api/routers/setting/{entity}_router.py`): validates and delegates to a service. Direct queries only for a
+  simple entity without business rules. Register it in `core/app_setup/routers_group/setting_routers.py`.
+- **Service** (`api/services/`): business rules, orchestration, external systems.
+- **CRUD helper** (`api/crud/{entity}.py`): plain async functions, session first, `flush()` and never `commit()`; the
+  caller commits. Create one only for a query used three or more times.
+- **Schemas** (`api/schemas/`, `api/http_schema/`): inherit `CamelModel`, so JSON is camelCase.
+- **Errors:** `DetailedHTTPException` with a `status` constant.
+- **Order for a new entity:** model, schemas, CRUD helper if reused, router, registration.
+
+On demand, one file per topic in `references/`: `model-pattern.md`, `schema-pattern.md`, `crud-helper-pattern.md`,
+`service-pattern.md`, `router-pattern.md`, `file-upload-pattern.md`, `testing-pattern.md`, `response-types-pattern.md`,
+`middleware-pattern.md`, `form-data-pattern.md`.

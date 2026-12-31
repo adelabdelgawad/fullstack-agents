@@ -16,21 +16,6 @@ after the original backend behavior is fully understood.
 
 **Behavioral equivalence is more important than framework equivalence.**
 
-**This skill is RIGID.** Investigation precedes implementation; the validation
-and completion criteria are non-negotiable.
-
-## When to Use This Skill
-
-Use this skill when asked to:
-- Port / rewrite / migrate a backend to another framework or language
-- Reproduce an existing API's behavior in a new stack (e.g. Express → FastAPI,
-  Django → Axum) while keeping the frontend working unchanged
-- Reconstruct backend behavior from an app whose UI is the reliable reference
-
-Do **not** use it for greenfield backends (use `fastapi`,
-`python-clean-architecture`, or `rust-clean-architecture`) or for pure frontend
-migrations (use `frontend-transformation`).
-
 ## How This Fits the Plugin
 
 - **Pick the target lane first.** The *new* backend is written using the
@@ -40,9 +25,7 @@ migrations (use `frontend-transformation`).
 - **Preserve the wire contract.** Any endpoint the Next.js frontend consumes must
   keep camelCase JSON, `limit`/`skip` pagination, and `total` list envelopes —
   see `rust-nextjs-contract`. The frontend adapts to nothing.
-- **Scan and reuse.** Run `codebase-scanning` on the target; apply the
-  `senior-engineer` discipline — but never drop original behavior in the name of
-  a cleaner design.
+- Never drop original behavior in the name of a cleaner design.
 
 ## Investigation Phase
 
@@ -76,23 +59,8 @@ caching · Redis usage · events · message queues · notifications · audit log
 file storage · external integrations · feature flags · configuration · scheduled
 jobs · side effects — everything executed directly or indirectly.
 
-## Never Guess
-
-If a function calls another helper: **open it.** If that helper calls another
-helper: **open it.** Repeat until behavior is completely understood.
-
-Never assume. Never infer. Never approximate.
-
-## Cross References
-
-Trace the full chain that affects each request:
-
-```
-Frontend → Backend → Database → Shared DTOs → Shared Models → Enums →
-Constants → Configuration → Permissions → Utilities → Middleware
-```
-
-Everything affecting the request must be understood.
+Open every helper a function calls, and every shared type, constant and configuration value that affects the request.
+Do not infer behavior from a name.
 
 ## Migration Rules
 
@@ -105,13 +73,6 @@ sorting · search behavior · side effects.
 **Framework translation only.** Translate framework-specific concepts; do NOT
 redesign architecture unless explicitly requested. Preserve business logic
 exactly.
-
-## Missing Logic Policy
-
-Never ignore logic because it appears unrelated. All side effects must be
-preserved — including: audit logging · cache invalidation · email sending ·
-realtime notifications · metrics · analytics · permissions · rate limiting ·
-feature flags · background jobs.
 
 ## Validation Before Completion
 

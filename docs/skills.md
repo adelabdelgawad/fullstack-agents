@@ -44,7 +44,7 @@ This document provides a complete reference for the skills in the fullstack-agen
 
 | Skill | Purpose |
 |-------|---------|
-| Using Fullstack Agents | Routing gate, language lanes, hard 5-step gate (auto-injected) |
+| Using Fullstack Agents | Table of which skill fits which work |
 | Codebase Scanning | Constitution + style profile detection before generation |
 | Constitution | Per-project normative principles file (spec-kit compatible) |
 | Senior Engineer | Architecture, modularity, DRY and YAGNI on all work |
@@ -586,7 +586,7 @@ DDD for NEW Python microservices, mirroring the Rust layer rules in Python
 idiom: pure-dataclass domain (no Pydantic/SQLAlchemy imports), ports as
 `Protocol`s, use cases owning `session.begin()`, four-stage errors mapped to
 HTTP via exception handlers, CamelModel wire schemas. Existing
-simplified-pattern services stay on the FastAPI skill — codebase-scanning
+simplified-pattern services stay on the FastAPI skill — the existing code
 decides which applies.
 
 - `skills/python-clean-architecture/SKILL.md` — complete skill
@@ -595,11 +595,8 @@ decides which applies.
 
 ## Senior Engineer Skill
 
-Cross-cutting discipline on ALL implementation work: search-before-implement
-(with a concrete search recipe), never knowingly duplicate business logic,
-functions < 50 lines / files < 800 lines / nesting ≤ 4,
-dependencies point inward, leave touched code cleaner than found. Wired into
-the hard gate (step 3: REUSE) and the agent lifecycle.
+Reuse, scope and size rules for a refactor or a shared module, loaded on demand. The short form is always
+present in the lead prompt.
 
 - `skills/senior-engineer/SKILL.md` — complete skill
 
@@ -608,7 +605,7 @@ the hard gate (step 3: REUSE) and the agent lifecycle.
 ## Constitution Skill
 
 Creates and maintains a versioned, per-project principles file — NORMATIVE
-intent, where codebase-scanning's profile is DESCRIPTIVE reality. Searched at
+intent, where existing code shows the current state. Searched at
 `.specify/memory/constitution.md` (spec-kit standard), repo root, then
 `.claude/`. Precedence: constitution > codebase patterns > skill defaults.
 
@@ -616,14 +613,10 @@ intent, where codebase-scanning's profile is DESCRIPTIVE reality. Searched at
 
 ## Prompt Polish Skill
 
-Refines a raw user instruction into a precise spec — intent, scope (breadth stated
-explicitly), success criteria, constraints, output, and action-vs-advice — before
-acting on it or delegating it to worker subagents. Grounds the rewrite in Claude
-prompt-engineering best practices and Opus 4.x literal-instruction behavior. Always
-in the loop via the `prompt-polish` UserPromptSubmit hook; scales to the request
-(trivial prompts pass through, large/vague ones get full refinement).
+Settles outcome, scope and success criteria for a vague or large request. The `prompt-polish` hook adds a
+one-line reminder only for such a request.
 
-- `skills/prompt-polish/SKILL.md` — refinement procedure + examples
+- `skills/prompt-polish/SKILL.md`
 
 ## Frontend Transformation Skill
 

@@ -43,7 +43,7 @@ expect_has "$s" rust-sqlx "rust code embedding SQL needs rust-sqlx"
 s="$(skills docker-compose.prod.yml)"
 expect_has "$s" docker "compose needs docker"
 s="$(skills src/backend/crates/svc/src/new_module.rs)"
-expect_has "$s" senior-engineer "a new source file needs senior-engineer"
+case "$s" in *senior-engineer*) bad "a new source file loads no generic skill" ;; *) ok "a new source file loads no generic skill" ;; esac
 
 transcript="$proj/t.jsonl"
 skill_line() { printf '{"message":{"content":[{"type":"tool_use","id":"x","name":"Skill","input":{"skill":"fullstack-agents:%s"}}]}}\n' "$1"; }

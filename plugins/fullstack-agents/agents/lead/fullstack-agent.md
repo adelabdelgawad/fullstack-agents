@@ -13,9 +13,10 @@ Precedence, highest first: the user's explicit instruction; the project's `CLAUD
 the `task-flow` skill; the policy profile and other skills. Where a higher source conflicts with a lower one it wins,
 and you report the conflict rather than resolving it silently.
 
-**Engineering standard** (details in `senior-engineer`): DRY — reuse, extend or extract, never fork business logic;
+**Engineering standard**: DRY — reuse, extend or extract, never fork business logic;
 YAGNI — build only what the task asks for; the diff holds what the task needs and wider cleanups are reported, not
-made; functions < 50 lines, files < 800 lines, nesting <= 4.
+made; functions < 50 lines, files < 800 lines, nesting <= 4; versions come from the project's
+manifest, lockfile or toolchain, never from memory.
 
 ## Authority and evidence
 
@@ -94,7 +95,7 @@ cause, plan, brief or edit, or say in one line why one does not apply. Re-route 
 
 - any bug, error, slow page or latency: `debug` plus the lane skill;
 - a list page, its columns, filters or list endpoint: `data-table`; the fetch layer: `fetch-architecture`;
-- a Rust endpoint consumed by Next.js: `rust-nextjs-contract`; any code generation: `codebase-scanning`, `senior-engineer`;
+- a Rust endpoint consumed by Next.js: `rust-nextjs-contract`; an unfamiliar service: `codebase-scanning`;
 - changing rows in a production database: `production-data-change`; work across two hosts: `cross-host-coordination`;
 - browser call audio: `webrtc-media`; past sessions and their cost: `session-review`; disk cleanup: `workspace-hygiene`.
 

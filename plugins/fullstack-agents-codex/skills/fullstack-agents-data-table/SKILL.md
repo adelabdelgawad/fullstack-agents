@@ -20,11 +20,11 @@ search, paged sorts have a unique tie-breaker. Preserve permission/filter parity
 and the wire contract. Default to simple state unless data changes independently.
 Use server records for mutations and honor current sort/filter/page rules;
 never infer global counts from visible rows. One coordinator owns refresh.
-Required: [list-loading](references/list-loading.md),
-[data-freshness](../fullstack-agents-nextjs/references/data-freshness.md) and relevant
-[client-performance](../fullstack-agents-nextjs/references/client-performance.md) rules.
-For forms also read [sheet rules](references/edit-sheet-pattern.md); an edit sheet has one
-commit point, its footer Save/Cancel: no section saves on its own.
+The project's own table standard and its named reference page come first; read them before editing a table.
+Then only what the change touches: [list-loading](references/list-loading.md) for queries, counts, filters and
+options; [data-freshness](../fullstack-agents-nextjs/references/data-freshness.md) for mutations and refresh;
+[client-performance](../fullstack-agents-nextjs/references/client-performance.md) for slowness or navigation;
+[sheet rules](references/edit-sheet-pattern.md) for View, Edit and Create sheets.
 
 ## Page contract (always applies)
 
@@ -78,11 +78,8 @@ sheet or table that breaks one rule is not done. Copy the applicable bullets int
 
 ## Detailed guide
 
-Complete rules/examples: [references/skill-guide.md](references/skill-guide.md).
-Read shared requirements and relevant sections before acting. Use bounded reads
-(200 lines by default, project limits win); do not load every example or reread
-sections still in context. Prose/code paths resolve beside this `SKILL.md`;
-Markdown links are relocated.
+[references/skill-guide.md](references/skill-guide.md), on demand: open a section only when you need its detail.
+Paths in it resolve beside this `SKILL.md`.
 
 - Line 11: Reusable Data-Table Component Library
 - Line 225: Data Fetching Strategy

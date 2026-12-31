@@ -310,4 +310,4 @@ all = { level = "deny", priority = -1 }
 | `AppError::Internal` detail on the wire | Map to `Unknown`; log server-side |
 | Business logic in Axum handlers | Handlers extract, call ONE use case, map the error |
 | `#[allow(...)]` anywhere | No-allow policy; fix root cause |
-| Pydantic/FastAPI idioms transplanted | This is Rust — see Language Separation in using-fullstack-agents |
+| Pydantic/FastAPI idioms transplanted | This is Rust |
