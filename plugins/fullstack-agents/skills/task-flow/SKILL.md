@@ -21,7 +21,7 @@ Pick the tier at intake and say it in one line. Move up the moment a higher tier
 
 | | Simple | Medium | Complex |
 |---|---|---|---|
-| When | Question, lookup, read-only investigation, report, doc-only edit | One deliverable within the edit budget, no carve-out | Any trigger below |
+| When | Question, lookup, ordinary read-only investigation, report, doc-only edit | One deliverable within the edit budget, no carve-out; an escalated investigation | Any trigger below |
 | Tracking | None | The native task list only | The repository ledger only |
 | Plan | None | One line | Written, at most 40 lines |
 | Delegation | Read-only helpers only | None by default | Per unit, only when the lead cannot finish within budget |
@@ -48,7 +48,8 @@ still apply. Never keep the same task in two stores.
    original. Implementers cannot read outside the repository: copy first, never
    brief a worker to read the other system's paths.
 1. Investigate: load lane skills; search then bounded reads. Measure server vs
-   browser time for latency. Establish causes from source/reproduction.
+   browser time for latency. Establish causes from source/reproduction. An escalated investigation follows
+   `references/escalated-investigation.md` of `debug` and may end without a proven cause.
 2. Plan first in Claude: at most 40 lines; outcome, files/sites, acceptance,
    minimum tests/commands, deploy class (bare-metal: the services to reload), risks.
    A complex-tier plan with a migration, wire-contract or ownership change,
@@ -108,7 +109,7 @@ A frontend brief that creates or changes a page, sheet or table copies the appli
 
 Search → ranged reads → bounded extraction only if the narrowed set is still
 too wide. Delegated scans need exact `FILES:` and `REPORT:` table contracts
-(`file:line` plus values); ask for facts, never conclusions. Codex `investigate` is the default delegated scan.
+(`file:line` plus values); ask for facts, never conclusions (the independent investigation of `debug` is the exception). Codex `investigate` is the default delegated scan.
 If Codex is unavailable, use bounded-extractor. Grok investigation is opt-in. Filter passing noise, deny dependency/
 build/archive reads. Batch checks once per workspace/task group, not per edit.
 
@@ -168,7 +169,7 @@ never a follow-up row and never one row per phase (its "Granularity and update c
 
 ## Keep work moving
 
-Choose a coherent deliverable with observable acceptance criteria, not a quota of files or phases. Reuse the current scan, source evidence, plan and loaded skills until an assumption changes. Once the cause and required behavior are established, implement; another investigation needs a named unresolved question.
+Choose a coherent deliverable with observable acceptance criteria, not a quota of files or phases. Reuse the current scan, source evidence, plan and loaded skills until an assumption changes. Once the cause and required behavior are established and a change was asked for, implement; another investigation needs a named unresolved question.
 
 Default file budgets size briefs; they are not user approval gates. The lead may extend a bounded read-only investigation to directly related source/assets without asking the user. A worker reports the needed paths and continues independent work; the lead answers promptly. Explicit project prohibitions and enforced write allowlists still apply: amend the brief before writing a newly required path.
 

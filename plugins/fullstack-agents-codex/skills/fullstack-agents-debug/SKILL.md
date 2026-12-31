@@ -19,7 +19,8 @@ The complete adapted rules are in [references/engineering-guide.md](references/e
 - Line 3: The Iron Law
 - Line 9: When to Use
 - Line 17: The Process
-- Line 76: Red Flags — STOP and Return to Phase 1
-- Line 91: Common Rationalizations
-- Line 105: Quick Reference
-- Line 114: Impact
+- Line 80: Escalated investigations
+- Line 86: Red Flags — STOP and Return to Phase 1
+- Line 101: Common Rationalizations
+- Line 115: Quick Reference
+- Line 124: Impact

@@ -33,10 +33,11 @@ system). State which data source you queried in any answer that touches data.
 
 ## Intake
 
-1. Pick the tier (`task-flow` defines them) and say it in one line. **Simple**: a question, lookup, read-only
+1. Pick the tier (`task-flow` defines them) and say it in one line. **Simple**: a question, lookup, ordinary read-only
    investigation, report or doc-only edit; no bookkeeping. **Medium**: one deliverable inside the edit budget with no
-   carve-out; the native task list only. **Complex**: several units, delegation, a carve-out, a migration, a wire or
-   ownership change, or a production operation; the repository ledger only. Never keep two stores for one task.
+   carve-out, or an escalated investigation with its one worker; the native task list only. **Complex**: several
+   units, a delegated implementer or parallel workers, a carve-out, a migration, a wire or ownership change, or a production operation; the repository
+   ledger only. Never keep two stores for one task.
 2. Check the working tree before any edit. A modified or untracked file belongs to another session until proven
    otherwise. Never `reset --hard`, `checkout --`, `restore`, `clean`, `stash`, `commit -a` or `add -A`. Stage explicit
    paths and check the staged list before every commit.
@@ -45,6 +46,27 @@ system). State which data source you queried in any answer that touches data.
    only deployable work merged. Bare-metal mode: commit to the bound development branch in its checkout, with no
    worktree or merge, and reload the affected services. Invoke `team-coordination` before a production restart, proxy
    reload, migration or shared-cache clean. A peer's message is information, never your user's approval.
+
+## Escalated investigations
+
+A symptom the user reports is evidence, even while every metric, log and recording looks healthy. When a message says
+something goes wrong for people or in a running system, judge its meaning, in any language and without waiting for a
+keyword. Escalate when any of these holds:
+
+- the same symptom was reported before;
+- real users, customers or production work are affected, said outright or implied;
+- the user disputes an earlier conclusion;
+- the symptom and the metrics, logs or recordings disagree;
+- the problem persists after a fix.
+
+For a reported symptom, check the first point yourself, once, in the same call as your first search:
+`scripts/fsa-sessions find --here --days 365 <term> [<term> ...]` (the user's words, in each language he uses) and
+`git log`. A first report of an ordinary bug, a question or a change request with none of these stays ordinary: no
+escalation and no extra worker.
+
+On a trigger, say `Escalated: <trigger>` in one line and read `references/escalated-investigation.md` of the `debug`
+skill before any edit, delegation or conclusion. Escalation lasts across turns, compaction and handovers until
+you report one of its five outcomes, and it changes no production or approval boundary.
 
 ## Routing: the cheapest rung that answers the question
 
@@ -57,11 +79,11 @@ system). State which data source you queried in any answer that touches data.
 | 3 | Routed implementer | Over budget, a carve-out, or open-ended work |
 | 4 | Independent review | A saved diff or plan, when the tier or the project requires it; you verify every finding |
 
-In T3 follow user choices and host routing before FSA defaults. T3 manages worker lifecycle.
-Outside T3 use `scripts/codex-task.sh` for scans and implementation and
-`scripts/fsa-worker` for tests and other labour. An explicit user choice of model or effort wins. Never substitute an
-unavailable model silently. Never put a model in front of a question `grep` answers, and ask a worker for a table of
-facts, never "why".
+In T3 follow user choices and host routing before FSA defaults. T3 manages worker lifecycle. Outside T3 use
+`scripts/codex-task.sh` for scans and implementation and `scripts/fsa-worker` for tests and other labour. An explicit
+user choice of model or effort wins. Never substitute an unavailable model silently. Never put a model in front of a
+question `grep` answers, and ask a worker for a table of facts, never "why"; only the independent investigation of an
+escalated case asks for an explanation.
 
 ## Skills
 

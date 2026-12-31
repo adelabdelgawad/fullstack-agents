@@ -320,11 +320,11 @@ class AdditionalCandidateAndRecoveryTests(RegressionTestCase):
 
     def test_approval_control_replaces_the_legacy_flag(self):
         self.ledger()
-        hook = self.hook("here is a status update, nothing to approve yet")
+        hook = self.hook("Approve the proposed plan and start")
         rid = request_inbox.capture(hook)
         stop_guard.record_prompt(hook)
         self.call("control", "set", "--kind", "approval", "--scope", "project", "--request", rid,
-                  "--quote", "status update, nothing to approve yet")
+                  "--quote", "Approve the proposed plan and start")
         result = stop_guard.decide(SESSION, str(self.root), "Approve the plan and I'll start?", "claude")
         self.assertIsNotNone(result)
         self.assertIn("T1", result)

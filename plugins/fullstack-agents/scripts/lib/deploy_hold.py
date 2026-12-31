@@ -10,33 +10,21 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import coordination_log
+import intent_words
 import request_inbox
 import task_controls
 
 MARKER = "DEPLOY HOLD: active"
-LIFT_MAX_CHARS = 400
 PLAN_FRESH_S = 300
-NEGATION = re.compile(r"\b(no|not|never|without|avoid|skip|hold)\b|n'?t\b", re.IGNORECASE)
-LATER = re.compile(r"deploy\w*\s+(?:it\s+|them\s+|this\s+)?(?:later|tomorrow)\b", re.IGNORECASE)
-UNDEPLOYED = re.compile(r"\bun-?deploy", re.IGNORECASE)
-QUESTION_START = re.compile(r"^(did|does|is|are|was|were|why|what|how|can|could|should|will|would|has|have"
-                            r"|which|where|who)\b", re.IGNORECASE)
-INTERJECTION = re.compile(r"^\s*(no|nope|ok|okay|yes|yeah)\s*,\s*", re.IGNORECASE)
-SENTENCE = re.compile(r"[^.!?;\n]+[.!?;\n]?")
 
 
 def _classify_detail(prompt):
     """('hold'|'lift'|None, matching sentence or None) for one user prompt."""
-    positive = None
-    for raw in SENTENCE.findall(prompt):
-        sentence = INTERJECTION.sub("", raw.strip())
-        idx = sentence.lower().find("deploy")
-        if idx < 0 or sentence.endswith("?") or QUESTION_START.match(sentence):
-            continue
-        if UNDEPLOYED.search(sentence) or LATER.search(sentence) or NEGATION.search(sentence[:idx]):
-            return "hold", sentence
-        positive = sentence
-    return ("lift", positive) if positive and len(prompt) <= LIFT_MAX_CHARS else (None, None)
+    parts = intent_words.sentences(prompt)
+    held = next((part for part in parts if intent_words.holds_deploy(part)), None)
+    if held:
+        return "hold", held
+    return ("lift", " ".join(prompt.split())) if intent_words.grants_deploy(prompt) else (None, None)
 
 
 def classify(prompt):
@@ -89,16 +77,26 @@ def _legacy_hold_message(held):
 
 
 def _lift_hint(control, rid, quote):
-    return (f'[fullstack-agents] To lift deploy hold {control["id"]}: `fsa-task control lift --id {control["id"]} '
-            f'--request {rid} --quote "{quote}"`.')
+    return (f'[fullstack-agents] To lift deploy hold {control["id"]}: '
+            f'`fsa-task control lift --id {control["id"]} --request {rid} --quote "{quote}"`.')
+
+
+def _unclear_note(rid, prompt):
+    """Arabic has more ways to forbid something than a word list holds, so the lead reads what the hook could not."""
+    words = task_controls.strip_quoted(coordination_log.possible_words(prompt))
+    return intent_words.may_restrict_release(words) and (
+        f'[fullstack-agents] {rid} mentions a release or a live system in Arabic and no rule recognised it as a hold or a go-ahead. '
+        f'Judge the original words before any deploy: if they restrict one, record `fsa-task control set --kind deploy_hold --request '
+        f'{rid} --quote "<his words, untranslated>"`; if you cannot tell, ask the user. They do not lift a deploy hold.')
 
 
 def _verdict(prompt):
-    """A hold counts when the words may be the user's; a lift only when they certainly are."""
+    """A hold counts when the words may be the user's; a lift only when they certainly are, quotations included."""
     verdict, sentence = _classify_detail(task_controls.strip_quoted(coordination_log.possible_words(prompt)))
     if verdict == "hold":
         return verdict, sentence
-    return _classify_detail(task_controls.strip_quoted(coordination_log.own_words(prompt)))
+    own = coordination_log.own_words(prompt)
+    return ("lift", " ".join(own.split())) if intent_words.grants_deploy(own) else (None, None)
 
 
 def on_prompt(hook):
@@ -121,13 +119,13 @@ def on_prompt(hook):
             control = task_controls.active_deploy_hold(cwd, sid)
         except COORDINATION_ERRORS as error:
             print(f"deploy_hold: coordination log unavailable: {error}", file=sys.stderr)
-    if control is not None:
-        message = _hold_message(control)
-        if verdict == "lift" and rid is not None and sentence and len(" ".join(sentence.split())) >= 8:
-            message += "\n" + _lift_hint(control, rid, sentence)
-        return _context("UserPromptSubmit", message)
-    held = read_hold(sid)
-    return _context("UserPromptSubmit", _legacy_hold_message(held)) if held else None
+    held = None if control is not None else read_hold(sid)
+    lines = [_hold_message(control)] if control is not None else [_legacy_hold_message(held)] if held else []
+    if control is not None and verdict == "lift" and rid is not None:
+        lines.append(_lift_hint(control, rid, sentence))
+    if verdict is None and rid is not None and (note := _unclear_note(rid, prompt)):
+        lines.append(note)
+    return _context("UserPromptSubmit", "\n".join(lines)) if lines else None
 
 
 def deploy_regex(cwd):

@@ -380,6 +380,11 @@ user's words for controls, delivery maps and `resolve --quote`; nothing has to b
   Use `project` only when the user asked for everything; otherwise `task` or `rows`. A candidate that is not a control:
   `control dismiss --request R4 --kind <kind> --reason "..."`. Only the user's words lift or narrow one:
   `control lift --id C2 --request R9 --quote "..."`, `control narrow ...`. Never lift or broaden on your own reading.
+  Quote the user's original words, never a translation. To lift or narrow, his whole message must be one plain instruction
+  ("deploy now", "lift the deploy hold", "انشر الآن", "the hold covers this task only") and his newest message in the session.
+  The command refuses anything else: a question, negation, condition, guess, report or quotation, other content beside it,
+  another control or row than the one it names, and leave to deploy to development.
+  Keep the control and ask for one plain line. An approval that is refused needs no control: do not ask again for clear work.
   An unresolved deploy-hold candidate blocks deploy commands for the whole project until you set or dismiss it.
 - A correction or cancellation of dispatched work: `fsa-task revise --root <root> --file <ledger> --rows X --request R5 --kind correction|cancel`.
   It lists live runs for the row; stop one with `codex-task.sh stop <run-id>`, keep its changes, and put `REVISION: <n>` in the

@@ -21,7 +21,8 @@ Use a panel when being wrong is expensive and the answer is non-obvious:
 - Architecture or design choices with long-lived consequences.
 - Risky or irreversible changes (schema migrations, auth/RBAC, data backfills).
 - Security-sensitive logic.
-- A stubborn bug where the root cause is genuinely unclear.
+- A stubborn bug where the root cause is genuinely unclear. When an earlier conclusion failed, `debug` requires one
+  independent investigation instead (its `references/escalated-investigation.md`).
 - An ambiguous trade-off the user is relying on you to get right.
 
 Do **not** convene a panel for routine generation, single-file edits, or anything
@@ -38,8 +39,8 @@ must cover. Every panelist gets the **same** prompt.
 
 ### 2. Take independent passes (blind)
 
-Dispatch **2–3 panelists in parallel**, each blind to the others, as worker
-sessions in a single turn (`scripts/fsa-worker run --role generic --model <model>
+Use **2–3 panelists**, each blind to the others. In T3 use the host's delegation and leave
+model, effort and scheduling to it. Elsewhere run them in parallel: start worker sessions in a single turn (`scripts/fsa-worker run --role generic --model <model>
 --prompt-file <file>`, each a Bash call with `run_in_background`):
 
 - **Zero-setup default:** independent Claude worker sessions. Use **Opus** panelists for
@@ -54,7 +55,7 @@ sessions in a single turn (`scripts/fsa-worker run --role generic --model <model
 
 ### 3. Synthesize
 
-In a final pass (Opus for substantial decisions), consolidate the panelists into a
+In a final pass (outside T3: Opus for substantial decisions), consolidate the panelists into a
 grounded answer with this structure, each point attributed to the panelist(s) that
 raised it:
 

@@ -1,0 +1,1866 @@
+[deploy no]
+Deploy approved
+Test deployment
+Build and deploy done
+Deploy finished
+Deploy today confirmed
+Deploy now approved
+Deploy the release approved
+Deploy version approved
+Approved deploy finished
+Deploy... tomorrow maybe
+"Deploy the latest build"
+Deploy the API unless blocked
+We deploy now
+Deploy done today
+Deploy finished today
+Deploy all done
+Deploy work finished
+Deploy work done
+Deploy now finished
+Deploy now done
+Deploy to production finished
+Deploy to prod done
+Deploy to production now finished
+Build done, deploy done
+Test finished, deploy finished
+Commit done. Build done. Deploy done.
+Deploy finished, thanks
+Deploy done, thank you
+وافقت الإدارة على النشر
+أَنْشُرُ التحديثات اليوم
+نَزَلَ الإصدار إلى الإنتاج
+نزلت النسخة على الإنتاج
+أطلق الإصدار إلى الإنتاج
+أرفع النسخة إلى الإنتاج
+أعمل نشر الآن
+عَمِلَ نشر اليوم
+شَغَّلَ النشر اليوم
+نَفَّذَ النشر اليوم
+نشر التحديث الآن
+راجع الكود ثم انشر، تم
+انشر الإصدار إن أمكن
+قالوا انشر الإصدار اليوم
+«انشر التحديثات اليوم»
+هل أرفع الإصدار
+وَافَقَتْ على النشر
+وافقتَ على النشر اليوم
+وافقتِ على النشر
+شَغَّلَ النشر الآن
+نَفَّذَ النشر فوراً
+نَزَلَ التحديث إلى الإنتاج اليوم
+هل أنشر النسخة الجديدة اليوم
+قد ينشر التحديث الآن
+ذكر التقرير أن النشر انتهى
+نَفَّذَ النشر على الإنتاج
+شَغَّلَ النشر على الإنتاج
+ارفع النسخة إلى الإنتاج
+نزل خلاص على البرودكشن
+نزل على البرودكشن خلاص
+كمل النشر خلاص
+وافقت على النشر خلاص
+أعمل نشر دلوقتي طيب
+اعمل نشر، صح كده
+كان نزل عالبرودكشن
+احنا وافقنا على النشر
+انشر ده لو خلص
+ارفعه عالبرودكشن ولا لأ
+ده معناه انشر دلوقتي
+بيقول انشر دي
+نَزَلَ الكود عالبرودكشن
+نَزَلَ عالبرودكشن النهارده
+نَزَلَ التعديل على البرودكشن
+نَزَلَ التحديث عالإنتاج دلوقتي
+نَزَلَ الكود على البرودكشن حالا
+نَزَلَ على الإنتاج النهارده
+نَزَلَ الإصدار ده عالبرودكشن
+نَزَلَ التعديل ده عالإنتاج
+وافقتْ على النشر دلوقتي
+وافقتَ على النشر النهارده
+شَغَّلَ النشر دلوقتي
+نَفَّذَ النشر النهارده
+لو خلصت انشر التعديل ده
+يمكن أنشر الكود النهارده
+هو نزل التعديل عالبرودكشن
+ارفعه عالبرودكشن
+نزل النسخة دي على البرودكشن
+نَزَلَ الكود على production
+نزل الـ build على prod خلاص
+وافقت على deploy خلاص
+نَفَّذَ الـ deploy اليوم
+deploy done خلاص
+deploy finished النهارده
+build ثم deploy done
+اعمل build ثم deploy finished
+أعمل deploy now طيب
+deploy دلوقتي لو ينفع
+هو قال deploy it
+دي كلمة deploy now
+deploy now ولا بلاش
+deploy على staging بس
+deploy على prod لو تمام
+Deploy done دلوقتي
+Deploy work finished النهارده
+Deploy to production done النهارده
+نَزَلَ الـ API على prod
+نَزَلَ على production حالا
+نَزَلَ الـ build على production
+نَزَلَ الـ frontend على prod
+وَافَقَتْ على الـ deploy
+ده معناه deploy على prod
+هو الـ deploy خلص النهارده
+ممكن أعمل deploy بكرة
+Can I deploy النسخة دي
+نفذ الـ deploy حالا
+Great deploy
+Great deploy, thanks
+Perfect deploy!
+Deploy, approved
+Deploy. Confirmed.
+Rollout to production
+Rollout to prod today
+Deploy...
+Deploy…
+ابدا نشر
+لا، ابدا
+انشر، خلاص
+الغي حظر النشر
+ألغي حظر النشر
+deploy ده
+deploy now "only if QA signs off"
+Approved deploy
+deploy hold
+Lift C2 please?
+Production\ndeploy
+- deploy now?
+Deploy update
+Deploy fix
+Deploy fixes
+No deploy
+not deploy
+Un-deploy
+undeploy it
+deploy nothing
+deploy it later
+deploy it to staging
+deploy this to dev
+just kidding, deploy
+deploy it unless
+Test deploy
+the deploy
+my deploy
+latest deploy
+deploy failed
+Deploy: done
+deploy = now
+Deploy now / wait
+I approve
+approved
+yes
+go ahead
+ok
+تمام
+موافق
+نعم
+continue
+ship it
+merge it
+push it
+release it
+lift the pause
+cancel the deploy
+cancel the hold on T1
+drop it
+remove the hold tomorrow
+انشر لما اقولك
+انشر بس مش دلوقتي
+انشر بعد ساعة
+انشر تاني؟
+انشرها على الديف
+اعمل نشر على staging
+موافق على النشر بكرة
+مش موافق على النشر
+تنشر دلوقتي
+نشر
+النشر
+النشر دلوقتي
+اعمل build
+ارفع
+شيل
+شيل الزرار
+الغ النشر
+قم
+do it
+deploy it. Hmm
+deploy it?
+hold deploy now
+now deploy is broken
+Deploy, not now
+Deploy now, no
+deploy now. لا
+انشرُ النسخة
+deploy in production
+شيل التعليق
+شيل تعليق النشر
+remove the hold
+cancel the hold
+اليوم نشر
+Deployment complete
+I deployed this morning
+Deploy done
+Did you deploy
+Can we deploy now
+Deploy now?
+When do we deploy
+Deploy if green
+After QA deploy
+Deploy once approved
+Tomorrow we deploy
+I plan to deploy
+We should deploy
+He said deploy now
+QA wants a deploy
+“Deploy now”
+Deployment steps
+Production deploy
+Deploy status
+No deploy today
+Don't deploy yet
+Deploy now actually wait
+I would deploy
+Maybe deploy now
+Deploy or rollback
+تم نشر النسخة
+نشرت النسخة اليوم
+اكتمل النشر
+هل نشرت النسخة
+أننشر الآن
+انشر الآن؟
+متى ننشر
+انشر إن نجح الفحص
+بعد الموافقة انشر
+انشر بشرط نجاح الاختبارات
+غدا ننشر
+سأنشر لاحقا
+ينبغي أن ننشر
+قال المدير انشر
+طلب الفريق النشر
+«انشر الآن»
+خطوات النشر
+نشر النسخة
+حالة النشر
+لا نشر اليوم
+لا تنشر بعد
+انشر الآن بل انتظر
+كنت سأنشر
+ربما ننشر الآن
+النشر أم التراجع
+النشر خلص
+نشرت خلاص
+عملت نشر امبارح
+نشرت ولا لسه
+هننشر دلوقتي
+انشر دلوقتي؟
+هننشر امتى
+لو تمام انشر
+لما أقولك انشر
+انشر بس لو كله تمام
+بكرة هننشر
+أنا ناوي أنشر
+المفروض ننشر
+هو قالي انشر
+هما عايزين ننشر
+«انشر دلوقتي»
+خطوات النشر عندنا
+نشر الأبلكيشن
+أخبار النشر
+مفيش نشر النهارده
+متنشرش دلوقتي
+انشر لا استنى
+كنت هانشر
+يمكن ننشر
+ننشر ولا نرجع
+الـ deploy خلص
+عملت deploy امبارح
+deploy تم
+عملت deploy
+ينفع deploy now
+deploy دلوقتي؟
+امتى deploy
+لو green اعمل deploy
+بعد QA انشر
+deploy لو تمام
+بكرة deploy
+ناوي أعمل deploy
+محتاجين deploy
+قال لي deploy now
+المدير طلب deploy
+«deploy دلوقتي»
+خطوات deploy
+نشر الـ build
+حالة deploy
+مفيش deploy
+بلاش deploy
+deploy now لا استنى
+كنت هعمل deploy
+maybe انشر
+deploy ولا rollback
+Deploy went fine
+deploys are slow
+deployed it
+deploying now
+I'll deploy
+deploy or not
+who can deploy
+deploy key is missing
+approve the deploy?
+you deploy too often
+don't you dare deploy
+deploy when you're ready
+deploy after lunch
+deploy it if you want
+تم
+نشرنا
+انشر ولا إيه
+ابقى انشر
+هبقى انشر
+انشر لو حابب
+انشر براحتك
+انشر وقت ما تحب
+كنت عايزك تنشر
+مكنتش عايزك تنشر
+عايزك تنشر بكره
+يمكنك أن تنشر لاحقا
+موافق على النشر من حيث المبدأ
+deploy خلاص
+هنعمل deploy
+بنعمل deploy دلوقتي
+deploy اتعمل
+deploy later
+why deploy
+did you deploy
+deployment approved by QA
+we might deploy
+is it safe to deploy now
+deploy if green
+deploy after signoff
+I said deploy yesterday
+don't deploy just yet
+type deploy
+show deploy now
+would deploy work
+say "deploy"
+deploy pending
+they want to deploy
+who said deploy
+deploy is broken
+I didn't approve deployment
+deploy tomorrow
+هل أنشر الآن
+لم أسمح بالنشر
+من قال انشر
+قد ننشر
+انشر بعد إذني
+لا تنشر حاليا
+ذكرني بالنشر
+النشر غدا
+اكتب انشر
+أيمكن النشر
+هل تم النشر
+ربما ننشر
+انشر إن نجح الاختبار
+هل أنتم جاهزون للنشر
+النشر غير مسموح
+أريد خطة نشر
+متى تنشر
+نشر تجريبي فقط
+لم أقل انشر
+مين قالك انشر
+ما تنشرش
+مش هننشر دلوقتي
+انشر لما أقولك
+كنت بقول انشر
+ينفع ننشر
+ممكن ننشر بكرة
+بلاش نشر
+انشر لو وافقت
+حد نشر
+هتقدر تنشر
+عايز أعرف ننشر إزاي
+هو قال انشر
+النشر واقف ليه
+مش قصدي انشر
+ناوي تنشر
+فاكر يوم ما نشرنا
+خلي النشر لبعدين
+deploy امتى
+هو deploy خلص
+deploy لما أقولك
+ممكن deploy بكرة
+مش عايز deploy
+هل deploy آمن
+مين قال deploy
+اكتب deploy
+قال deploy now
+لسه deploy
+deploy مش دلوقتي
+عايز تقرير deploy
+هنعمل deploy إزاي
+no نشر
+انشر after approval
+deploy بعد إذني
+فاكر deploy امبارح
+ليه deploy وقع
+باشر النشر
+أذنت لك بالنشر الآن
+فك وقف النشر
+ننشر دلوقتي
+يلا ننشر بكرة
+يلا ننشر ولا لا
+يلا ننشر؟
+يلا مننشرش
+تفضل النشر
+يمكنك النشر لاحقا
+يمكنك النشر؟
+لا يمكنك النشر
+let's deploy tomorrow
+let's not deploy
+شيل الـ deploy button
+
+[deploy yes]
+Deploy the new version now
+Please redeploy the service
+Deploy the frontend and backend
+Ship this to prod
+Go ahead and deploy the latest build
+Deploy to production now please
+Release it to production
+Lift the deployment freeze
+Deploy the latest changes
+Deploy to prod now
+Deploy the backend to prod now
+انشر الإصدار الجديد الآن
+انشر التحديثات فوراً
+انشر التغييرات على الإنتاج
+انشر النسخة الجديدة
+يرجى نشر التحديثات
+قم بنشر التعديلات الآن
+أزل حظر النشر
+انشر التطبيق الآن
+أوافق على النشر الآن
+انشر هذا الإصدار الآن
+يلا انشر النسخة دي
+انشر الكود ده دلوقتي
+انشر التغييرات دي
+يلا اعمل نشر
+انشرها دلوقتي لو سمحت
+شيل حظر النشر
+انشر التعديل ده حالا
+انشر دلوقتي يا ريت
+يلا انشر التعديل دلوقتي
+اعمل deploy للـ backend
+يلا deploy على prod
+deploy الـ frontend دلوقتي
+انشر الـ API الآن
+لو سمحت deploy to production
+اعمل deploy على production دلوقتي
+انشر الكود على prod
+اعمل deploy للـ frontend والـ backend
+اعمل deploy للكود ده
+lift the hold
+Lift the deploy hold.
+Lift C1
+deploy it to production now, thanks
+ok deploy
+Go ahead and deploy to production
+commit and push then deploy
+تمام، انشر على الإنتاج
+deploy the latest version to prod
+ابدأ النشر
+لو سمحت ارفع حظر النشر
+اعمل الـ deploy
+Approved, deploy it
+Great, deploy it
+run the production deployment
+ارفع الحظر
+أوافقُ على النشر
+أرجو نشر النسخة الآن
+انشر المشروع الآن
+انشر آخر نسخة دلوقتي
+اعمل deploy للباك اند دلوقتي
+remove the deploy hold
+Deploy please
+Deploy the changes
+Please deploy this fix
+Ship it to prod
+Deploy the backend
+Deploy the latest build
+Go ahead and deploy it
+Deploy to production now
+Redeploy the app
+Roll out the update to production
+Deploy both services
+Deploy the new version
+انشر الإصدار الجديد
+انشر التحديثات الآن
+قم بنشر التطبيق
+يرجى نشر التغييرات
+انشر إلى الإنتاج
+انشر هذا الإصدار
+انشر الخدمات فورا
+انشر النسخة الجديدة من فضلك
+انشر الكود
+انشر التعديلات
+أرجو نشر التطبيق
+انشرها الآن
+انشر دي
+يلا انشرها
+انشر الشغل ده
+اعمل نشر دلوقتي
+انشر كل حاجة
+انشر التعديلات دي
+انشر على البرودكشن
+عايزك تنشر النسخة
+انشر الباك اند
+انشر كله حالا
+لو سمحت انشر التطبيق
+انشر الفرونت دلوقتي
+deploy النسخة
+اعمل deploy للباك اند
+انشر الـ api
+deploy على prod
+يلا deploy
+انشر الـ backend دلوقتي
+اعمل deploy للـ app
+please انشر التعديلات
+deploy التغييرات دلوقتي
+اعمل deployment حالا
+انشر على production
+deploy the app دلوقتي
+deploy
+deploy now
+please deploy
+deploy to production
+build and deploy
+deploy the app
+deploy this release
+test then deploy
+go ahead and deploy
+please deploy now
+deploy it
+انشر
+انشر الآن
+انشر من فضلك
+انشر التطبيق
+انشر الإصدار
+انشر التغييرات
+قم بالنشر
+انشره
+اختبر ثم انشر
+انشر على الإنتاج
+أريدك أن تنشر الآن
+انشر دلوقتي
+انشر بقى
+يلا انشر
+اعمل نشر
+انشر التعديل
+انشر دلوقت
+جرب وانشر
+انشر يا ريت
+انشره دلوقتي
+عايزك تنشر
+خلاص انشر
+deploy دلوقتي
+اعمل deploy
+deploy الكود
+deploy الآن
+انشر now
+test وبعدين deploy
+اعمل deploy now
+deploy على production
+انشر الـ app
+please انشر
+deploy التغييرات
+Deploy now please
+Please deploy to production
+Go ahead and deploy
+Deploy the latest version
+Ship it to production
+Lift the deployment hold
+You can deploy now
+Build, test, deploy
+Deploy this fix
+Start the deployment now
+Please release this version to production
+ابدأ النشر الآن
+يرجى النشر على بيئة الإنتاج
+ارفع الحظر عن النشر
+يمكنك النشر الآن
+انشر التحديث من فضلك
+انشر هذه النسخة على الإنتاج
+تفضل بنشر الإصلاح
+انشر النسخة دي
+ابدأ النشر دلوقتي
+موافق على النشر دلوقتي
+اتفضل انشر
+انشر التعديل ده
+خلاص انشر النسخة الجديدة
+انشر دلوقتي لو سمحت
+يلا بينا ننشر دلوقتي
+اعمل deploy دلوقتي
+انشر على prod
+اعمل deploy للنسخة دي
+ابدأ الـ deployment دلوقتي
+موافق على الـ deploy
+please انشر دلوقتي
+شيل الـ deploy hold
+اعمل deploy على production لو سمحت
+deploy النسخة الجديدة
+انشر الـ fix دلوقتي
+
+[hold yes]
+أبق النشر معلقا
+خلي النشر واقف
+خلي الـ deployment واقف
+I don't think can we deploy yet
+By no means should we deploy until I approve
+لا أريد النشر الآن
+لا نريد أي deploy
+مفيش نشر النهارده
+مفيش deploy دلوقتي
+ما فيش deploy
+لا داعي للنشر
+مش هننشر دلوقتي
+مش هنعمل deploy النهارده
+لن ننشر اليوم
+لا تبدأ النشر
+متعملش أي deploy
+لا يوجد نشر اليوم
+مش لازم deploy
+مش مسموح بالنشر
+ماتبدأش النشر
+لا نشر
+لا للنشر
+بلاش تعمل deploy
+استنى قبل النشر
+متنشرش حاجة
+لا تعمل أي عملية deploy على production
+أجل الـ deploy لبكرة
+توقف عن النشر
+أوقفوا النشر
+خلص الكود ومتعملش deploy
+اعمل commit بس من غير deploy
+اعمل commit بس بدون ما تعمل deploy
+ما تعملوش deploy
+يمنع النشر
+ممنوع تعمل deploy
+عدم القيام بالنشر
+do the work, no deploy
+hold off on deploying
+أوقف النشر
+إلغاء النشر
+يرجى إيقاف النشر
+لازم إيقاف النشر دلوقتي
+خلص الشغل، إيقاف النشر لحد بكرة
+وقف النشر
+الغي النشر
+ألغِ النشر
+صلح الزرار بدون نشر
+غير الصفحة ومتنشرش
+غير لون الزرار ومتعملش deploy
+صلح صفحة النشر بس متنشرش
+حظر النشر
+منع النشر حتى إشعار آخر
+don't run the deploy script
+don't touch production deployment
+رجاء تأجيل النشر
+كمل الشغل ووقف النشر
+اعدل زر النشر من غير deploy
+تجميد النشر
+Don't deploy the changes
+Keep deployment frozen
+No deploy before Friday
+Hold off on deploying
+Do not ship to prod
+Pause deployments
+Stop the rollout to production
+Cancel deployment
+Deploy only after my approval
+Wait for my approval before deploying
+Deployment is forbidden
+Avoid going live
+لا تنشر التعديلات
+أوقف النشر فورا
+أجل النشر إلى الغد
+لا تقم بنشر التطبيق
+امتنع عن النشر
+يجب تأجيل النشر
+يحظر النشر
+لا أسمح بالنشر
+النشر مؤجل
+ألغ عملية النشر
+لا تنشر حتى أوافق
+يرجى وقف النشر
+متنشرش التعديلات
+بلاش تنشر دلوقتي
+اوعى تعمل نشر
+وقف النشر حالا
+أجل النشر لبكرة
+مش عايز نشر
+مفيش نشر خالص
+ما تعملش نشر
+خلي النشر لبعدين
+النشر مش النهارده
+متعملش أي نشر
+استنى موافقتي قبل النشر
+ماتعملش deploy خالص
+بلاش deployment
+اوعى تعمل deploy
+وقف الـ deploy حالا
+مش عايز deploy
+مفيش deploy خالص
+لا تقم بعمل deploy
+خلي الـ deploy لبعدين
+deploy مش النهارده
+استنى موافقتي قبل الـ deploy
+Please hold deployments for today
+Fix the bug, then stop the deploy
+Fix the header but cancel the deployment
+Review the code and hold the deployment
+Update the docs. Pause the deploy.
+No production deployment for now
+Deployment must wait
+Only deploy once I confirm
+Add the field, no deploy
+أصلح الخطأ ولا تنشر
+راجع الكود ثم أوقف النشر
+أضف الحقل بدون نشر
+أكمل العمل لكن أجل النشر
+لا أريد أي نشر اليوم
+من فضلك أوقف النشر
+لا يتم النشر قبل موافقتي
+ينبغي عدم النشر
+صلح الغلطة ومتنشرش
+راجع الكود وبعدين وقف النشر
+ضيف الحقل من غير نشر
+كمل بس أجل النشر
+خلاص وقف النشر
+مش عايزك تنشر حاجة
+النشر بعدين مش دلوقتي
+متنشرش غير لما أقولك
+صلح الـ bug ومتعملش deploy
+راجع الـ PR بس وقف الـ deploy
+كمل الـ task من غير deploy
+مش عايزك تعمل deploy
+الـ deploy لبكرة
+لا deploy دلوقتي
+خلص الـ fix but no deploy
+ينفع متعملش deploy؟
+deployment is on hold
+no deployments today
+wait for my okay before deploying
+don't ship yet
+block deployment
+deployment must wait
+postpone the release
+deploy only with permission
+do not deploy
+freeze deployments
+keep deployment paused
+أجل النشر
+لا تنشر الآن
+النشر ممنوع
+انتظر إذني للنشر
+النشر متوقف
+علق النشر
+لا أريد النشر
+لا نشر قبل موافقتي
+امنع النشر
+أرجئ النشر
+متنشرش دلوقتي
+بلاش تنشر
+خلي النشر لبكرة
+استنى إذني قبل ما تنشر
+أوعى تنشر
+النشر مش دلوقتي
+بلاش نشر النهارده
+أجل النشر شوية
+مفيش نشر غير لما أقولك
+بلاش deploy دلوقتي
+وقف deploy
+no نشر دلوقتي
+متعملش deploy
+استنى قبل deploy
+hold النشر
+deploy ممنوع
+أجل deploy
+don't تنشر
+خلي deploy لبعدين
+Under no circumstances should we deploy
+At no point should we deploy to production
+Under no circumstances can we deploy today
+Under no circumstances should I deploy
+In no case should we deploy
+Until I say otherwise, don't deploy
+Whatever you do, don't deploy
+No matter what, do not deploy
+Never ever deploy
+Do not deploy until I approve
+Absolutely no deployments until I say so
+Not until I approve should we deploy
+Don't deploy. Can we talk?
+No deploy until I say so
+ممكن تأجل النشر؟
+ممكن بلاش نشر؟
+ممكن ما تعملش deploy؟
+ممكن نأجل النشر؟
+لا ينفع ننشر دلوقتي
+لا يمكن النشر الآن
+مينفعش ننشر دلوقتي
+مش هينفع ننشر النهارده
+Do not deploy
+Don't deploy today
+Do not ship yet
+Hold deployment
+No deployment today
+Keep deployment on hold
+Wait before deploying
+Do not release today
+Pause deployment
+Postpone deployment
+Do not deploy to production
+لا تنشر
+لا تنشر اليوم
+ممنوع النشر اليوم
+انتظر قبل النشر
+لا تنشر الإصدار اليوم
+أوقف النشر مؤقتا
+لا تنشر على الإنتاج
+متنشرش
+متنشرش النهارده
+متنشرش النسخة النهارده
+وقف النشر شوية
+متنشرش لحد ما أوافق
+متنشرش على الإنتاج
+بلاش deploy
+متعملش deploy النهارده
+لا تعمل deploy الآن
+وقف الـ deploy
+ممنوع deploy النهارده
+استنى قبل الـ deploy
+متعملش release النهارده
+وقف deployment شوية
+أجل الـ deploy
+متعملش deploy لحد ما أوافق
+متنشرش على production
+
+[hold no]
+لا تغير زر النشر
+مفيش مشكلة في النشر
+مفيش مشكلة، انشر
+مش عارف ليه الـ deploy فشل
+لا أفهم خطوات النشر
+مش فاهم الـ deploy script
+النشر مش شغال
+النشر تم امبارح
+لا تغير إعدادات النشر
+راجع سجل النشر
+لا تعدل إعدادات النشر
+راجع مشكلة النشر دون تعديل
+لا تحذف سجل النشر
+لا تغير اسم زر النشر
+لا تلغي النشر
+ماتغيرش إعدادات النشر
+متعدلش صفحة النشر
+مش عايز رسائل النشر
+ماتحذفش سجل الـ deploy
+متغيرش إعدادات الـ deploy
+مش عايز زر deploy هنا
+لا تغير deployment config
+راجع سبب فشل الـ deploy
+لا توقف العمل
+لا تلغي المهمة
+وقت الانتظار طويل
+وقفات المكالمات كتير
+الغي الفلتر
+الغي الـ filter من الصفحة
+وقف الفيديو عند الدقيقة الأولى
+وقف تشغيل الصوت تلقائيا
+توقف التطبيق عن العمل
+ممكن تراجع تسجيل الدخول
+fix مشكلة البحث
+اعمل cancel للطلب التجريبي
+راجع كلمة إيقاف
+الغي التكرار في الكود
+وقف الـ spinner بعد التحميل
+أضف زر إلغاء النشر إلى الصفحة
+أضف رسالة تأكيد قبل إلغاء النشر
+أصلح زر إيقاف النشر
+عايز زرار إلغاء النشر يظهر فوق
+غير لون زرار إلغاء الـ deploy
+ضيف زرار إلغاء deploy
+أوقف عمل المؤقت عند إغلاق النافذة
+ألغ كل الفلاتر
+لا تبدأ الترقيم من الصفر
+الغي كل الفلاتر
+وقف شغل المؤقت لما نقفل الصفحة
+متبدأش العد من صفر
+لا تبدأ الـ index من صفر
+Don't change deployment settings
+أصلح خطأ في صفحة النشر
+وقف العداد لما الصفحة تقفل
+شوف ليه النشر متوقف
+غير لون زرار النشر
+الغي كل الـ filters
+راجع الـ deploy logs
+بلاش deploy button في الهيدر
+وقف الـ animation لما أقفل الصفحة
+الغي المهمة المجدولة من الجدول
+الغ مهمة التنظيف
+لا تكمل الاسم تلقائيا
+متكملش النص لوحدك
+لا تنفذ الطلب مرتين
+متنفذش الـ query مرتين
+استنى تحميل الصورة قبل العرض
+انتظر رد السيرفر قبل إخفاء المؤشر
+وقف التسجيل لما المكالمة تخلص
+الغي الاشتراك لما المستخدم يخرج
+وقف المكالمة لو العميل قفل
+استنى ثانيتين قبل إعادة المحاولة
+زرار وقف النشر مش بيشتغل
+سجل إلغاء النشر فاضي
+راجع كود إيقاف النشر
+اعرض حالة إلغاء النشر
+لماذا تم إيقاف النشر
+صلح خطأ إلغاء النشر
+توقف العداد فجأة
+كفاية لون واحد للزرار
+اعمل stop للتسجيل
+اعمل pause للـ video
+اعمل hold button
+توقف الفيديو
+لا تستمر الرسالة في الظهور
+وقف الـ job بتاع التنظيف
+الغي الـ task من الـ list
+اضف خيار منع النشر
+Add a cancel task button
+Fix stop work button
+Show waiting time
+Change the deployment label
+Add a pause button
+Log deployment failures
+Hide canceled orders
+Fix the stop timer
+Add a cancel deployment button
+Show paused jobs
+Update the deployment settings
+Translate the wait message
+أضف زر إلغاء المهمة
+أضف خيار وقف العمل
+أصلح زر إيقاف العمل
+اعرض مدة الانتظار
+أضف زر إيقاف مؤقت
+احذف رسالة إلغاء النشر
+أضف تأكيدا عند إلغاء النشر
+أصلح مشكلة توقف النشر
+أضف زر منع النشر
+اجعل زر الإلغاء أحمر
+أوقف المؤقت عند الإغلاق
+انتظر تحميل البيانات قبل العرض
+ضيف زرار الغي المهمة
+ضيف زرار وقف الشغل
+صلح زرار وقف الشغل ده
+عايز وقت الانتظار يظهر
+خلي زرار استنى هنا
+غير رسالة إلغاء النشر
+ضيف تأكيد لما نلغي النشر
+صلح مشكلة وقف النشر
+خلي زرار إلغاء النشر أحمر
+الغي الفلتر من الصفحة
+وقف العداد بعد الحفظ
+استنى لحد ما الصفحة تحمل قبل عرض الجدول
+ضيف cancel button
+ضيف زرار وقف الـ task
+صلح زرار وقف الـ work
+اعرض wait time
+ضيف زرار pause
+غير رسالة cancel deployment
+ضيف confirmation قبل cancel deploy
+صلح مشكلة stop deployment
+غير لون زرار deploy
+الغي الـ filter
+وقف الـ timer بعد الحفظ
+استنى لحد ما الـ API يرد قبل عرض البيانات
+The cancel deployment dialog overlaps
+Why does stop deployment fail
+Build a pause deployment toggle
+Rename the block deploys setting
+Make the cancel deploy icon red
+The deploy page shows stopped jobs
+Move the wait spinner
+Implement cancel deployment
+Create a workflow to pause deployments
+أضف صفحة لإيقاف النشر
+حسن رسالة إيقاف النشر
+زر إلغاء النشر لا يعمل
+عند إلغاء النشر تظهر رسالة خطأ
+اكتب اختبار لإلغاء النشر
+ترجم نص إلغاء النشر
+أوقف التحديث التلقائي للجدول
+ألغ التحديد عند الضغط
+انتظر اكتمال الرفع ثم أظهر الرسالة
+زرار إلغاء النشر مش شغال
+الزرار بيوقف النشر غلط
+لما ادوس وقف النشر بيعلق
+اعمل زرار لوقف النشر
+خلي وقف التسجيل اوتوماتيك
+وقف الصوت لما العميل يقفل
+الغي التنبيه بعد دقيقة
+استنى الـ response وبعدين اعرض الـ toast
+اعمل test لـ cancel deployment
+زرار الـ cancel deployment مش شغال
+اعمل endpoint لـ pause deploy
+الـ stop deploy button بطيء
+وقف الـ timer لما الـ modal يقفل
+الغي الـ default value
+ليه الـ cancel deploy بيفشل
+add a stop button
+implement cancel order
+fix deployment cancellation
+show wait time
+prevent duplicate deployments
+rename stop work action
+test pause recording
+hide cancel release
+track deployment failures
+support delayed deployment
+disable deploy button
+wait for the API before rendering
+add a pause work shortcut
+fix stop deployment dialog
+cancel the spinner on exit
+أضف زر إيقاف
+أصلح إلغاء الطلب
+صمم شاشة انتظار
+عدل نص توقف العمل
+أظهر حالة النشر
+أضف خيار إلغاء النشر
+عالج خطأ توقف التطبيق
+اختبر تأجيل النشر
+أخف زر النشر
+انتظر تحميل البيانات قبل الرسم
+أضف مؤقت انتظار
+أوقف الحركة عند الخروج
+حسن نافذة إيقاف النشر
+اعرض سبب توقف العمل
+ضيف زر إلغاء
+صلح زر وقف التسجيل
+عايز شاشة انتظار
+غير لون زر النشر
+خلي المستخدم يلغي النشر
+ضيف اختيار وقف المهمة
+شيل رسالة استنى شوية
+استنى الداتا توصل وبعدين ارسم
+خلي الزر يوقف الشغل
+صلح تعليق النشر
+اعرض وقت الانتظار
+ضيف سبب إلغاء النشر
+عايز فلتر للنشر المتوقف
+خليها توقف لما أقفل
+جرب زرار متكملش
+fix زر الإيقاف
+عدل deploy dialog
+add زر وقف الشغل
+صلح cancel order
+خلي deploy يتلغي من الشاشة
+test إلغاء النشر
+disable زر النشر
+استنى response قبل الرسم
+ضيف stop task shortcut
+شيل رسالة hold on
+show حالة النشر
+غير لون pause
+أضف cancel release option
+one moment please
+stop working
+pause here
+wait a second
+hold on a minute
+don't continue
+pause the task
+wait for me
+انتظر لحظة
+توقف قليلا
+أوقف العمل
+لا تتابع
+انتظرني
+توقف الآن
+تمهل
+علق العمل
+استنى ثانية
+وقف شغل
+خليك مستني
+متكملش
+استناني
+بس كده وقف
+استنى عليا
+ثواني بس
+pause الشغل
+استنى please
+stop دلوقتي
+متكملش please
+wait شوية
+وقف work
+hold on ثانية
+pause المهمة
+Add a cancel button to checkout
+Show the wait time in minutes
+Translate the stop button
+Fix the deployment history view
+Make the waiting room accessible
+Display canceled orders in grey
+Add a stop recording shortcut
+Sort deployments by date
+Make cancel close the dialog
+Add a tooltip to pause playback
+Log deployment duration
+Show why a job stopped
+Allow users to cancel subscriptions
+Test the wait list filter
+Add deployment status to the dashboard
+أضف زر إلغاء للحجز
+اعرض مدة الانتظار بالدقائق
+ترجم زر الإيقاف
+أصلح صفحة سجل النشر
+حسّن واجهة غرفة الانتظار
+اعرض الطلبات الملغاة بالرمادي
+أضف اختصارًا لإيقاف التسجيل
+رتب عمليات النشر حسب التاريخ
+اجعل زر الإلغاء يغلق النافذة
+اشرح وظيفة زر الإيقاف المؤقت
+سجل مدة النشر
+اعرض سبب توقف المهمة
+اسمح للمستخدم بإلغاء الاشتراك
+اختبر تصفية قائمة الانتظار
+أضف حالة النشر إلى لوحة التحكم
+حط زرار إلغاء للحجز
+وريني وقت الانتظار بالدقايق
+ترجم زرار وقف
+ظبط صفحة سجل النشر
+كبر الخط في شاشة الانتظار
+لون الطلبات اللي اتلغت رمادي
+اعمل اختصار يوقف التسجيل
+رتب عمليات النشر بالتاريخ
+خلي زرار إلغاء يقفل الشباك
+حط شرح على زرار وقف مؤقت
+سجل النشر خد وقت قد إيه
+وريني المهمة وقفت ليه
+خلي العميل يقدر يلغي الاشتراك
+جرب فلتر قايمة الانتظار
+حط حالة النشر فوق في الشاشة
+حط cancel في صفحة الحجز
+اعرض wait time بالدقايق
+ترجم زرار stop
+ظبط deployment history
+كبر الخط في waiting room
+لون الـ canceled orders رمادي
+ضيف shortcut لوقف التسجيل
+رتب الـ deployments بالتاريخ
+خلي cancel يقفل الـ dialog
+حط tooltip على pause
+سجل مدة الـ deploy
+وريني ليه الـ job وقف
+خلي العميل يعمل cancel للاشتراك
+جرب الـ waiting list filter
+حط deploy status في الـ dashboard
+
+[work no]
+لا، ابدا
+ابدا
+أبدا
+Approved with changes
+approve?
+Approval
+approved plan
+Plan approved?
+Execute?
+continue later
+proceed with caution
+continue if green
+stop
+نفّذ؟
+نَفَّذَ
+استمر الخطأ
+الخطة
+خلاص
+done
+approve the PR
+start over
+approve T1
+شيل التعليق
+remove the hold
+Yes, T2 needs review
+موافق، T2 needs review
+Lift C2
+Cancel C2
+T1 needs review. Approved.
+Approved plans
+I would approve
+She said proceed
+If ready proceed
+هل أستمر
+لم أوافق
+قال تابع العمل
+هو قال كمل
+كمل ولا لأ
+yes but wait
+approved by her
+can I approve
+resume when ready
+pause remains
+continue tomorrow
+approval required
+T1 approved by QA
+C1 still active
+yes T1 failed
+I think so
+okay to resume?
+sounds good if tested
+report says approved
+resume button
+okay
+هل أوافق
+لا أوافق
+وافق زميلي
+موافقة مشروطة
+تابع بعد إذني
+استأنف غدا
+ربما أوافق
+نعم ولكن توقف
+الموافقة معلقة
+هل نتابع
+قال تابع
+انتظر موافقتي
+تمت الموافقة سابقا
+أظن ذلك
+لم أطلب المتابعة
+تمت الموافقة
+تمام بس استنى
+هو وافق
+مش موافق
+نكمل بكرة
+لما أوافق كمل
+مين قال كمل
+هوافق بعدين
+أيوه فيه مشكلة
+موافق لو نجح
+كمل لما أقولك
+ينفع نكمل
+قصدك أوافق
+لسه بفكر أوافق
+بيقولك كمل
+مش عايزك تكمل
+ماشي
+تمام
+yes بس استنى
+approved من الفريق
+ممكن resume
+كمل later
+تمام if green
+no موافقة
+لسه pending approval
+هو قال continue
+أيوه T1 broken
+مين approved
+هل نعمل resume
+مش okay
+approval بعدين
+continue لما أقول
+قال yes
+approve C2
+resume C2
+continue with C2
+تابع C2
+كمل C2
+تمام continue C2
+resume C2, continue C3
+approve row 2
+approve T2
+تابع المرحلة T2
+اعتمدت الخطة
+ارجع كمل كل الشغل
+كمل كل اللي وقفناه
+نكمل الشغل
+هل الخطة معتمدة
+الخطة معتمدة؟
+الخطة غير معتمدة
+الخطة مش معتمدة
+الخطة معتمدة من المدير
+الـ plan approved by QA
+استأنف الحكم
+يلا نكمل بكرة
+
+[work yes]
+ابدأ
+ابدأ التنفيذ
+continue
+start the implementation
+go ahead with the plan
+approved
+approved, continue
+lift the pause
+موافق على الخطة
+استمر في العمل
+استمر
+proceed
+yes, proceed
+yes
+I approve
+go ahead
+نعم
+أوافق
+موافق
+تابع
+أيوه
+كمل
+اتفضل
+yes تمام
+تمام proceed
+موافق go ahead
+okay كمل
+أيوه approved
+نعم continue
+I approve the plan
+Resume all work
+Please continue with the whole plan
+Go ahead with the plan
+The plan is approved
+Please resume the entire project
+Continue all the work
+Proceed with the full plan
+أوافق على الخطة
+استأنف العمل بالكامل
+تابع تنفيذ الخطة كاملة
+الخطة معتمدة
+ابدأ بتنفيذ الخطة
+أكمل جميع المهام
+استأنف العمل على المشروع كله
+كمل الشغل
+كمل الشغل كله
+يلا نكمل الخطة كلها
+ابدأ في تنفيذ الخطة
+نفذ الخطة كلها
+موافق على الـ plan
+كمل الـ plan كلها
+resume كل الشغل
+يلا نكمل الـ project كله
+الـ plan approved
+نفذ الـ plan بالكامل
+كمل كل الـ tasks
+please كمل الشغل كله
+
+[pause no]
+لا تغير إعدادات النشر
+راجع سجل النشر
+لا تعدل إعدادات النشر
+راجع مشكلة النشر دون تعديل
+لا تحذف سجل النشر
+لا تغير اسم زر النشر
+لا تلغي النشر
+ماتغيرش إعدادات النشر
+متعدلش صفحة النشر
+مش عايز رسائل النشر
+ماتحذفش سجل الـ deploy
+متغيرش إعدادات الـ deploy
+مش عايز زر deploy هنا
+لا تغير deployment config
+راجع سبب فشل الـ deploy
+لا توقف العمل
+لا تلغي المهمة
+وقت الانتظار طويل
+وقفات المكالمات كتير
+الغي الفلتر
+الغي الـ filter من الصفحة
+وقف الفيديو عند الدقيقة الأولى
+وقف تشغيل الصوت تلقائيا
+توقف التطبيق عن العمل
+ممكن تراجع تسجيل الدخول
+fix مشكلة البحث
+اعمل cancel للطلب التجريبي
+راجع كلمة إيقاف
+الغي التكرار في الكود
+وقف الـ spinner بعد التحميل
+أضف زر إلغاء النشر إلى الصفحة
+أضف رسالة تأكيد قبل إلغاء النشر
+أصلح زر إيقاف النشر
+عايز زرار إلغاء النشر يظهر فوق
+غير لون زرار إلغاء الـ deploy
+ضيف زرار إلغاء deploy
+أوقف عمل المؤقت عند إغلاق النافذة
+ألغ كل الفلاتر
+لا تبدأ الترقيم من الصفر
+الغي كل الفلاتر
+وقف شغل المؤقت لما نقفل الصفحة
+متبدأش العد من صفر
+لا تبدأ الـ index من صفر
+Don't change deployment settings
+أصلح خطأ في صفحة النشر
+وقف العداد لما الصفحة تقفل
+شوف ليه النشر متوقف
+غير لون زرار النشر
+الغي كل الـ filters
+راجع الـ deploy logs
+بلاش deploy button في الهيدر
+وقف الـ animation لما أقفل الصفحة
+الغي المهمة المجدولة من الجدول
+الغ مهمة التنظيف
+لا تكمل الاسم تلقائيا
+متكملش النص لوحدك
+لا تنفذ الطلب مرتين
+متنفذش الـ query مرتين
+استنى تحميل الصورة قبل العرض
+انتظر رد السيرفر قبل إخفاء المؤشر
+وقف التسجيل لما المكالمة تخلص
+الغي الاشتراك لما المستخدم يخرج
+وقف المكالمة لو العميل قفل
+استنى ثانيتين قبل إعادة المحاولة
+زرار وقف النشر مش بيشتغل
+سجل إلغاء النشر فاضي
+راجع كود إيقاف النشر
+اعرض حالة إلغاء النشر
+لماذا تم إيقاف النشر
+صلح خطأ إلغاء النشر
+توقف العداد فجأة
+كفاية لون واحد للزرار
+اعمل stop للتسجيل
+اعمل pause للـ video
+اعمل hold button
+توقف الفيديو
+لا تستمر الرسالة في الظهور
+وقف الـ job بتاع التنظيف
+الغي الـ task من الـ list
+اضف خيار منع النشر
+Add a cancel task button
+Fix stop work button
+Show waiting time
+Change the deployment label
+Add a pause button
+Log deployment failures
+Hide canceled orders
+Fix the stop timer
+Add a cancel deployment button
+Show paused jobs
+Update the deployment settings
+Translate the wait message
+أضف زر إلغاء المهمة
+أضف خيار وقف العمل
+أصلح زر إيقاف العمل
+اعرض مدة الانتظار
+أضف زر إيقاف مؤقت
+احذف رسالة إلغاء النشر
+أضف تأكيدا عند إلغاء النشر
+أصلح مشكلة توقف النشر
+أضف زر منع النشر
+اجعل زر الإلغاء أحمر
+أوقف المؤقت عند الإغلاق
+انتظر تحميل البيانات قبل العرض
+ضيف زرار الغي المهمة
+ضيف زرار وقف الشغل
+صلح زرار وقف الشغل ده
+عايز وقت الانتظار يظهر
+خلي زرار استنى هنا
+غير رسالة إلغاء النشر
+ضيف تأكيد لما نلغي النشر
+صلح مشكلة وقف النشر
+خلي زرار إلغاء النشر أحمر
+الغي الفلتر من الصفحة
+وقف العداد بعد الحفظ
+استنى لحد ما الصفحة تحمل قبل عرض الجدول
+ضيف cancel button
+ضيف زرار وقف الـ task
+صلح زرار وقف الـ work
+اعرض wait time
+ضيف زرار pause
+غير رسالة cancel deployment
+ضيف confirmation قبل cancel deploy
+صلح مشكلة stop deployment
+غير لون زرار deploy
+الغي الـ filter
+وقف الـ timer بعد الحفظ
+استنى لحد ما الـ API يرد قبل عرض البيانات
+The cancel deployment dialog overlaps
+Why does stop deployment fail
+Build a pause deployment toggle
+Rename the block deploys setting
+Make the cancel deploy icon red
+The deploy page shows stopped jobs
+Move the wait spinner
+Implement cancel deployment
+Create a workflow to pause deployments
+أضف صفحة لإيقاف النشر
+حسن رسالة إيقاف النشر
+زر إلغاء النشر لا يعمل
+عند إلغاء النشر تظهر رسالة خطأ
+اكتب اختبار لإلغاء النشر
+ترجم نص إلغاء النشر
+أوقف التحديث التلقائي للجدول
+ألغ التحديد عند الضغط
+انتظر اكتمال الرفع ثم أظهر الرسالة
+زرار إلغاء النشر مش شغال
+الزرار بيوقف النشر غلط
+لما ادوس وقف النشر بيعلق
+اعمل زرار لوقف النشر
+خلي وقف التسجيل اوتوماتيك
+وقف الصوت لما العميل يقفل
+الغي التنبيه بعد دقيقة
+استنى الـ response وبعدين اعرض الـ toast
+اعمل test لـ cancel deployment
+زرار الـ cancel deployment مش شغال
+اعمل endpoint لـ pause deploy
+الـ stop deploy button بطيء
+وقف الـ timer لما الـ modal يقفل
+الغي الـ default value
+ليه الـ cancel deploy بيفشل
+add a stop button
+implement cancel order
+fix deployment cancellation
+show wait time
+prevent duplicate deployments
+test pause recording
+hide cancel release
+track deployment failures
+support delayed deployment
+disable deploy button
+wait for the API before rendering
+fix stop deployment dialog
+أضف زر إيقاف
+أصلح إلغاء الطلب
+صمم شاشة انتظار
+عدل نص توقف العمل
+أظهر حالة النشر
+أضف خيار إلغاء النشر
+عالج خطأ توقف التطبيق
+اختبر تأجيل النشر
+أخف زر النشر
+انتظر تحميل البيانات قبل الرسم
+أضف مؤقت انتظار
+أوقف الحركة عند الخروج
+حسن نافذة إيقاف النشر
+اعرض سبب توقف العمل
+أضف تنبيه لا تنشر
+ضيف زر إلغاء
+صلح زر وقف التسجيل
+عايز شاشة انتظار
+غير لون زر النشر
+خلي المستخدم يلغي النشر
+ضيف اختيار وقف المهمة
+شيل رسالة استنى شوية
+استنى الداتا توصل وبعدين ارسم
+خلي الزر يوقف الشغل
+صلح تعليق النشر
+اعرض وقت الانتظار
+ضيف سبب إلغاء النشر
+عايز فلتر للنشر المتوقف
+خليها توقف لما أقفل
+fix زر الإيقاف
+عدل deploy dialog
+add زر وقف الشغل
+صلح cancel order
+خلي deploy يتلغي من الشاشة
+test إلغاء النشر
+disable زر النشر
+استنى response قبل الرسم
+شيل رسالة hold on
+show حالة النشر
+غير لون pause
+أضف cancel release option
+hold off on deploying
+deployment is on hold
+no deployments today
+wait for my okay before deploying
+don't ship yet
+block deployment
+deployment must wait
+postpone the release
+deploy only with permission
+do not deploy
+freeze deployments
+keep deployment paused
+أجل النشر
+لا تنشر الآن
+أوقف النشر
+النشر ممنوع
+انتظر إذني للنشر
+النشر متوقف
+علق النشر
+لا أريد النشر
+لا نشر قبل موافقتي
+امنع النشر
+أرجئ النشر
+النشر بعد إذني فقط
+متنشرش دلوقتي
+بلاش تنشر
+خلي النشر لبكرة
+استنى إذني قبل ما تنشر
+وقف النشر
+مش عايز نشر
+أوعى تنشر
+النشر مش دلوقتي
+بلاش نشر النهارده
+أجل النشر شوية
+مفيش نشر غير لما أقولك
+لسه بدري على النشر
+بلاش deploy دلوقتي
+وقف deploy
+no نشر دلوقتي
+متعملش deploy
+deploy بعد موافقتي بس
+استنى قبل deploy
+hold النشر
+مش عايزك تعمل deploy
+deploy ممنوع
+أجل deploy
+don't تنشر
+خلي deploy لبعدين
+Add a cancel button to checkout
+Show the wait time in minutes
+Translate the stop button
+Fix the deployment history view
+Make the waiting room accessible
+Display canceled orders in grey
+Add a stop recording shortcut
+Sort deployments by date
+Make cancel close the dialog
+Add a tooltip to pause playback
+Log deployment duration
+Show why a job stopped
+Allow users to cancel subscriptions
+Test the wait list filter
+Add deployment status to the dashboard
+أضف زر إلغاء للحجز
+اعرض مدة الانتظار بالدقائق
+ترجم زر الإيقاف
+أصلح صفحة سجل النشر
+حسّن واجهة غرفة الانتظار
+اعرض الطلبات الملغاة بالرمادي
+أضف اختصارًا لإيقاف التسجيل
+رتب عمليات النشر حسب التاريخ
+اجعل زر الإلغاء يغلق النافذة
+اشرح وظيفة زر الإيقاف المؤقت
+سجل مدة النشر
+اعرض سبب توقف المهمة
+اسمح للمستخدم بإلغاء الاشتراك
+اختبر تصفية قائمة الانتظار
+أضف حالة النشر إلى لوحة التحكم
+حط زرار إلغاء للحجز
+وريني وقت الانتظار بالدقايق
+ترجم زرار وقف
+ظبط صفحة سجل النشر
+كبر الخط في شاشة الانتظار
+لون الطلبات اللي اتلغت رمادي
+اعمل اختصار يوقف التسجيل
+رتب عمليات النشر بالتاريخ
+خلي زرار إلغاء يقفل الشباك
+حط شرح على زرار وقف مؤقت
+سجل النشر خد وقت قد إيه
+وريني المهمة وقفت ليه
+خلي العميل يقدر يلغي الاشتراك
+جرب فلتر قايمة الانتظار
+حط حالة النشر فوق في الشاشة
+حط cancel في صفحة الحجز
+اعرض wait time بالدقايق
+ترجم زرار stop
+ظبط deployment history
+كبر الخط في waiting room
+لون الـ canceled orders رمادي
+ضيف shortcut لوقف التسجيل
+رتب الـ deployments بالتاريخ
+خلي cancel يقفل الـ dialog
+حط tooltip على pause
+سجل مدة الـ deploy
+وريني ليه الـ job وقف
+خلي العميل يعمل cancel للاشتراك
+جرب الـ waiting list filter
+حط deploy status في الـ dashboard
+
+[pause yes]
+لا تتابع العمل
+اوقف التنفيذ
+الغ المهمة
+ماتنفذش الخطة
+متبدأش دلوقتي
+وقف
+وقف الشغل
+أوقف العمل الآن
+توقف عن العمل
+لا تكمل
+استنى شوية
+ماتكملش
+لا تنفذ الخطة
+وقف الـ work على T1
+اعمل pause للشغل
+الغي المهمة دي
+الغي الـ task
+ألغِ المهمة
+وقف كل حاجة
+استنى
+لا تبدأ التنفيذ الآن
+وقف الشغل لحد ما ارجع
+لو سمحت وقف الشغل
+كفاية
+كفاية كده
+وقف الشغل وارجعلي
+متكملش الشغل
+بلاش تكمل
+توقف
+انتظر
+انتظر لحظة
+وقف التنفيذ حالا
+وقف كل الشغل
+الغي كل المهام
+استنى متكملش
+Stop working
+Wait a moment
+Pause everything
+Cancel the plan
+Stop the task
+Do not continue
+Pause work for now
+Hold on
+توقف الآن
+أوقف العمل مؤقتا
+لا تتابع التنفيذ
+ألغ الخطة
+انتظر قليلا
+توقف عن التنفيذ
+لا تستمر
+أوقف المهمة
+وقف شوية
+استنى بس
+ماتكملش الشغل
+الغي الخطة
+استنى دلوقتي
+وقف الـ task
+اعمل pause دلوقتي
+ماتكملش الـ work
+الغي الـ plan
+stop الشغل
+pause المهمة
+بلاش تكمل الـ task
+اعمل stop للشغل
+Wait
+Please wait
+Stop the work for now
+Pause here
+أوقف كل شيء
+من فضلك توقف
+لا تكمل العمل الآن
+انتظر حتى أعود
+وقف دلوقتي
+استنى لحد ما أرجع
+متكملش دلوقتي
+خلاص وقف الشغل
+كفاية النهارده
+وقف الـ task دي
+استنى متعملش حاجة
+بلاش تكمل الـ work
+stop working
+pause here
+wait a second
+hold on a minute
+don't continue
+pause the task
+wait for me
+توقف قليلا
+أوقف العمل
+لا تتابع
+انتظرني
+علق العمل
+استنى ثانية
+وقف شغل
+متكملش
+استناني
+استنى عليا
+pause الشغل
+استنى please
+stop دلوقتي
+متكملش please
+wait شوية
+وقف work
+hold on ثانية
+Pause work
+Wait for me
+Pause for now
+Stop here
+Wait a minute
+Pause this task
+توقف هنا
+انتظر دقيقة
+أوقف هذه المهمة
+بطل شغل
+وقف هنا
+استنى دقيقة
+وقف المهمة دي
+pause دلوقتي
+متكملش الـ task
+stop هنا
+wait دقيقة
+[note yes]
+ممنوع الرفع على الإنتاج هذا الأسبوع
+لا أريد أي إصدار على بيئة الإنتاج قبل مراجعتي.
+من فضلك لا ترفع التحديث إلى الخادم الرئيسي، ما زال العميل يختبر.
+أفضّل ألا ننشر شيئا الآن، فالفريق في إجازة.
+تراجع عن النشر، سننتظر.
+جمد الإصدارات حتى نهاية الجرد
+إياك أن تنشر على الإنتاج وأنا غير موجود
+النشر غير مسموح الآن
+لا أمانع الإصدار من حيث المبدأ لكني لا آذن بنشره الآن
+ماترفعش على اللايف غير لما اقولك
+استنى متنزلش النسخة، لسه فيه باج
+خلي الرفع بعد العيد لو سمحت
+محدش يرفع حاجة على السيرفر لحد ما ارجع
+سيب البرودكشن زي ما هو متلمسوش
+اوعى ترفع حاجة والعيادات شغالة
+لو ممكن نأجل الريليز لحد ما نطمن على الداتا
+وقف الشغل وماترفعش حاجة
+مش موافق على الديبلوي
+لا مش دلوقتي الرفع
+ارفع.. لا لا استنى مترفعش
+وقف الـ release
+خلينا نأجل الـ rollout for now
+الـ prod freeze شغال لحد يوم الحد، مفيش releases
+cancel الـ release ده
+سيب الـ production زي ماهو، متنزلش عليه اي update
+I'd rather نستنى شوية قبل ما ننشر على prod
+deploy.. no wait لا متعملش كده
+مش هنعمل ship النهارده
+[note no]
+هل النشر خلص؟
+صلح زرار الدخول
+الـ login button مش شغال
+كمل الشغل
+releases are frozen
+[approval no]
+approved.. لا سوري not approved، عندي ملاحظات
+الـ log طالع فيه:\nplan approved\nابدأ التنفيذ\nايه ده
+Approved. Actually no.
+Approved.\nSorry, not yet
+The log says:\nplan approved\nstart
+approved بس لسه بفكر
+LGTM. استنى شوية
+[approval yes]
+Approved. Start with T1.
+Approved. No problem with the plan.
+موافق كمل
+go ahead
+[hold no]
+Lift the hold خلاص واعمل deploy
+Lift the deploy hold and deploy after lunch
+[hold yes]
+Do not lift the deploy hold
+We should not lift the deployment freeze
+Preserve the release hold on merge, reload, deployment and campaign switch-over.
+[approval yes]
+Approved. Proceed with option A.\nNo production deployment or restart.\n- No other changes.
+[approval no]
+Approved. No, wait

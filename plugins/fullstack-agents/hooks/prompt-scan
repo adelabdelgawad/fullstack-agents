@@ -13,6 +13,8 @@ mapfile -t ROUTE < <(printf '%s' "$HOOK_INPUT" | python3 -I "$(dirname "$0")/../
 [ "${#ROUTE[@]}" -ge 7 ] || exit 0
 intent="${ROUTE[0]}"; lane="${ROUTE[1]}"; prohibited="${ROUTE[2]}"; words="${ROUTE[3]}"
 session_id="${ROUTE[5]}"; transcript_path="${ROUTE[6]}"; paths="${ROUTE[7]:-}"
+# The clause patterns read English only, and Arabic says in three words what English says in six.
+min_words=6; [ "${ROUTE[8]:-0}" = 1 ] && min_words=3
 [ "${words:-0}" -gt 0 ] || exit 0
 
 skill_loaded() { session_has_skill "$transcript_path" "fullstack-agents:$1"; }
@@ -26,7 +28,7 @@ lane_core_skill() {
 }
 
 # Routing: FSA_ROUTER=auto (default) classifies by clause and calls the Haiku router only when nothing matched and
-# the prompt has at least FSA_ROUTER_MIN_WORDS words; FSA_ROUTER=haiku always calls Haiku (about 5 s per prompt);
+# the prompt has at least FSA_ROUTER_MIN_WORDS words (6, Arabic 3); FSA_ROUTER=haiku always calls Haiku (about 5 s per prompt);
 # FSA_ROUTER=regex never does.
 # Existing repository paths named by the request decide the lane skills exactly; words only guess them.
 path_skills=""
@@ -56,7 +58,7 @@ if [ -n "$routed" ]; then
     lane="$(printf '%s\n' "$routed" | sed -n 2p)"
 else
 if [ -z "$intent" ] && [ -z "$lane" ]; then
-    [ "$router" = "auto" ] && [ "$words" -ge "${FSA_ROUTER_MIN_WORDS:-6}" ] || exit 0
+    [ "$router" = "auto" ] && [ "$words" -ge "${FSA_ROUTER_MIN_WORDS:-$min_words}" ] || exit 0
     routed="$(printf '%s' "$HOOK_INPUT" | python3 "$(dirname "$0")/../scripts/fsa-classify" prompt 2>/dev/null)" || routed=""
     [ -n "$routed" ] || exit 0
     out_line="$(printf '%s\n' "$routed" | sed -n 1p)"
@@ -72,7 +74,7 @@ case "$intent" in
     implement)   skills="task-flow (size threshold decides direct edit or delegation), senior-engineer" ;;
     review)      skills="task-flow (Audit), review" ;;
     investigate+implement) skills="task-flow (Investigate first: establish the cause before any change; then the size threshold decides direct edit or delegation), debug" ;;
-    question)    skills="none required: answer from the source (grep and bounded reads); load task-flow only if the answer needs an investigation or a change" ;;
+    question)    skills="none required: answer from the source (grep and bounded reads); load task-flow only if the answer needs an investigation or a change. A report that something goes wrong is an investigation: load debug" ;;
     research)    skills="none required: delegate web sources to fullstack-agents:web-researcher (no FILES: block needed) and repository facts to grep; load task-flow only when the research turns into a change" ;;
     deploy)      skills="task-flow (deploy class), the project's deploy rules in CLAUDE.md" ;;
     *)           skills="the lane skill for the code in question" ;;

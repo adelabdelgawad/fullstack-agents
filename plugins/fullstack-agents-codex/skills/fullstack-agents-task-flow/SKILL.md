@@ -14,7 +14,7 @@ Pick the tier at intake and say it in one line. Move up when a higher tier's tri
 
 | | Simple | Medium | Complex |
 |---|---|---|---|
-| When | Question, lookup, read-only investigation, report, doc-only edit | One deliverable within the edit budget, no carve-out | Any trigger below |
+| When | Question, lookup, ordinary read-only investigation, report, doc-only edit | One deliverable within the edit budget, no carve-out; an escalated investigation | Any trigger below |
 | Tracking | None | The native plan tool only | The repository ledger and phase journal only |
 | Plan | None | One line | Written, at most 40 lines |
 | Delegation | None | None by default | Per unit, only when the lead cannot finish within budget |
@@ -36,7 +36,8 @@ in two stores. The steps below describe complex work; the other tiers skip what 
    stale default-branch checkout. Check `git status --short` there and preserve
    other work. Search before broad reads. Load only the applicable lane skills;
    scan once for source changes. Establish the actual cause with source evidence
-   or reproduction.
+   or reproduction. An escalated investigation may end without a proven cause,
+   at one of its outcomes.
 2. **Plan.** Keep a saved plan to approximately 40 lines: outcome, exact files,
    acceptance criteria, minimal checks, risks. Resolve only material ambiguity.
    Existing authorization permits continuing; do not add approval round trips.
@@ -109,7 +110,8 @@ CHECKS: the exact bounded commands, or lead validates
 Use exact repository-relative paths, at most eight by default. Keep small searches local.
 For larger fact tables when delegation is authorized, use the read-only
 bounded-extractor or `scripts/worker.py investigate` (GPT-6 Luna, low effort).
-Verify cited lines and keep diagnosis with the lead. Implementation inherits
+Verify cited lines and keep diagnosis with the lead; only the independent
+investigation of an escalated case asks a worker for its own explanation. Implementation inherits
 the configured model. Worker `--model` overrides the model and uses configured effort. Implementation scope is audited after execution; the workspace
 sandbox is not a per-file allowlist. Isolate concurrent writers in worktrees
 unless project instructions bind development to an existing bare-metal checkout;
@@ -153,7 +155,7 @@ Do not mark done until required checks and audit are complete. Read
 
 ## Keep work moving
 
-Choose a coherent deliverable with observable acceptance criteria, not a quota of files or phases. Reuse the current scan, source evidence, plan and loaded skills until an assumption changes. Once the cause and required behavior are established, implement; another investigation needs a named unresolved question.
+Choose a coherent deliverable with observable acceptance criteria, not a quota of files or phases. Reuse the current scan, source evidence, plan and loaded skills until an assumption changes. Once the cause and required behavior are established and a change was asked for, implement; another investigation needs a named unresolved question.
 
 Default file budgets size briefs; they are not user approval gates. The lead may extend a bounded read-only investigation to directly related source/assets without asking the user. A worker reports the needed paths and continues independent work; the lead answers promptly. Explicit project prohibitions and enforced write allowlists still apply: amend the brief before writing a newly required path.
 

@@ -1,0 +1,255 @@
+#!/usr/bin/env python3
+"""Claude Code session history from transcript files only: list sessions with cost, find one by what was asked, dump prompts."""
+import argparse
+import calendar
+import collections
+import json
+import os
+import re
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
+import coordination_log  # noqa: E402
+import intent_words  # noqa: E402
+import plan_usage  # noqa: E402
+import request_inbox  # noqa: E402
+import usage  # noqa: E402
+
+SAME_PROMPT_S = 120
+NOT_TYPED = ("<command-", "<local-command", "<bash-", "<task-notification", "Caveat:", "[Request interrupted",
+             "This session is being continued", "Another Claude session sent a message", "<artifact-content")
+
+
+def transcripts(days, project):
+    """Transcripts changed in the last `days` (None: all) of projects whose folder name contains `project`."""
+    cutoff, seen = time.time() - days * 86400 if days else 0, set()
+    for base in plan_usage.BASES:
+        root = Path(os.path.expanduser(base)) / "projects" if base else None
+        if not root or not root.is_dir() or root.resolve() in seen:
+            continue
+        seen.add(root.resolve())
+        for path in root.glob("*/*.jsonl"):
+            if path.stat().st_mtime >= cutoff and (not project or project.lower() in path.parent.name.lower()):
+                yield path
+
+
+def of_project(paths, root, unknown):
+    """The transcripts whose recorded folder belongs to the project at `root`, worktrees included; one that records no
+    folder goes to `unknown` when its name fits, because names alone cannot tell `a/b` from `a-b`."""
+    owners, name = {}, re.sub(r"[^A-Za-z0-9]", "-", root)
+    for path in paths:
+        cwd = next((d["cwd"] for d in records(path, lambda line: '"cwd"' in line) if d.get("cwd")), None)
+        if cwd is None:
+            unknown += [path] if path.parent.name == name else []
+            continue
+        if cwd not in owners:
+            left = next(folder for folder in (Path(cwd), *Path(cwd).parents) if folder.is_dir())
+            owners[cwd] = coordination_log._project_root(left)
+        if owners[cwd] == root:
+            yield path
+
+
+def records(path, wanted=lambda line: True):
+    for line in path.open(errors="ignore"):
+        if not wanted(line):
+            continue
+        try:
+            yield json.loads(line)
+        except ValueError:
+            continue
+
+
+def project_of(path):
+    return re.sub(r"^-home-[^-]+-(workspace-)?", "", path.parent.name) or path.parent.name
+
+
+def text_of(content):
+    """The words of one message; None when it only returns tool results."""
+    if isinstance(content, str):
+        return content.strip()
+    blocks = [c for c in content or () if isinstance(c, dict)]
+    if blocks and all(c.get("type") == "tool_result" for c in blocks):
+        return None
+    texts = [c["text"] for c in blocks if c.get("type") == "text" and c.get("text")]
+    return "\n".join([t for t in texts if not coordination_log.is_notification(t)] or texts).strip()
+
+
+def may_hold_text(line):
+    """A cheap pre-check: a bare tool result, the bulk of a transcript, is neither words nor a new turn."""
+    return '"tool_result"' not in line or '"text"' in line or '"image"' in line
+
+
+def turns(path):
+    """[timestamp, prompt, answers] of every prompt the user typed in this transcript. `answers` holds the last reply before
+    each host message that arrived meanwhile and the final one: a worker's report may bring the conclusion or a new topic."""
+    turn = None
+    for d in records(path, may_hold_text):
+        if d.get("isSidechain") or d.get("type") not in ("user", "assistant"):
+            continue
+        text = text_of((d.get("message") or {}).get("content"))
+        if d["type"] == "assistant":
+            if turn and text:
+                turn[2][-1] = text
+            continue
+        if text and coordination_log.is_notification(text):
+            if turn:
+                turn[2].append("")
+            continue
+        command = re.match(r"<command-name>(.*?)</command-name>", text or "")
+        if d.get("isMeta") or text is None or (text.startswith(NOT_TYPED) and not command):
+            continue
+        if turn:
+            yield turn
+        turn = [d.get("timestamp", ""), command[1] if command else coordination_log.possible_words(text).strip(), [""]]
+    if turn:
+        yield turn
+
+
+def prompts(path):
+    """(timestamp, text) of every prompt the user typed in this transcript."""
+    return ((at, text) for at, text, _ in turns(path) if text)
+
+
+def cmd_list(a):
+    rows = []
+    for path in transcripts(a.days, a.project):
+        asked = list(prompts(path))
+        u = usage.session_usage(path) or {}
+        rows.append((asked[0][0][:16] if asked else "", path.stem[:8], project_of(path), len(asked),
+                     u.get("tokens") or 0, u.get("total_cost")))
+    rows.sort()
+    print("started           session   project                     prompts   tokens      cost")
+    for r in rows:
+        cost = f"${r[5]:,.2f}" if r[5] is not None else "-"
+        print(f"{r[0]:<17} {r[1]:<9} {r[2][:27]:<27} {r[3]:>7} {r[4] / 1e6:>7.1f}M {cost:>9}")
+    total = sum(r[5] or 0 for r in rows)
+    print(f"{len(rows)} sessions, {sum(r[4] for r in rows) / 1e6:,.1f}M tokens, est. ${total:,.2f}")
+
+
+def form(word):
+    return intent_words.stem(word) or intent_words.fold(word).strip(".,:;!?()[]\"'،؛؟")
+
+
+def find_term(flat, term):
+    """Where `term` occurs in one line of text, or -1; an Arabic term also matches other forms of its words."""
+    at = flat.casefold().find(term)
+    if at >= 0 or not intent_words.ARABIC.search(term):
+        return at
+    wanted = [form(word) for word in term.split()]
+    words = [(match.start(), form(match.group())) for match in re.finditer(r"\S+", flat)]
+    return next((words[i][0] for i in range(len(words)) if [found for _, found in words[i:i + len(wanted)]] == wanted), -1)
+
+
+def excerpt(text, terms, width=140):
+    """The text around its first matching term, or None when no term occurs."""
+    flat = " ".join(text.split())
+    at = min((i for i in (find_term(flat, t) for t in terms) if i >= 0), default=None)
+    if at is None:
+        return None
+    start = max(0, at - width // 3) if at > width // 2 else 0
+    return ("..." if start else "") + flat[start:start + width]
+
+
+def shorten(text, limit=600):
+    flat = " ".join(text.split())
+    return flat if len(flat) <= limit else flat[:limit // 2] + " ... " + flat[-limit // 2:]
+
+
+def logged_requests():
+    """[timestamp, session, text] of this project's request log, which outlives the transcripts."""
+    for entry in request_inbox.user_prompts(coordination_log.read(os.getcwd())["events"]).values():
+        yield entry["at"] or "", entry["session"], coordination_log.possible_words(entry["text"])
+
+
+def unsearched_language(texts, terms):
+    """A line naming requests these terms cannot match because of their script, else None."""
+    if len({bool(intent_words.ARABIC.search(t)) for t in terms}) != 1:
+        return None
+    arabic = bool(intent_words.ARABIC.search(terms[0]))
+    missed = sum(bool(intent_words.ARABIC.search(text)) != arabic for text in texts)
+    script, terms_in = ("no Arabic", "English") if arabic else ("Arabic", "Arabic")
+    return missed and f"NOT SEARCHED: {missed} requests here contain {script} text. Run find again with {terms_in} terms."
+
+
+def seconds(at):
+    return calendar.timegm(time.strptime(at[:19], "%Y-%m-%dT%H:%M:%S")) if at else 0
+
+
+def cmd_find(a):
+    terms = [t.casefold() for t in a.text]
+    cutoff = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(time.time() - a.days * 86400))
+    texts, hits, unknown, typed = [], [], [], collections.defaultdict(list)
+
+    def consider(at, session, where, text, reply):
+        if not text or (at and at < cutoff):
+            return
+        texts.append(text)
+        if hit := excerpt(text, terms):
+            hits.append((at, session, where, hit, reply))
+
+    paths = transcripts(None if a.here else a.days, a.project)
+    for path in of_project(paths, coordination_log._project_root(os.getcwd()), unknown) if a.here else paths:
+        for at, text, reply in turns(path):
+            typed[path.stem, " ".join(text.split())].append(seconds(at))
+            consider(at, path.stem, project_of(path), text, reply)
+    for at, session, text in logged_requests() if not a.project else ():
+        times = typed[session, " ".join(text.split())]
+        same = next((t for t in times if abs(t - seconds(at)) <= SAME_PROMPT_S), None)
+        if same is None:
+            consider(at, session, "request log of this project", text, [])
+        else:
+            times.remove(same)
+    hits.sort(key=lambda h: h[0], reverse=True)
+    for at, session, where, hit, reply in hits[:a.limit]:
+        print(f"{at[:16]}  {session}  {where}\n  {hit}")
+        if a.replies:
+            first, *later = reply or [""]
+            later = [answer for answer in later if answer]
+            print(f"    reply: {shorten(first) or 'none recorded'}")
+            for answer in later:
+                print(f"    after a host message: {shorten(answer, 600 if answer is later[-1] else 300)}")
+    if len(hits) > a.limit:
+        print(f"{len(hits) - a.limit} older matches not shown: use a narrower term or --limit.")
+    if a.here and (note := unsearched_language(texts, terms)):
+        print(note)
+    if unknown:
+        print(f"NOT SEARCHED: {len(unknown)} transcripts record no folder, so their project is unknown.")
+
+
+def cmd_prompts(a):
+    for path in transcripts(a.days, a.project):
+        for ts, text in prompts(path):
+            print(f"{ts[:16]}\t{project_of(path)}\t{path.stem[:8]}\t{' '.join(text.split())[:a.width]}")
+
+
+def positive(value):
+    number = int(value)
+    if number < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return number
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    for name, fn in (("list", cmd_list), ("find", cmd_find), ("prompts", cmd_prompts)):
+        s = sub.add_parser(name)
+        s.set_defaults(fn=fn)
+        s.add_argument("--days", type=float, default=10)
+        scope = s.add_mutually_exclusive_group()
+        scope.add_argument("--project", help="part of the project directory name")
+        if name == "find":
+            s.add_argument("text", nargs="+", help="any of these terms")
+            scope.add_argument("--here", action="store_true", help="only the current project")
+            s.add_argument("--limit", type=positive, default=12, help="matches to print, newest first")
+            s.add_argument("--replies", action="store_true", help="show how each matching turn ended")
+        if name == "prompts":
+            s.add_argument("--width", type=int, default=300)
+    a = p.parse_args()
+    a.fn(a)
+
+
+if __name__ == "__main__":
+    main()

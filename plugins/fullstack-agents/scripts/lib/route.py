@@ -13,6 +13,10 @@ Only *requested-action* text decides intent and lane:
 import json
 import re
 import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import intent_words  # noqa: E402
 
 REQUEST_SECTIONS = re.compile(r"^(goal|goals|task|request|requirements?|approach|done when|deliverables?|"
                               r"acceptance|steps|plan)\b", re.I)
@@ -91,7 +95,7 @@ def request_text(prompt):
 
 def clauses(text):
     # Sentence punctuation ends a clause only before whitespace, so file names (app/a.py) and URLs stay whole.
-    return [c.strip() for c in re.split(r"[.;:!?](?=\s|$)|\n|,\s*(?:and|but|then)\b|\s(?:and then|but)\s", text)
+    return [c.strip() for c in re.split(r"[.;:!?؟؛](?=\s|$)|\n|[,،]\s*(?:and|but|then|ثم|لكن|بس)\b|\s(?:and then|but|لكن|بس)\s", text)
             if c.strip()]
 
 
@@ -99,8 +103,8 @@ def classify(prompt):
     request = request_text(prompt)
     found, prohibited, lanes = [], [], []
     for clause in clauses(request):
-        lower = clause.lower()
-        negated = NEGATION.search(lower)
+        lower = intent_words.unmark(clause).lower()
+        negated = NEGATION.search(lower) or intent_words.arabic_negation(lower)
         hits = []
         for name, pattern in INTENTS:
             m = re.search(pattern, lower)
@@ -131,7 +135,7 @@ def classify(prompt):
     if {"investigate", "performance"} & set(found) and wants_change and len(found) >= 2 \
             and intent in ("investigate", "performance", "debug"):
         intent = "investigate+implement"
-    asks = stripped.endswith("?") or QUESTION_START.match(stripped)
+    asks = stripped.endswith(("?", "؟")) or QUESTION_START.match(stripped)
     # A question about stack code (a lane is named) is an investigation; otherwise it is answered, not routed.
     if asks and not lanes and len(stripped.split()) <= 40 and intent in ("", "investigate", "review"):
         intent = "question"
@@ -171,7 +175,7 @@ def main():
         # One field per line for `mapfile` in the hooks; values never contain newlines.
         fields = [out["intent"], out["lane"], " ".join(out["prohibited"]), str(out["words"]),
                   "1" if out["polish"] else "0", out["session_id"], out["transcript_path"],
-                  " ".join(out["paths"])]
+                  " ".join(out["paths"]), "1" if intent_words.ARABIC.search(prompt) else "0"]
         print("\n".join(str(f).replace("\n", " ") for f in fields))
     else:
         print(json.dumps(out))

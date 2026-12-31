@@ -83,10 +83,10 @@ class DeployHoldTests(unittest.TestCase):
                      ("Do not merge application branches, push application commits, restart services, or deploy "
                       "while implementing this skill."), "deploy it later"):
             self.assertEqual(deploy_hold.classify(text), "hold", text)
-        for text in ("go ahead and deploy", "push and deploy the backend", "when you finish do deploy",
+        for text in ("go ahead and deploy", "push and deploy the backend",
                      "no, deploy it now", "commit and merge it, then deploy"):
             self.assertEqual(deploy_hold.classify(text), "lift", text)
-        for text in ("did you deploy", "why is the deploy slow?", "check the calls of today",
+        for text in ("when you finish do deploy", "did you deploy", "why is the deploy slow?", "check the calls of today",
                      "Deploy the frontend. " + "x" * 400):
             self.assertIsNone(deploy_hold.classify(text), text)
 

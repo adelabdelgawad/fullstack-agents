@@ -250,6 +250,7 @@ def render(output):
     (output / "scripts").mkdir(exist_ok=True)
     for name in ("validate.sh", *ADAPTER_SCRIPTS):
         shutil.copy2(ADAPTER / "scripts" / name, output / "scripts" / name)
+    shutil.copy2(SOURCE / "scripts/fsa-sessions", output / "scripts/fsa-sessions")
     copy_lib(output / "scripts")
     shutil.copytree(SOURCE / "policies", output / "policies")
     for path in sorted((ADAPTER / "schemas").glob("*.json")):

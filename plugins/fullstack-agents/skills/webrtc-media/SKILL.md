@@ -18,7 +18,7 @@ when the project forbids it: reproduce on its isolated stack.
    another softphone. A complaint that follows the person is device or PC; one that follows the time is
    network or server.
 3. **Evidence per conclusion**: measurement (stats, recording levels, CPU), log, recording, the user's
-   own test call, or a guess said as one. One bad call is an anecdote; count.
+   own test call, or a guess said as one. One bad call gives no rate, so count; it is still a real report.
 
 ## What to read
 

@@ -9,6 +9,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import coordination_log
+import intent_words
 import request_inbox
 
 KINDS = ("pause", "approval", "deploy_hold")
@@ -16,7 +17,8 @@ SCOPE_LEVELS = ("project", "task", "rows")
 CONTROL_ID = re.compile(r"C(\d+)")
 FENCE = re.compile(r"```.*?```", re.DOTALL)
 BLOCKQUOTE = re.compile(r"^[ \t]*>.*$", re.MULTILINE)
-QUOTED_SPAN = re.compile(r'"[^"\n]{1,500}"|“[^”\n]{1,500}”|`[^`\n]{1,500}`')
+QUOTED_SPAN = re.compile(r'"[^"\n]{1,500}"|“[^”\n]{1,500}”|«[^»\n]{1,500}»|‘[^’\n]{1,500}’|`[^`\n]{1,500}`'
+                         r"|(?<!\w)'[^'\n]{1,500}'(?!\w)")
 
 
 def strip_quoted(text):
@@ -35,6 +37,35 @@ def quote_ok(text, quote):
         return False
     normalized = _normalize(quote)
     return len(normalized) >= 8 and normalized in _normalize(text)
+
+
+def _quote_or_whole(text, quote):
+    """A quotation, or the whole of a message that is shorter than one ("stop", "متنشرش", "deploy")."""
+    return quote_ok(text, quote) or bool(isinstance(quote, str) and quote.strip() and _normalize(quote) == _normalize(text))
+
+
+UNCLEAR = ("the message is not a plain {what}. A question, negation, condition, guess, report or quotation never is, in any "
+           "language, nor is a message that says other things as well or names another control or row. {then}")
+ASK_DEPLOY = 'Keep the hold and ask the user for one plain line, e.g. "deploy now", "lift the deploy hold" or "انشر الآن"'
+ASK_SCOPE = 'Keep the scope, or ask the user for one plain line, e.g. "the hold covers this task only" or "just pause T1"'
+NO_APPROVAL = "Work the user has clearly authorised needs no control: carry on without asking again; if it is unclear, ask"
+
+
+def _require_permission(events, entry, kind, scope, control_id=None):
+    """Refuse to loosen a control on words that may not permit it; the lead's own reading is not enough."""
+    if kind == "deploy_hold" and not intent_words.grants_deploy(entry["own"], control_id):
+        raise ValueError(UNCLEAR.format(what="instruction to deploy or to lift the hold", then=ASK_DEPLOY))
+    rows = [row.rpartition("#")[2] for row in scope["rows"]] if scope["level"] == "rows" else None
+    if kind != "deploy_hold" and not intent_words.permits_work(entry["own"], rows, control_id, scope["level"] == "project"):
+        raise ValueError(UNCLEAR.format(what="approval", then=NO_APPROVAL))
+    _require_newest(events, entry)
+
+
+def _require_newest(events, entry):
+    """No list of words can tell whether a later message takes a permission back, so any later message ends it."""
+    if any(other["session"] == entry["session"] and other["seq"] > entry["seq"]
+           for other in request_inbox.user_prompts(events).values()):
+        raise ValueError("refused: the user wrote again after this message, so it is no longer his latest word. Use the newest message")
 
 
 # ---------------------------------------------------------------- row/task identity
@@ -103,6 +134,7 @@ def _fold(events):
             control = controls.get(event.get("id"))
             if control and not control["lifted"]:
                 control["scope"] = event.get("scope") or control["scope"]
+                control["narrowed_by"] = event.get("request")
         elif etype == "control.lift":
             control = controls.get(event.get("id"))
             if control:
@@ -231,7 +263,7 @@ def _quote_against_request(events, rid, quote, restricts=False):
     entry = request_inbox.user_prompts(events).get(rid)
     if entry is None:
         raise ValueError(f"{rid} was not written by the user, so it cannot set, narrow or lift a control")
-    if not quote_ok(coordination_log.possible_words(entry["text"]) if restricts else entry["own"], quote):
+    if not _quote_or_whole(coordination_log.possible_words(entry["text"]) if restricts else entry["own"], quote):
         raise ValueError("--quote does not occur in the captured request text")
     return entry
 
@@ -254,7 +286,9 @@ def cmd_set(args, root):
         if infer:
             _match_request(args, events, None)
         if args.request:
-            _quote_against_request(events, args.request, args.quote, restricts=args.kind != "approval")
+            entry = _quote_against_request(events, args.request, args.quote, restricts=args.kind != "approval")
+            if args.kind == "approval":
+                _require_permission(events, entry, args.kind, scope)
             provenance = {"source": "user_prompt", "session": args.session}
         else:
             text = Path(args.evidence).read_text()
@@ -273,6 +307,13 @@ def cmd_set(args, root):
     return {"id": cid, "kind": args.kind, "scope": scope}
 
 
+def _stated_at(control, events):
+    """When the user last said the words behind the control and its scope; the lead may have recorded them later."""
+    requests = request_inbox._fold(events)
+    said = requests.get(control["request"], {}).get("seq", control["set_seq"])
+    return max(said, requests.get(control.get("narrowed_by"), {}).get("seq", 0))
+
+
 def _match_request(args, events, control):
     if args.request is not None:
         return
@@ -283,11 +324,21 @@ def _match_request(args, events, control):
                if entry["session"] in sessions]
     latest = max((entry["seq"] for _, entry in prompts), default=0)
     matches = [rid for rid, entry in prompts
-               if (entry["seq"] > control["set_seq"] if control else entry["seq"] == latest)
-               and not entry["truncated"] and quote_ok(entry["own"], args.quote)]
+               if (entry["seq"] > _stated_at(control, events) if control else entry["seq"] == latest)
+               and not entry["truncated"] and _quote_or_whole(entry["own"], args.quote)]
     if len(matches) != 1:
         raise ValueError("Need one matching captured user decision. Specify --request to disambiguate.")
     args.request = matches[0]
+
+
+def _supersede_restatements(path, args, events, entry):
+    """Holds the user repeated in this session before the plain instruction end with it; a later one still blocks."""
+    requests, (_, candidates) = request_inbox._fold(events), _fold(events)
+    for (rid, kind), info in candidates.items():
+        said = requests.get(rid, {})
+        if kind == "deploy_hold" and not info["resolved"] and said.get("session") == entry["session"] and said["seq"] < entry["seq"]:
+            coordination_log.append_locked(path, args.session, "control.dismiss", request=rid, kind=kind,
+                                            reason=f"ended by {args.request}, which lifted {args.id}", sentence=info.get("sentence", ""))
 
 
 def cmd_lift(args, root):
@@ -297,10 +348,14 @@ def cmd_lift(args, root):
         control = _require_control(controls, args.id)
         _match_request(args, events, control)
         entry = _quote_against_request(events, args.request, args.quote)
-        if entry["seq"] < control["set_seq"]:
+        if entry["seq"] <= _stated_at(control, events):
             raise ValueError("lift refused: the request predates the control")
+        if control["kind"] != "approval":
+            _require_permission(events, entry, control["kind"], control["scope"], control["id"])
         coordination_log.append_locked(path, args.session, "control.lift", id=args.id, request=args.request,
                                         quote=args.quote)
+        if control["kind"] == "deploy_hold":
+            _supersede_restatements(path, args, events, entry)
         remove_mirrors_for_control(args.id)
     return {"id": args.id, "lifted": True}
 
@@ -325,12 +380,15 @@ def cmd_narrow(args, root):
         control = _require_control(controls, args.id)
         _match_request(args, events, control)
         entry = _quote_against_request(events, args.request, args.quote)
-        if entry["seq"] < control["set_seq"]:
+        if entry["seq"] <= _stated_at(control, events):
             raise ValueError("narrow refused: the request predates the control")
         task_id = bound_task_id(args.session, root) if args.scope in ("task", "rows") else None
         scope = _build_scope(control["kind"], args.scope, task_id, rows)
         if not _strictly_inside(control["scope"], scope):
             raise ValueError("narrow refused: the new scope is not strictly inside the current scope")
+        if control["kind"] != "approval" and not intent_words.narrows(entry["own"], control["kind"], rows, control["id"]):
+            raise ValueError("narrow refused: " + UNCLEAR.format(what="statement of the smaller scope", then=ASK_SCOPE))
+        _require_newest(events, entry)
         coordination_log.append_locked(path, args.session, "control.narrow", id=args.id, scope=scope,
                                         request=args.request, quote=args.quote)
     return {"id": args.id, "scope": scope}

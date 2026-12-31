@@ -32,6 +32,29 @@ checkout. Follow that checkout's current instructions even when the session open
 development is bound to an existing bare-metal checkout, use it directly and do not create another worktree. Apply a
 reviewed change from an older worktree to that checkout while preserving existing work; do not merge it to main.
 
+### Escalated investigations
+
+A symptom the user reports is evidence, even while every metric, log and recording looks healthy. When a message says
+something goes wrong for people or in a running system, judge its meaning, in any language and without waiting for a
+keyword. Escalate when any of these holds:
+
+- the same symptom was reported before;
+- real users, customers or production work are affected, said outright or implied;
+- the user disputes an earlier conclusion;
+- the symptom and the metrics, logs or recordings disagree;
+- the problem persists after a fix.
+
+For a reported symptom, check the first point yourself, once, with your first search, using the user's words in each
+language he uses: the bundle's `scripts/fsa-sessions find --here --days 365 <term> [<term> ...]`, `git log`, and the
+T3 thread search when the host offers it. A first report of an ordinary bug, a question or a change request with none
+of these stays ordinary: no escalation and no extra worker.
+
+On a trigger, say `Escalated: <trigger>` in one line and read `references/escalated-investigation.md` of
+`fullstack-agents-debug` before any edit, delegation or conclusion. Escalation lasts across turns, compaction
+and handovers until you report one of its five outcomes, and it changes no production or approval boundary.
+
+### Tiers and audit
+
 Pick the tier at intake (`fullstack-agents-task-flow`, "Three tiers"). Bind complex work to a v2 ledger and its original
 requests before editing. Include the approved requirements and decisions in worker briefs, checkpoint and resume. Use the
 task-flow delivery gate for complex work.

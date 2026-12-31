@@ -9,6 +9,7 @@ import time
 
 from task_tracking import thread_session, SID, continuation_tasks as load_tasks
 import coordination_log
+import intent_words
 import prompt_history
 import request_inbox
 import task_controls
@@ -23,7 +24,8 @@ MAX_BLOCKS = 3
 COORDINATION_ERRORS = (OSError, ValueError, KeyError, TypeError)
 PAUSE = re.compile(
     r"^\W*(stop|pause|halt|hold\s+on|cancel)\b"
-    r"|\b(stop|pause|halt)\s+(the\s+)?(work|working|task|everything|all|now|here|there)\b"
+    r"|^\W*(please\s+)?wait(\s+(a\s+(moment|minute|second|bit)|for\s+me|please|now|here))?\W*$"
+    r"|(?<!not )(?<!n't )(?<!never )\b(stop|pause|halt)\s+(the\s+)?(work|working|task|everything|all|now|here|there)\b(?!\s+button)"
     r"|\b(do\s+not|don'?t)\s+(continue|proceed)\b",
     re.IGNORECASE)
 TRAILER = re.compile(r"^\W*(waiting\s+on|paused|blocked)\s*:\s*(.+)$", re.IGNORECASE)
@@ -35,22 +37,37 @@ APPROVAL = re.compile(r"\b(approved?|go ahead|proceed|lgtm|ship it|green ?light|
 # A sentence that negates, defers or questions its approval word is not an approval ("don't do it until I review",
 # "is this approved?", "I will approve later"). Missing an approval only restores the plain release rules; a false
 # one would keep the lead working on something the user has not approved, so ambiguity counts as no approval.
-NOT_APPROVAL = re.compile(r"\?|n't\b|\b(not|no|never|wait|until|before|after|later|yet|unless|once|if|when|"
+NOT_APPROVAL = re.compile(r"[?؟]|(?<!\bi )\b(?:said|says|told|wrote)\b|n't\b|\b(not|no|never|wait|until|before|after|later|yet|unless|once|if|when|"
                           r"whether|why|how|what)\b", re.IGNORECASE)
+TAKEN_BACK = re.compile(r"^\W*(?:(?:actually|sorry|wait|never ?mind|scratch that|on second thoughts?|i (?:take (?:it|that) back|changed my mind))\b"
+                        r"|no(?:pe)?\W*$|no\W+(?:not|wait|sorry|don'?t)\b|not (?:yet|approved|now)\b)", re.IGNORECASE)
+REPORTS = re.compile(r"\b(?:says?|said|wrote|reads?|shows?|prints?|printed|log|output|e-?mail|ticket|message|guide|runbook)\b[^.]{0,20}:$", re.IGNORECASE)
 HOLD = re.compile(r"\b(hold off|not yet|wait for me|do not start|don'?t start)\b", re.IGNORECASE)
-SENTENCE = re.compile(r"(?<=[.!?;\n])\s*")
+SENTENCE = re.compile(r"(?<=[.!?;؟؛\n])\s*")
 # After an approval, asking permission to start or continue the approved work is a re-ask, not a new decision.
 PERMISSION = re.compile(r"\b(shall|should|can|may)\s+I\s+(start|begin|proceed|continue|go ahead|carry on|move on)\b"
                         r"|\b(do you want|would you like)\s+me\s+to\s+(start|begin|proceed|continue|go ahead|carry on|"
                         r"move on)\b|\bready\s+to\s+(start|begin|proceed|continue)\b", re.IGNORECASE)
 
 
+def _pauses(text):
+    return bool(PAUSE.search(text) or any(intent_words.PAUSE_AR.search(intent_words.fold(part))
+                                          for part in intent_words.sentences(text)))
+
+
 def _approves_detail(text):
-    """(approves, matching sentence) - True only when some sentence approves plainly and no sentence holds,
-    negates or questions an approval."""
+    """(approves, matching sentence). A message with any Arabic approves only as the plain instruction that `fsa-task
+    control` would accept. English approves when some sentence does so plainly and none holds, negates, questions, takes
+    back or introduces it as someone's text."""
     sentences = [part.strip() for part in SENTENCE.split(text) if part.strip()]
+    if intent_words.ARABIC.search(text):
+        plain = intent_words.permits_work(text, sorted(set(re.findall(r"\bT\d+\b", text))) or None)
+        return (True, sentences[0]) if plain and not _pauses(text) else (False, None)
     approving = [part for part in sentences if APPROVAL.search(part)]
-    if not approving or HOLD.search(text) or PAUSE.search(text) or any(NOT_APPROVAL.search(part) for part in approving):
+    if not approving or HOLD.search(text) or _pauses(text) or any(NOT_APPROVAL.search(part) for part in approving):
+        return False, None
+    before, after = sentences[:sentences.index(approving[0])], sentences[sentences.index(approving[0]) + 1:]
+    if any(REPORTS.search(part) for part in before) or any(TAKEN_BACK.search(part) for part in after):
         return False, None
     return True, approving[0]
 
@@ -63,7 +80,7 @@ def _pause_sentence(text):
     """The sentence that matched PAUSE, or the whole text when no single sentence does (e.g. spans punctuation)."""
     for part in SENTENCE.split(text):
         part = part.strip()
-        if part and PAUSE.search(part):
+        if part and _pauses(part):
             return part
     return text
 # A closing line that asks the user to approve, decide or reply hands the turn over even without a '?'.
@@ -117,7 +134,7 @@ def record_prompt(hook):
     if rid is not None and isinstance(cwd, str) and cwd:
         try:
             cleaned = task_controls.strip_quoted(text)
-            if PAUSE.search(cleaned):
+            if _pauses(cleaned):
                 task_controls.record_candidate(cwd, session_id, rid, "pause", _pause_sentence(cleaned))
             approves, sentence = _approves_detail(task_controls.strip_quoted(own))
             if approves and _approves(cleaned):
@@ -125,7 +142,7 @@ def record_prompt(hook):
         except COORDINATION_ERRORS as error:
             print(f"stop_guard: control coordination failed: {error}", file=sys.stderr)
     state = _load(path)
-    _save(path, {**state, "paused": bool(PAUSE.search(text)), "approved": _approves(own) and _approves(text), "blocks": 0,
+    _save(path, {**state, "paused": _pauses(text), "approved": _approves(own) and _approves(text), "blocks": 0,
                  "signature": None})
     prompt_history.record(session_id, own)
 
@@ -148,9 +165,9 @@ def _releases(message, engine, approved=False):
         # Codex is woken only by T3's delegated tasks, never by its own workers or shells.
         return (engine != "codex" or trailer[1].lower() != "waiting on" or bool(ON_USER.search(trailer[2]))
                 or (_woken_by_delegates(engine) and bool(ON_DELEGATE.match(trailer[2]))))
-    if approved and (ASK.search(tail) or PERMISSION.search(tail)):
+    if approved and (ASK.search(tail) or PERMISSION.search(tail) or intent_words.REASK_AR.search(intent_words.fold(tail))):
         return False
-    return tail.rstrip("*_`) ").endswith("?") or bool(ASK.search(tail))
+    return tail.rstrip("*_`) ").endswith(("?", "؟")) or bool(ASK.search(tail))
 
 
 def _legacy_continuation(ledger, message, engine, approved, excluded_rows=()):

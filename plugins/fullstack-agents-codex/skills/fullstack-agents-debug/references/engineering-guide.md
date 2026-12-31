@@ -29,9 +29,12 @@ Confirm the bug exists. Get a reliable way to trigger it.
 - Run the failing code / hit the failing endpoint / reproduce the user's steps
 - Capture the exact error output, status code, or wrong behavior
 - Note the environment: which service, which endpoint, what input
-- If you cannot reproduce it, you cannot fix it — investigate why reproduction fails first
+- If you cannot reproduce it, you cannot fix it — investigate why reproduction fails first. That is not a finding
+  that nothing is wrong: report what you tried and what is missing
 
-**Gate:** You have a repeatable reproduction before moving to Phase 2.
+**Gate:** You have a repeatable reproduction, or direct evidence of the failure, before moving to Phase 2. An escalated
+investigation starts from the report itself and ends at its outcome; phases 3 and 4 follow only when the user asked for
+a change.
 
 ### Phase 2: INVESTIGATE
 
@@ -50,7 +53,8 @@ Understand what is happening and why. This is where the real work lives.
 | 4xx/5xx / CORS / auth issues | `$fullstack-agents-debug api` |
 | Recurring patterns in logs | `$fullstack-agents-debug logs` |
 
-**Gate:** You can explain the root cause in one sentence before moving to Phase 3.
+**Gate:** You can explain the root cause in one sentence before moving to Phase 3, and it accounts for the whole
+reported symptom: who is affected, direction, timing and amount. A cause that explains part of it is one cause.
 
 ### Phase 3: FIX
 
@@ -72,6 +76,12 @@ Confirm the fix works. Confirm nothing else broke.
 - If you cannot verify, the fix is not complete
 
 **Gate:** Fresh evidence that the fix works before claiming completion.
+
+## Escalated investigations
+
+The symptom was reported before, affects real users or production, contradicts the metrics, persists after a fix, or
+the user disputes an earlier conclusion: read [the escalated procedure](../references/escalated-investigation.md) before
+you conclude. Ordinary bugs do not need it.
 
 ## Red Flags — STOP and Return to Phase 1
 
