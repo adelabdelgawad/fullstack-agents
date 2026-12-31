@@ -109,7 +109,7 @@ LIB_ENTRIES = {
     "task_blockers", "prompt_history", "coordination_log", "request_inbox",
     "task_controls", "task_revisions", "deploy_hold", "liveness",
     "task_rules", "task_ownership", "task_checkpoint", "task_recovery", "stop_guard",
-    "claude_cli", "team_conf", "code_map", "portable_lock", "procinfo", "code_map_joins",
+    "claude_cli", "team_conf", "code_map", "portable_lock", "procinfo", "code_map_joins", "usage",
 }
 
 

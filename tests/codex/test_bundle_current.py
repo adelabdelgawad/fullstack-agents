@@ -3,6 +3,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -16,6 +17,11 @@ def files(root):
 
 
 class BundleCurrentTests(unittest.TestCase):
+    def test_the_bundled_session_search_has_its_libraries(self):
+        result = subprocess.run([sys.executable, str(BUNDLE / "scripts/fsa-sessions"), "--help"], capture_output=True,
+                                text=True, check=False, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_bundle_matches_clean_build(self):
         with tempfile.TemporaryDirectory() as directory:
             subprocess.run([sys.executable, str(BUILD), directory], check=True, stdout=subprocess.PIPE)

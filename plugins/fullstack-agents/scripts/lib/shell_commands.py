@@ -11,7 +11,7 @@ WRAPPERS = {"sudo": {"-u", "-g", "-h", "-p", "-C"}, "env": {"-u", "-C", "-S"}, "
             "xargs": {"-I", "-n", "-P", "-L", "-d", "-a", "-s", "-E"}}
 ASSIGNMENT = re.compile(r"^([A-Za-z_]\w*)=(.*)$", re.DOTALL)
 HEREDOC = re.compile(r"<<(-?)[ \t]*(?:'([^'\n]+)'|\"([^\"\n]+)\"|\\?([^\s;|&<>()'\"]+))")
-REDIRECT = re.compile(r"(?:\d*|&)(?:>>|>\||>&|<>|>|<)(?:&?(?:\d+|-)(?=[\s;|&)]|$))?")
+REDIRECT = re.compile(r"(?:\d*|&)(?:>>|>\||>&|<>|>|<)(?:&(?:\d+|-)(?=[\s;|&)]|$))?")
 OPERATORS = ("&&", "||", ";;", "|&", ";", "|", "&", "\n")
 MAX_DEPTH = 6
 
@@ -89,7 +89,7 @@ class _Parser:
         if not match or match.end() == self.pos:
             return False
         self._end_word()
-        self.skip_word = "" if re.search(r"&?(?:\d|-)$", match[0]) else match[0]
+        self.skip_word = "" if re.search(r"&(?:\d+|-)$", match[0]) else match[0]
         self.pos = match.end()
         return True
 

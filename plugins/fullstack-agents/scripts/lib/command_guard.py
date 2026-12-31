@@ -2,6 +2,7 @@
 and report destructive commands."""
 import json
 import os
+import re
 import sys
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -19,15 +20,40 @@ def _project(cwd):
     return next((p for p in (path, *path.parents) if (p / ".git").exists()), path)
 
 
+def _sed_files(args):
+    """The files `sed` rewrites: none without an in-place flag, and never its script or `-f` file."""
+    plain, inplace, scripted, rest = [], False, False, iter(args)
+    for arg in rest:
+        if arg.startswith("--"):
+            inplace = inplace or arg.startswith("--in-place")
+            if arg.startswith(("--expression", "--file")):
+                scripted = True
+                if "=" not in arg:
+                    next(rest, None)
+        elif arg.startswith("-") and len(arg) > 1:
+            for position, flag in enumerate(arg[1:], 1):
+                if flag == "i":
+                    inplace = True
+                elif flag in "ef":
+                    scripted = True
+                    if position == len(arg) - 1:
+                        next(rest, None)
+                if flag in "ief":
+                    break
+        else:
+            plain.append(arg)
+    if not inplace:
+        return []
+    return plain if scripted else plain[1:]
+
+
 def _written(command):
-    """Files a simple command writes through a redirect, `tee` or `sed -i`."""
+    """Files a simple command writes through a redirect, `tee` or in-place `sed`."""
     name, args = shell_commands.program(command), command.argv[1:]
-    plain = [a for a in args if not a.startswith("-")]
     if name == "tee":
-        return command.redirects + plain
-    if name == "sed" and any(a.startswith(("-i", "--in-place")) for a in args):
-        scripted = any(a in ("-e", "-f") for a in args)
-        return command.redirects + (plain if scripted else plain[1:])
+        return command.redirects + [a for a in args if not a.startswith("-")]
+    if name == "sed":
+        return command.redirects + _sed_files(args)
     return command.redirects
 
 
@@ -50,10 +76,11 @@ def protected_refusal(command, cwd, root):
         return ""
     for part in shell_commands.parse(command):
         for target in _written(part):
-            relative = os.path.relpath(os.path.join(cwd, target), root)
-            if relative.startswith(".."):
+            path = re.sub(r"\$(PWD\b|\{PWD\})", lambda _: str(cwd), target)
+            relative = os.path.relpath(os.path.join(cwd, path), root)
+            if relative == ".." or relative.startswith("../"):
                 continue
-            if any(fnmatchcase(name, glob) for glob in globs for name in (relative, target)):
+            if any(fnmatchcase(relative, glob) for glob in globs):
                 return (f"[fullstack-agents] BLOCKED: shell write to protected path {target}. Brief an implementer. "
                         "(Override only when the user says so: FSA_SKIP_EDIT_BUDGET=1)")
     return ""

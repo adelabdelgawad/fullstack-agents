@@ -249,14 +249,30 @@ class HookTests(unittest.TestCase):
         self.conf("carve_outs=*migrations/*\n")
         guard = ("command-guard",)
         for command in ("echo x > db/migrations/1.sql", "echo x >>'db/migrations/1.sql'", "cat a | tee -a db/migrations/1.sql",
-                        "sed -i s/a/b/ db/migrations/1.sql", "bash -c 'echo x > db/migrations/1.sql'", "> db/migrations/1.sql"):
+                        "sed -i s/a/b/ db/migrations/1.sql", "sed -i -es/a/b/ db/migrations/1.sql",
+                        "sed -Ei s/a/b/ db/migrations/1.sql", "sed -ni -e p db/migrations/1.sql", "echo x >\"$PWD/db/migrations/1.sql\"",
+                        "echo x >\"${PWD}/db/migrations/1.sql\"", "bash -c 'echo x > db/migrations/1.sql'", "> db/migrations/1.sql"):
             with self.subTest(command):
                 self.assertEqual(self.hook(guard, command).returncode, 2)
         for command in ("cat db/migrations/1.sql", "echo 'x > db/migrations/1.sql'", "sed -n 1p db/migrations/1.sql",
-                        "echo x > notes.txt 2>&1", "grep -c x db/migrations/1.sql > count.txt"):
+                        "echo x > notes.txt 2>&1", "grep -c x db/migrations/1.sql > count.txt",
+                        "sed -i -f db/migrations/f.sed public.py", "cd docs; echo x >&2"):
             with self.subTest(command):
                 self.assertEqual(self.hook(guard, command).returncode, 0)
         self.assertEqual(self.hook(guard, "echo x > db/migrations/1.sql", FSA_ROLE="worker").returncode, 0)
+
+    def test_protected_names_are_judged_as_the_paths_they_are(self):
+        guard = ("command-guard",)
+        for glob, command in (("123", "echo x >123"), ("..private/*", "echo x >..private/a.py")):
+            with self.subTest(command):
+                self.conf(f"carve_outs={glob}\n")
+                self.assertEqual(self.hook(guard, command).returncode, 2)
+        self.conf("carve_outs=protected/*\n")
+        (self.repo / "tmp").mkdir()
+        payload = {"session_id": "s1", "cwd": str(self.repo / "tmp"), "tool_input": {"command": "echo x >protected/a.py"}}
+        out = subprocess.run(["bash", str(HOOKS / "command-guard")], input=json.dumps(payload), env=self.env,
+                             capture_output=True, text=True, timeout=30)
+        self.assertEqual(out.returncode, 0, out.stderr)
 
     def test_unreadable_input_never_blocks(self):
         out = subprocess.run(["bash", str(HOOKS / "command-guard")], input="{", env=self.env, capture_output=True, text=True)
