@@ -74,6 +74,12 @@ deployment. Within this binding, "do not deploy" excludes those production actio
 authorized native development reload or development database migration unless the user explicitly says no reload, no migration, or
 no commit. Development authorization never implies permission to mutate production.
 
+## Resources
+
+Reuse your own worktrees, stacks and builds (`scripts/fsa-resource preflight`). After work that created any, run
+`scripts/fsa-resource review` and put its report unchanged in the final reply. Only the user's own `Approve RV<n>` removes
+anything, through `answer RV<n>` and `cleanup RV<n>`.
+
 ## Turn ending and continuity
 
 Outside T3, while ledger tasks are open:
@@ -113,8 +119,10 @@ and `scripts/` paths resolve beside that skill; bundle paths (`skills/`, `agents
 not from the application root. If a custom role is unavailable, give its guide to a built-in Codex worker
 and never install project configuration silently. A hook does not prove that a skill was read.
 
-Lifecycle hooks inject this guide, record holds and keep open tasks moving once trusted in `/hooks`. No Codex hook
-checks a shell command: deploy holds, protected paths and destructive commands are yours to honour, and validation and
+Once the user approves them in `/hooks`, hooks inject this guide, record holds, keep open tasks moving and refuse an
+unapproved removal of a Docker resource, database or worktree. No `Fullstack Agents bundle` line in your start context
+means they did not run: run `python3 scripts/hook_health.py codex` from the bundle once and tell the user what it prints.
+Never approve hooks yourself. Deploy holds, protected paths and destructive commands stay yours to honour; validation and
 audit remain required. Run checks from detected service roots, using project scripts
 or the bundle's `scripts/validate.sh`. Report missing tools and skipped checks; never label them green.
 

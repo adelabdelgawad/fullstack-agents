@@ -72,7 +72,7 @@ in two stores. The steps below describe complex work; the other tiers skip what 
    only within their repair scope. A new required path must be surfaced before
    broadening the work. Then run the affected checks and a scoped audit, passing the
    prior handoff with `--previous`. After two unsuccessful repairs, diagnose and change approach. Keep genuine blockers scoped.
-7. **Conclude.** Import the independent PASS with `delivery --review <handoff.json>` before final done. State what changed, checks run, audit verdict, and limitations.
+7. **Conclude.** Import the independent PASS with `delivery --review <handoff.json>` before final done. Include the report of `scripts/fsa-resource review` when the work created resources. State what changed, checks run, audit verdict, and limitations.
    An incomplete Claude audit remains incomplete. Do not claim approval from a
    worker's summary or start a deploy merely because checks passed. Bare-metal
    implementation is complete only after authorized changes are integrated and

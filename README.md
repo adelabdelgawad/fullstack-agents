@@ -105,15 +105,24 @@ the Codex edition, hooks do not detect a hold or block a deploy.
 |-----------|--------------------------------|
 | Refuse whole test suites you did not ask for | Protect risky paths from the lead's edits and shell writes |
 | Keep the lead away from files a running implementer owns | Block deploys during a hold, or while another session deploys |
+| Refuse removing containers, volumes, databases, worktrees and the like without your approval | |
+| Refuse large builds, pulls and clones onto a nearly full disk | |
 | Warn before commands that destroy data | |
 
 No hook forces a guide, limits file or read size, lints on each edit or calls a model. The Codex edition enforces
-none of the two right-hand protections: its hooks do not check shell commands.
+neither of the two right-hand protections. Its removal and disk checks work only after you approve its hooks in `/hooks`.
 
 Outside T3 Code, a hook also stops the lead from ending its turn while saved tasks are still open and
 nothing explains the wait.
 
 These hooks guard against mistakes. They are not a security boundary.
+
+## Cleaning up after a task
+
+The plugin remembers the worktrees, containers, volumes, databases, images and large files its sessions create. Before the
+work ends, it lists them with what each is for and whether it can go. Nothing is removed until you answer with a line such as
+`Approve RV12`; `yes` is not enough. What it cannot prove or read, it keeps and says why.
+[How it decides](docs/resources.md)
 
 ## Long tasks
 
@@ -187,6 +196,6 @@ Windows support has not been tested on a real Windows machine yet. Please report
 ## More
 
 [Getting started](docs/getting-started.md) · [Agents](docs/agents.md) · [Commands](docs/commands.md) ·
-[Skills](docs/skills.md) · [Codex edition](docs/codex.md) · [Release notes](docs/releases)
+[Skills](docs/skills.md) · [Resources and disk](docs/resources.md) · [Codex edition](docs/codex.md) · [Release notes](docs/releases)
 
 Author: [Adel Abdelgawad](https://github.com/adelabdelgawad) · License: MIT

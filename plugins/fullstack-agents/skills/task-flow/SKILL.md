@@ -157,6 +157,9 @@ never a follow-up row and never one row per phase (its "Granularity and update c
 
 ## Keep work moving
 
+- **Close the resources.** When the work created worktrees, containers, databases, images, clones or large files, the final
+  reply carries the report of `scripts/fsa-resource review`. Nothing is removed without the user's `Approve RV<n>`; a worker
+  reports what it made and decides nothing.
 - Choose a coherent deliverable with observable acceptance criteria, not a quota of files or phases. Reuse the scan,
   evidence, plan and loaded skills until an assumption changes. Once the cause and required behaviour are established and
   a change was asked for, implement; another investigation needs a named open question.

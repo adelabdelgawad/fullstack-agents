@@ -11,10 +11,14 @@ HOOK = REPO / "integrations/codex/scripts/hook.py"
 BUNDLE = REPO / "plugins/fullstack-agents-codex"
 
 
+STATE = tempfile.TemporaryDirectory(prefix="fsa-budget-state-")
+
+
 def clean_env():
-    """Hook env without the invoking session's role or thread identity."""
-    return {key: value for key, value in os.environ.items()
-            if key not in ("FSA_ROLE", "T3CODE_THREAD_ID", "CODEX_THREAD_ID", "CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID")}
+    """Hook env without the invoking session's role, thread identity or real resource inventory."""
+    env = {key: value for key, value in os.environ.items()
+           if key not in ("FSA_ROLE", "T3CODE_THREAD_ID", "CODEX_THREAD_ID", "CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID")}
+    return {**env, "FSA_RESOURCES_DIR": STATE.name}
 
 
 def prompt_hook(prompt, used, window=258400, hook=HOOK, **env):

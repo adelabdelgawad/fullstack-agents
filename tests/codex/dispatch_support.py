@@ -14,7 +14,7 @@ FAKE = r'''import json, os, sys, time
 engine = os.path.basename(sys.argv[0])
 modes = os.environ.get("FSA_FAKE_MODE", "ok").split(",")
 stdin = "" if sys.stdin.isatty() else sys.stdin.read()
-keys = ("FSA_RUN_ID", "FSA_ROLE", "FSA_IMPLEMENTER_RUN", "FSA_IMPLEMENTER_ROOT", "FSA_ALLOWED_PATHS_FILE", "OPENCODE_CONFIG")
+keys = ("FSA_RUN_ID", "FSA_ROLE", "FSA_LEAD_SESSION", "FSA_IMPLEMENTER_RUN", "FSA_IMPLEMENTER_ROOT", "FSA_ALLOWED_PATHS_FILE", "OPENCODE_CONFIG")
 calls = os.environ["FSA_TEST_CALL"]
 with open(calls, "a") as fh:
     fh.write(json.dumps({"engine": engine, "args": sys.argv[1:], "env": {k: os.environ.get(k) for k in keys},

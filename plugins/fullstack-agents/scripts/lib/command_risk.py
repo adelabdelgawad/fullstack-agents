@@ -15,6 +15,15 @@ SQL_CLIENTS = {"psql", "mysql", "mariadb", "sqlite3", "clickhouse-client"}
 SQL_DESTROY = re.compile(r"(?:^|;)\s*(drop\s+(?:table|database|schema)|truncate|alter\s+table\s[^;]*?\bdrop\s+column)\b",
                          re.IGNORECASE)
 SQL_NOISE = re.compile(r"--[^\n]*|/\*.*?\*/|'(?:[^']|'')*'", re.DOTALL)
+# Words of the commands that create, remove or stop lasting resources or fill a disk, and of scripts that may do so unseen;
+# only a match is read further (resource_hooks).
+RESOURCE_HINT = re.compile(r"\b(?:worktree|clone|update-ref|docker|podman|createdb|dropdb|database|pg_dump|pg_dumpall|pg_restore|mysqldump|mongodump|venv|virtualenv"
+                  r"|npm|pnpm|yarn|bun|uv|pip3?|install|ci|sync|cargo|branch|checkout|switch|cp|rsync|rm|shred|unlink|clean|purge|prune|dd|fallocate|tar|build|make|just|pytest|tox"
+                  r"|nox|ctest|npx|run|test|python[\d.]*|node|bash|sh|vite|go)\b|(?:^|[\s;&|(])\.{0,2}/\S|-delete\b", re.IGNORECASE)
+# Commands that can remove such a resource: these are refused, not let through, when they cannot be checked.
+REMOVAL_HINT = re.compile(r"\b(?:docker|podman|docker-compose)\b[^\n]*\b(?:rm|rmi|remove|down|prune|force-recreate|renew-anon-volumes|remove-orphans)\b|\bcompose\b[^\n]*\b(?:up|create)\b|\bworktree\s+(?:remove|prune)\b|\bdropdb\b"
+                          r"|\bdrop\s+database\b|(?:^|[\s;&|(/'\"`])(?:rm|unlink|shred)\s|\s-delete\b|\bgit\b[^\n]*\b(?:clean|branch|update-ref)\b[^\n]*\s-"
+                          r"|\bbranch\s+-", re.IGNORECASE)
 FIND_UNFILTERED = {"-delete", "-depth", "-xdev", "-mount"}
 
 
@@ -23,24 +32,46 @@ class Context:
 
     def __init__(self, cwd, home):
         self.home, self.start = Path(home), Path(cwd)
-        self.cwds, self.variables = {(): self.start}, {"HOME": str(home)}
+        self.cwds, self.variables, self.before = {(): self.start}, {"HOME": str(home)}, {}
+        self.shells = {(): self.variables}
+
+    @staticmethod
+    def shell(scope):
+        """The scope whose shell runs a command: `eval` has none of its own."""
+        while scope and str(scope[-1]).startswith(shell_commands.SAME_SHELL):
+            scope = scope[:-1]
+        return scope
+
+    def enter(self, scope):
+        """Use the variables of the shell a command runs in: what a subshell or `sh -c` sets is gone when it ends."""
+        outer = scope = self.shell(scope)
+        while outer not in self.shells:
+            outer = outer[:-1]
+        if outer != scope:
+            self.shells[scope] = dict(self.shells[outer])
+        self.variables = self.shells[scope]
 
     def cwd(self, scope):
+        scope = self.shell(scope)
         while scope not in self.cwds:
             scope = scope[:-1]
         return self.cwds[scope]
 
     def change(self, command):
+        back, here = "-" in command.argv[1:] or shell_commands.program(command) == "popd", self.cwd(command.scope)
         target = next((a for a in command.argv[1:] if not a.startswith("-")), "~")
-        self.cwds[command.scope] = self.resolve(target, command.scope)
+        scope = self.shell(command.scope)
+        self.cwds[scope] = self.before.get(scope) if back else self.resolve(target, scope)
+        self.before[scope] = here
 
     def track(self, command):
         """Apply an assignment, export or directory change; False when `command` is none of these."""
+        self.enter(command.scope)
         name = shell_commands.program(command)
         if not name or name == "export":
             pairs = [m.groups() for m in map(shell_commands.ASSIGNMENT.match, command.argv[1:]) if m]
             self.assign({**command.assigns, **dict(pairs)})
-        elif name in ("cd", "pushd"):
+        elif name in ("cd", "pushd", "popd"):
             self.change(command)
         else:
             return False
@@ -73,7 +104,7 @@ def repository(path):
     return next((p for p in (path, *path.parents) if (p / ".git").exists()), None)
 
 
-def _disposable(path, home):
+def disposable(path, home):
     roots = {Path("/tmp"), Path("/var/tmp"), Path("/dev/shm"), Path(tempfile.gettempdir()), home / ".cache"}
     return any(root in path.parents for root in roots)
 
@@ -86,7 +117,7 @@ def _path_risk(path, context, scope):
     if any(path == store or store in path.parents or path in store.parents for store in stores) \
             or path in {home / name for name in HOME_STORES}:
         return "catastrophic", f"deletes credentials or user data in {path}"
-    if _disposable(path, home):
+    if disposable(path, home):
         return None
     cwd = context.cwd(scope)
     projects = {repository(context.start) or context.start, repository(cwd) if cwd else None} - {None}
@@ -155,7 +186,7 @@ def _git_risk(command, context):
         if args[0] == "-C" and len(args) > 1:
             directory = context.resolve(args[1], command.scope) or directory
         args = args[2 if args[0] in ("-C", "-c", "--git-dir", "--work-tree") else 1:]
-    if not args or (directory and _disposable(directory, context.home)):
+    if not args or (directory and disposable(directory, context.home)):
         return None
     action, rest = args[0], args[1:]
     short = "".join(a[1:] for a in rest if re.fullmatch(r"-[A-Za-z]+", a))

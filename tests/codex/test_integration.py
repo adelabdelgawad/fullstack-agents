@@ -32,9 +32,13 @@ LEAKED_SESSION_ENV_VARS = ("T3CODE_THREAD_ID", "T3CODE_HOME", "CLAUDE_CODE_SESSI
                            "HERDR_ENV", "HERDR_PANE_ID")
 
 
+STATE = tempfile.TemporaryDirectory(prefix="fsa-codex-state-")
+
+
 def clean_env(**overrides):
-    """Base env for subprocesses that run a hook or dispatch: never inherits the invoking shell's FSA_ROLE."""
+    """Base env for subprocesses that run a hook or dispatch: never the invoking shell's FSA_ROLE or real inventory."""
     env = {key: value for key, value in os.environ.items() if key not in LEAKED_SESSION_ENV_VARS}
+    env["FSA_RESOURCES_DIR"] = STATE.name
     env.update(overrides)
     return env
 
@@ -85,8 +89,13 @@ class BundleTests(unittest.TestCase):
                 self.assertEqual(role["sandbox_mode"], "read-only")
 
     def test_build_leaves_claude_sources_unchanged(self):
-        for name, expected in self.inventory["source_hashes"].items():
-            self.assertEqual(hashlib.sha256((SOURCE / name).read_bytes()).hexdigest(), expected)
+        def hashes():
+            return {path: hashlib.sha256(path.read_bytes()).hexdigest() for folder in ("skills", "agents", "commands", "policies")
+                    for path in (SOURCE / folder).rglob("*") if path.is_file()}
+        before = hashes()
+        with tempfile.TemporaryDirectory() as directory:
+            render(Path(directory))
+        self.assertEqual(hashes(), before)
 
     def test_build_refuses_nonempty_output(self):
         with self.assertRaises(ValueError):
@@ -128,7 +137,7 @@ class BundleTests(unittest.TestCase):
         self.assertEqual(manifest["name"], "fullstack-agents-codex")
         self.assertTrue((self.bundle / manifest["skills"]).is_dir())
         hooks = json.loads((self.bundle / manifest["hooks"]).read_text())["hooks"]
-        self.assertEqual(set(hooks), {"SessionStart", "UserPromptSubmit", "Stop"})
+        self.assertEqual(set(hooks), {"SessionStart", "UserPromptSubmit", "PreToolUse", "Stop"})
         for groups in hooks.values():
             self.assertIn('${PLUGIN_ROOT}', groups[0]["hooks"][0]["command"])
             self.assertIn('runpy.run_path', groups[0]["hooks"][0]["command"])

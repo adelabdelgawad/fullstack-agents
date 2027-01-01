@@ -1,0 +1,11 @@
+#!/usr/bin/env python3
+"""Inventory, review and user-approved cleanup of the resources FSA sessions create."""
+from pathlib import Path
+import sys
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE / "lib" if (HERE / "lib").is_dir() else HERE))  # the Codex bundle keeps the modules beside it
+from resource_cli import main
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -65,6 +65,7 @@ class WorkerSessions(unittest.TestCase):
         engine = case.base / "bin/fake claude"
         write(engine, """#!/bin/bash
 echo "$FSA_RUN_ID $FSA_ROLE $1 $2 $3" >> "$HOME/worker.calls"
+echo "$FSA_LEAD_SESSION" > "$HOME/lead"
 cat > "$HOME/input"
 echo '{"type":"result","result":"old"}'
 echo noise
@@ -119,6 +120,13 @@ exit "${ENGINE_EXIT:-0}"
         self.assertIn(f"export FSA_RUN_ID={run}", (self.runs / f"{run}.runner.sh").read_text())
         self.assertIn(f"{run} worker -p --model haiku", (self.case.home / "worker.calls").read_text())
         self.assertFalse(self.calls.exists())
+
+    def test_the_worker_knows_whose_resources_it_creates(self):
+        self.case.env.pop("CODEX_THREAD_ID", None)
+        self.case.env["CLAUDE_CODE_SESSION_ID"] = "lead-session"
+        result = self.worker("--headless")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual("lead-session\n", (self.case.home / "lead").read_text())
 
     def test_visible(self):
         self.interactive("claude")

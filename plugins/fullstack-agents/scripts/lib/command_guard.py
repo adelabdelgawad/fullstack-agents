@@ -9,7 +9,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import command_risk
+import hook_health
 import open_edits
+import resource_hooks
 import shell_commands
 import team_conf
 import test_scope
@@ -93,7 +95,7 @@ def _describe(risks):
     return f"[fullstack-agents] {lead}: " + "; ".join(what for _, what in risks[:5]) + "."
 
 
-def decide(command, cwd, session=""):
+def decide(command, cwd, session="", hook=None):
     """(exit code, text): 2 refuses with a reason, 0 with text adds a warning to the session."""
     root = _project(cwd)
     refusal = protected_refusal(command, cwd, root) or test_scope.refusal(command, root) or open_edits.refusal(command, session, cwd)
@@ -101,23 +103,34 @@ def decide(command, cwd, session=""):
         return 2, refusal
     mode = team_conf.setting(root, "destructive_guard", "warn")
     risks = command_risk.classify(command, cwd) if mode != "off" else []
-    if not risks:
-        return 0, ""
-    if mode == "block" and os.environ.get("FSA_ALLOW_DESTRUCTIVE") != "1":
+    if risks and mode == "block" and os.environ.get("FSA_ALLOW_DESTRUCTIVE") != "1":
         return 2, _describe(risks) + (" BLOCKED (destructive_guard=block). Ask the user, naming what is lost; only after "
                                       "their yes, they set FSA_ALLOW_DESTRUCTIVE=1 or run it themselves.")
-    return 0, _describe(risks) + (" It was not stopped. If the user did not ask for exactly this, tell them now what was "
-                                  "removed and whether it can be recovered.")
+    refusal, note = resource_hooks.before_command(
+        {**(hook or {}), "tool_input": {"command": command}, "cwd": str(cwd), "session_id": session})
+    if refusal:
+        return 2, refusal
+    if risks:
+        note = "\n".join(filter(None, [_describe(risks) + (
+            " It was not stopped. If the user did not ask for exactly this, tell them now what was removed and whether it can be "
+            "recovered."), note]))
+    return 0, note
 
 
 def main():
+    version, command = hook_health.own_version(), ""
     try:
         hook = json.load(sys.stdin)
         command = hook["tool_input"]["command"]
-        code, text = decide(command, hook.get("cwd") or os.getcwd(), hook.get("session_id") or "")
-    except (ValueError, KeyError, TypeError, OSError, RecursionError) as error:
+        code, text = decide(command, hook.get("cwd") or os.getcwd(), hook.get("session_id") or "", hook)
+    except Exception as error:  # whatever broke, a removal must not slip through unchecked
+        hook_health.heartbeat("claude", "PreToolUse", version, hook_health.describe(error))
         print(f"command_guard: not checked: {error}", file=sys.stderr)
-        return 0
+        if not command_risk.REMOVAL_HINT.search(str(command)):
+            return 0
+        print("BLOCKED: the check failed, so this removal cannot be verified. Tell the user.", file=sys.stderr)
+        return 2
+    hook_health.heartbeat("claude", "PreToolUse", version, resource_hooks.trouble())
     if code:
         print(text, file=sys.stderr)
     elif text:

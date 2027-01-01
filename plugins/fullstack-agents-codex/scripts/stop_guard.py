@@ -12,6 +12,7 @@ import coordination_log
 import intent_words
 import prompt_history
 import request_inbox
+import resource_hooks
 import task_controls
 import task_rules
 
@@ -243,16 +244,27 @@ def _pause_and_approval(session_id, cwd, state):
     return excluded_rows, approved
 
 
+def _ends_work(session_id, cwd, message, engine, approved):
+    """A closing reply: no open ledger row, and it neither asks nor waits for anything."""
+    items = (load_tasks(session_id, cwd) or {}).get("items") or []
+    return not any(item.get("status") in task_rules.OPEN for item in items) and not _releases(message, engine, approved) \
+        and not re.search(r"\bwaiting (?:on|for)\b", message or "", re.IGNORECASE)
+
+
 def decide(session_id, cwd, message, engine, stop_hook_active=False):
     """Return a block reason, a release report mapping, or None."""
-    if os.environ.get("FSA_STOP_GUARD", "on") == "off":
-        return None
+    off = os.environ.get("FSA_STOP_GUARD", "on") == "off"
     session_id = thread_session(session_id)
+    if off:
+        resource_hooks.presented(session_id, message)
+        return resource_hooks.at_stop(session_id, lambda: not _releases(message, engine, False), stop_hook_active, silent=True)
     path = _state_path(session_id)
     if path is None or not cwd:
         return None
     import delivery
-    if delivery.claims_completion(message):
+    resource_hooks.presented(session_id, message)
+    claimed = delivery.claims_completion(message)
+    if claimed:
         tracked = load_tasks(session_id, cwd)
         if tracked:
             refusal = phase_complete_refusal(tracked, session_id, message)
@@ -268,6 +280,9 @@ def decide(session_id, cwd, message, engine, stop_hook_active=False):
         excluded_rows, approved = set(), bool(state.get("approved"))
     if excluded_rows is None:
         return None
+    review_due = resource_hooks.at_stop(session_id, lambda: claimed or _ends_work(session_id, cwd, message, engine, approved), stop_hook_active)
+    if review_due:
+        return review_due
     if os.environ.get("T3CODE_THREAD_ID") or os.environ.get("T3CODE_HOME"):
         return None
     ledger = load_tasks(session_id, cwd) or {}

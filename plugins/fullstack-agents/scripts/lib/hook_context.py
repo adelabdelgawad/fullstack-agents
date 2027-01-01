@@ -82,6 +82,11 @@ def main():
     json.dump({"additional_context": text,
                "hookSpecificOutput": {"hookEventName": args.event, "additionalContext": text}}, sys.stdout)
     sys.stdout.write("\n")
+    if args.name == "session-start":
+        sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I leaves it out
+        sys.dont_write_bytecode = True  # the session pin compares every file of a development source
+        import hook_health
+        hook_health.heartbeat("claude", "SessionStart", hook_health.own_version())
     return 0
 
 

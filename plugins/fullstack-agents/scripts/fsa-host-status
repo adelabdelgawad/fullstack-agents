@@ -6,6 +6,8 @@ updates remote-tracking metadata first. Commit checks keep ancestry and patch eq
 anything git cannot decide (merge or root commits, unknown shas) is reported as "unknown".
 `--running` only compares a supplied revision; it is never evidence of what a service runs.
 
+`hooks` lists the state of each required Claude and Codex hook (lib/hook_health.py); only a recent run counts as "executing".
+
 Usage: fsa-host-status [--repo DIR] [--role NAME] [--remote NAME] [--target REF] [--fetch]
                        [--commits SHA ...] [--running SHA] [--timeout SECONDS]
 """
@@ -16,6 +18,10 @@ import socket
 import subprocess
 import sys
 from datetime import UTC, datetime
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
+import hook_health
 
 GIT_ENV = {"GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0"}
 
@@ -153,6 +159,7 @@ def main(argv=None):
         report["commits"] = [commit_report(top, sha, target or a.target, published) for sha in a.commits]
     if a.running:
         report["running"] = running_report(top, a.running, report.get("commits", []))
+    report["hooks"] = [line for harness in ("claude", "codex") for line in hook_health.lines(hook_health.health(harness, fresh=True))]
     print(json.dumps(report, indent=1))
     return 0
 

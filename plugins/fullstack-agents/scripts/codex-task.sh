@@ -352,6 +352,10 @@ result_contract() {
 . "$here/lib/registry.sh"
 engine_sid=""; [ "$engine" = "claude" ] && engine_sid=$(python3 -c 'import uuid; print(uuid.uuid4())')
 instructions_start=$(fsa_instruction_hashes "$root")
+# What the worker creates is reviewed by the session that dispatched it.
+FSA_LEAD_SESSION=${FSA_LEAD_SESSION:-$(python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1])
+import task_tracking; print(task_tracking.default_session() or "")' "$here/lib" 2>/dev/null || true)}
+export FSA_LEAD_SESSION
 # Project rules every engine must receive: AGENTS.md (read natively), else CLAUDE.md as the fallback.
 project_docs=""
 if [ -f "$root/AGENTS.md" ]; then project_docs=AGENTS.md; elif [ -f "$root/CLAUDE.md" ]; then project_docs=CLAUDE.md; fi
@@ -417,7 +421,7 @@ if [ "$engine" = "grok" ]; then
   printf '{"$schema":"https://opencode.ai/config.json","instructions":%s,"permission":%s}\n' "$instructions" "$perms" > "$cfg"
   attach=""; while IFS= read -r f; do [ -n "$f" ] && attach+=" -f '$f'"; done <<<"$(skill_files)"
   cat > "$runner" <<EOF
-export FSA_RUN_ID=$(printf %q "$id") FSA_ROLE=implementer
+export FSA_RUN_ID=$(printf %q "$id") FSA_ROLE=implementer FSA_LEAD_SESSION=$(printf %q "$FSA_LEAD_SESSION")
 set -o pipefail
 cd '$root' && OPENCODE_CONFIG='$cfg' '$opencode_bin' run -m '$model'${variant:+ --variant '$variant'} --title '$id'$attach -- "\$(cat '$prompt')" < /dev/null 2>&1 | tee '$log'
 rc=\${PIPESTATUS[0]}; echo \$rc > '$runs/$id.engine_exit'
@@ -454,7 +458,7 @@ elif [ "$engine" = "claude" ]; then
   [ -n "$dirs" ] && { args+=(--add-dir); while IFS= read -r d; do args+=("$d"); done <<<"$dirs"; }
   claude_command="cd $(printf %q "$root") && FSA_IMPLEMENTER_RUN=$(printf %q "$id") FSA_IMPLEMENTER_ROOT=$(printf %q "$root") FSA_ALLOWED_PATHS_FILE=$(printf %q "$runs/$id.allow") $cc_cmd $(printf '%q ' "${args[@]}")"
   cat > "$runner" <<EOF
-export FSA_RUN_ID=$(printf %q "$id") FSA_ROLE=implementer
+export FSA_RUN_ID=$(printf %q "$id") FSA_ROLE=implementer FSA_LEAD_SESSION=$(printf %q "$FSA_LEAD_SESSION")
 set -o pipefail
 export BASH_DEFAULT_TIMEOUT_MS=\${BASH_DEFAULT_TIMEOUT_MS:-600000} BASH_MAX_TIMEOUT_MS=\${BASH_MAX_TIMEOUT_MS:-1800000}
 EOF
@@ -487,7 +491,7 @@ else
     for d in "${extra[@]}"; do [ -n "$d" ] && mkdir -p "$d" && add_dirs+=" --add-dir $(printf %q "$d")"; done
   fi
   cat > "$runner" <<EOF
-export FSA_RUN_ID=$(printf %q "$id") FSA_ROLE=implementer
+export FSA_RUN_ID=$(printf %q "$id") FSA_ROLE=implementer FSA_LEAD_SESSION=$(printf %q "$FSA_LEAD_SESSION")
 set -o pipefail
 EOF
   if [ "$interactive" = 1 ]; then

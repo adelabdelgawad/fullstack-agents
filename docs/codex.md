@@ -59,26 +59,90 @@ disabled, start with `$fullstack-agents-using-fullstack-agents` to load the flow
 explicitly. The session-start hook loads the Codex-specific guide without editing
 the application's shared `AGENTS.md` or `CLAUDE.md`.
 
+### Hook approval: the five states
+
+Codex runs a plugin's hooks only after the user approved them, and skips them silently otherwise. Installed is therefore
+not the same as protected. `scripts/lib/hook_health.py` (in the Codex bundle: `scripts/hook_health.py`) and the `hooks`
+lines of `fsa-host-status` report one state per required hook (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `Stop`)
+for Claude and for Codex separately:
+
+| State | Meaning |
+|---|---|
+| `inactive` | The plugin or this hook is not installed, or the user switched it off |
+| `installed` | It is there, but will not run: Codex has no valid approval, or Claude has the plugin or all hooks disabled |
+| `trusted` | It is allowed to run; no run of this version was seen in the last 7 days |
+| `executing` | A run of this version in the last 7 days left its heartbeat |
+| `degraded` | The last run failed, or some hooks run and others do not |
+
+- The only proof of a run is the heartbeat that the hook itself writes to `~/.local/state/fullstack-agents/hook-health/`
+  (harness, event, version, times, error type and place; never a prompt or command). Hooks run from a checkout or a test
+  copy write none. A hook started by hand from the installed folder does write one, so do not test that way.
+- Codex trust is read from Codex itself (`codex app-server`, method `hooks/list`). FSA never writes, copies or grants it.
+- Claude Code has no approval step: an enabled plugin may run. The check reads the user-level settings only; a project that
+  disables the plugin shows up as missing heartbeats.
+- Claude's session start shows one message when protection is missing, once per state and version. Codex cannot report this
+  itself, because the hook that would do it is the one that does not run.
+
 ### What an untrusted hook costs
 
-**Every release resets hook trust.** After an upgrade all five hooks show `modified`, and Codex
-skips them silently until the user approves them in `/hooks`. Until then a Codex session has the skills but not:
+Without approval a Codex session still has the skills, but not:
 
 - the lead guide and the project's `engineering-conventions` policy at session start (a worker started by
   `scripts/worker.py` gets the policy in its prompt instead, hooks or not);
 - prompt recording, so a hold or request the user types is not captured in the coordination log;
-- the routing and context notes, lint feedback after a patch, and the `Stop` guard.
+- the routing, context and disk notes, and the `Stop` guard;
+- the `PreToolUse` guard, which refuses a shell command that removes a container, volume, database, worktree or other lasting
+  resource without the user's approval. It covers direct calls and calls from code mode, for leads and workers.
 
-No deploy or shell-write guard is lost, because the Codex edition has none: the `PreToolUse` hook is a
-no-op. Project rules, holds and approvals must therefore reach Codex as text.
+Even when approved, that guard is the only shell check in the Codex edition: deploy holds and protected paths must still
+reach Codex as text. If the hook cannot run its check, it refuses removals and lets other commands pass. If Codex itself
+stops the hook at its 30 second limit, the command runs.
+
+### Why an approval is lost
+
+Codex 0.180.0 stores two hashes for each plugin hook and needs both to match: `trusted_hash`, the hook's definition (event,
+matcher, command text, timeout, status message), and `trusted_content_hash`, **every file of the plugin folder**, names and
+contents. It checks the files again each time a hook runs. Measured in an isolated home
+([evidence](tasks/codex-hook-trust/README.md)):
+
+| Change | Approval |
+|---|---|
+| Folder named after another version, file times, `__pycache__` | kept |
+| The version in `plugin.json`, `inventory.json`, a skill text, any script, formatting of `hooks.json` | lost for all hooks |
+| One hook's command, timeout or matcher | lost for all hooks |
+
+Losing the approval after changed hook code is the protection working. Losing it for a new version number was needless: of
+the 173 release steps from 3.60.5 to 3.137.2, 123 changed nothing in the Codex bundle except the version and the inventory.
+The build now avoids that. The Codex plugin keeps the version its content was first released with
+(`integrations/codex/release.json`), and the inventory no longer lists hashes of Claude-only files. So the Codex version can
+be older than the Claude version, and a release that leaves it unchanged needs no Codex activation and no approval.
+
+A release that changes any skill, script or guide of the bundle still needs a new approval. Two ways around that exist and
+are not used. Hooks in `~/.codex/hooks.json` or in a project are approved by definition only: their approval survives every
+update because Codex does not look at the script behind them, so changed code would run without the user knowing. A separate
+plugin with only the hook code would be safe, but would have saved just 6 more approvals in those 173 steps.
+
+**The project-local installation (`install-codex.sh`) has exactly that weakness**: its approval covers the command line, not
+the script. The health check does not cover it either. Prefer the marketplace plugin.
+
+### After a release: what only the user can do
+
+1. Run `python3 plugins/fullstack-agents/scripts/lib/hook_health.py codex`. If it shows no `installed` line, nothing is needed.
+2. Start a new `codex` session in a terminal. It may open with "Hooks need review"; choose `Review hooks`. Otherwise
+   type `/hooks`.
+3. Look at the Fullstack Agents Codex entries (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `Stop`), marked new or
+   modified. Enter opens an event, `t` approves the selected hook.
+   On the first page `t` approves **all** waiting hooks, those of other plugins too.
+4. Start a new Codex session, also in T3, send a message and let it run one shell command such as `pwd`.
+5. Run the command of step 1 again. Only `codex <version>: executing` means that the protection works. `trusted` means that
+   no run was seen yet.
 
 What always reaches Codex, trusted or not: the global `~/.codex/AGENTS.md`, the project's `AGENTS.md`
 files (32 KiB in total by default) and the text of the task it is given. So:
 
 - **A rule every Codex session must follow belongs in the project's `AGENTS.md`.** `policy_profile=` alone
   does not deliver it.
-- Check trust as the last step of a release: `codex app-server` answers `hooks/list` with each hook's
-  status, and the user approves changed hooks in `/hooks`. Only the user can grant trust.
+- Check the state as the last step of a release ("After a release"). Only the user can grant trust.
 
 A project that relies on `policy_profile=engineering-conventions` for Codex should copy the few rules it needs into
 its `AGENTS.md`.
@@ -106,13 +170,19 @@ python3 integrations/codex/scripts/build.py /tmp/fullstack-codex-bundle
 
 The build directory must be empty. Shared engineering skills, references, examples,
 helpers and agent roles come from `plugins/fullstack-agents/`; runtime-dependent
-skills have explicit Codex overrides. `inventory.json` records source hashes.
+skills have explicit Codex overrides. `inventory.json` lists the skills, workflows and roles.
 Generated skill entry points carry each skill's rules; longer guides and examples
 live in references and are read when their topic comes up. Native role instructions
 also point to their guide instead of embedding every example in the agent config.
 `plugins/fullstack-agents-codex/` is the checked-in generated release package;
 `.agents/plugins/marketplace.json` exposes it without changing the Claude
-marketplace. Regenerate the package from adapter/shared sources for releases.
+marketplace. Regenerate the package from adapter/shared sources for releases, with `--record`, which stores the released
+version and content in `integrations/codex/release.json`:
+
+```bash
+rm -rf plugins/fullstack-agents-codex
+python3 integrations/codex/scripts/build.py plugins/fullstack-agents-codex --record
+```
 
 ## Skills and workflow entry points
 
@@ -255,10 +325,7 @@ context, the plan and prior handoff before assembling and after reviewing them.
 - One focused Claude audit for completed work; re-audit only repairs or new
   evidence, with explicit packet, cost and retry limits.
 
-The post-patch hook runs available Ruff checks on edited Python files, and
-reminds the lead to run Cargo formatting checks for Rust. It does not install
-tools, guess a Rust edition, scan a transcript or autoformat files. It reports
-missing tools. TypeScript checking remains a project-level check.
+No hook lints an edited file; run the project's checks yourself.
 
 Run project-specific checks from the detected service roots. The helper provides
 defaults without fetching missing tools:

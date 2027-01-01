@@ -113,6 +113,10 @@ fi
 if [ -n "$PYTHON_BIN" ] && ! cc_hint=$("$PYTHON_BIN" -I "${PLUGIN_ROOT}/scripts/lib/claude_cli.py" 2>&1 >/dev/null); then
     essential="${essential}${nl}${nl}**Claude launcher missing:** ${cc_hint} Tell the user this before any audit or Claude worker run."
 fi
+if [ -n "$PYTHON_BIN" ]; then
+    missing=$("$PYTHON_BIN" -I "${PLUGIN_ROOT}/scripts/lib/hook_health.py" notice "$board_session" 2>/dev/null || true)
+    [ -z "$missing" ] || essential="${essential}${nl}${nl}**Protection:** ${missing}"
+fi
 if [ -n "${T3CODE_THREAD_ID:-}" ]; then
     essential="${essential}${nl}${nl}**Plugin scripts:** \`${PLUGIN_ROOT}/scripts\`"
     routing=$([ -n "$PYTHON_BIN" ] && "$PYTHON_BIN" -I "${PLUGIN_ROOT}/scripts/lib/t3_routing.py" pointer 2>/dev/null || true)

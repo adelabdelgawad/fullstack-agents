@@ -32,7 +32,19 @@ runpy.run_path(str(script), run_name="__main__")
 def hook_command(mode):
     return f'python3 -I -c {shlex.quote(HOOK_BOOTSTRAP)} "${{PLUGIN_ROOT}}" {mode}'
 
+
+# event, hook.py mode, matcher, timeout
+HOOKS = (("SessionStart", "start", "", 30), ("UserPromptSubmit", "prompt", "", 30), ("PreToolUse", "guard", "^Bash$", 30), ("Stop", "stop", "", 30))
+STATUS = "Fullstack Agents Codex: "
+
+
+def hook_group(mode, matcher, timeout, command):
+    group = {"hooks": [{"type": "command", "command": command, "timeout": timeout, "statusMessage": STATUS + mode}]}
+    return {**group, "matcher": matcher} if matcher else group
+
+
 ADAPTER = Path(__file__).resolve().parents[1]
+RELEASE = ADAPTER / "release.json"
 SOURCE = ADAPTER.parents[1] / "plugins" / "fullstack-agents"
 RUNTIME = """## Codex runtime binding
 
@@ -109,7 +121,7 @@ LIB_ENTRIES = {
     "task_blockers", "prompt_history", "coordination_log", "request_inbox",
     "task_controls", "task_revisions", "deploy_hold", "liveness",
     "task_rules", "task_ownership", "task_checkpoint", "task_recovery", "stop_guard",
-    "claude_cli", "team_conf", "code_map", "portable_lock", "procinfo", "code_map_joins", "usage",
+    "claude_cli", "team_conf", "code_map", "portable_lock", "procinfo", "code_map_joins", "usage", "resource_cli",
 }
 
 
@@ -220,31 +232,15 @@ def render(output):
     for name in ("validate.sh", *ADAPTER_SCRIPTS):
         shutil.copy2(ADAPTER / "scripts" / name, output / "scripts" / name)
     shutil.copy2(SOURCE / "scripts/fsa-sessions", output / "scripts/fsa-sessions")
+    shutil.copy2(SOURCE / "scripts/fsa-resource", output / "scripts/fsa-resource")
     copy_lib(output / "scripts")
     shutil.copytree(SOURCE / "policies", output / "policies")
     for path in sorted((ADAPTER / "schemas").glob("*.json")):
         write(output / "schemas" / path.name, path.read_text())
-    version = json.loads((SOURCE / ".claude-plugin/plugin.json").read_text())["version"]
-    plugin = {"name": "fullstack-agents-codex", "version": version,
-              "description": "Codex-led Python/Rust/Next.js workflows with progressive skill loading and bounded Claude audit handoffs.",
-              "author": {"name": "Adel Abdelgawad"}, "license": "MIT",
-              "skills": "./skills/", "hooks": "./hooks/hooks.json"}
-    write(output / ".codex-plugin/plugin.json", json.dumps(plugin, indent=2) + "\n")
-    hooks = {}
-    for event, mode, matcher in (("SessionStart", "start", ""),
-                                 ("UserPromptSubmit", "prompt", ""),
-                                 ("Stop", "stop", "")):
-        group = {"hooks": [{"type": "command", "command": hook_command(mode),
-                             "timeout": 30, "statusMessage": f"Fullstack Agents Codex: {mode}"}]}
-        if matcher:
-            group["matcher"] = matcher
-        hooks[event] = [group]
-    write(output / "hooks/hooks.json", json.dumps({"hooks": hooks}, indent=2) + "\n")
+    write(output / "hooks/hooks.json", json.dumps({"hooks": {
+        event: [hook_group(mode, matcher, timeout, hook_command(mode))] for event, mode, matcher, timeout in HOOKS}}, indent=2) + "\n")
     inventory = {"edition": "codex-led-claude-audit", "skills": sorted(p.name for p in (output / "skills").iterdir()),
-                 "workflows": workflow_names, "agents": agent_records,
-                 "source_hashes": {str(p.relative_to(SOURCE)): hashlib.sha256(p.read_bytes()).hexdigest()
-                                   for p in sorted(SOURCE.rglob("*"))
-                                   if p.is_file() and not {"__pycache__", ".ruff_cache"}.intersection(p.relative_to(SOURCE).parts)}}
+                 "workflows": workflow_names, "agents": agent_records}
     write(output / "inventory.json", json.dumps(inventory, indent=2) + "\n")
     # Normalize copied text so generated releases pass staged whitespace checks.
     for path in output.rglob("*"):
@@ -253,15 +249,48 @@ def render(output):
             clean = "\n".join(line.rstrip() for line in text.splitlines()).rstrip() + "\n"
             if clean != text:
                 path.write_text(clean)
+    write_manifest(output)
     return inventory
+
+
+def content_digest(bundle):
+    """Identity of a bundle apart from its manifest, over the files Codex itself fingerprints."""
+    digest = hashlib.sha256()
+    for path in sorted(bundle.rglob("*")):
+        relative = path.relative_to(bundle).as_posix()
+        if path.is_file() and "__pycache__" not in path.parts and relative != ".codex-plugin/plugin.json":
+            digest.update(f"{relative}\0{hashlib.sha256(path.read_bytes()).hexdigest()}\n".encode())
+    return digest.hexdigest()
+
+
+def write_manifest(output):
+    """Codex drops the user's hook approval when any byte of the bundle changes, the version included. So a release that
+    leaves the Codex content as it was keeps the version that content was first released with (release.json)."""
+    released = json.loads(RELEASE.read_text()) if RELEASE.is_file() else {}
+    same = released.get("content") == content_digest(output)
+    version = released["version"] if same else json.loads((SOURCE / ".claude-plugin/plugin.json").read_text())["version"]
+    plugin = {"name": "fullstack-agents-codex", "version": version,
+              "description": "Codex-led Python/Rust/Next.js workflows with progressive skill loading and bounded Claude audit handoffs.",
+              "author": {"name": "Adel Abdelgawad"}, "license": "MIT",
+              "skills": "./skills/", "hooks": "./hooks/hooks.json"}
+    write(output / ".codex-plugin/plugin.json", json.dumps(plugin, indent=2) + "\n")
+
+
+def record_release(output):
+    """Remember which version this content ships as; part of a release, never of an ordinary build."""
+    version = json.loads((output / ".codex-plugin/plugin.json").read_text())["version"]
+    write(RELEASE, json.dumps({"version": version, "content": content_digest(output)}, indent=2) + "\n")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--record", action="store_true", help="release build: store its version and content in release.json")
     args = parser.parse_args()
     try:
         inventory = render(args.output)
+        if args.record:
+            record_release(args.output)
         print(f"Rendered {len(inventory['skills'])} skills and {len(inventory['agents'])} native roles in {args.output}")
     except (ValueError, OSError, KeyError) as error:
         parser.exit(2, f"build failed: {error}\n")

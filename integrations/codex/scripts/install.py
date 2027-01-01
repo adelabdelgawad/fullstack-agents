@@ -9,7 +9,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from build import render
+from build import HOOKS, STATUS, hook_group, render
 
 MARKER = ".fullstack-agents-install.json"
 
@@ -26,6 +26,10 @@ def atomic_write(path, content):
         stream.write(content)
         temporary = Path(stream.name)
     temporary.replace(path)
+
+
+def owned_group(group):
+    return any(str(handler.get("statusMessage")).startswith(STATUS) for handler in group.get("hooks", []))
 
 
 def install(root, dry_run=False):
@@ -56,20 +60,14 @@ def install(root, dry_run=False):
         hooks_path = root / ".codex/hooks.json"
         hook_config = json.loads(hooks_path.read_text()) if hooks_path.exists() else {"hooks": {}}
         hooks = hook_config.setdefault("hooks", {})
-        for event, mode, matcher in (("SessionStart", "start", ""),
-                                     ("UserPromptSubmit", "prompt", ""),
-                                     ("PostToolUse", "post", "^apply_patch$")):
-            # Remove only this integration's own groups, retaining user hooks.
-            groups = [group for group in hooks.get(event, [])
-                      if not any(handler.get("statusMessage") == f"Fullstack Agents Codex: {mode}"
-                                 for handler in group.get("hooks", []))]
+        # Drop only this integration's own groups, those of events it no longer uses included; keep the user's hooks.
+        for event in list(hooks):
+            hooks[event] = [group for group in hooks[event] if not owned_group(group)]
+            if not hooks[event]:
+                del hooks[event]
+        for event, mode, matcher, timeout in HOOKS:
             command = "python3 " + shlex.quote(str(root / base / "scripts/hook.py")) + " " + mode
-            group = {"hooks": [{"type": "command", "command": command, "timeout": 30,
-                                 "statusMessage": f"Fullstack Agents Codex: {mode}"}]}
-            if matcher:
-                group["matcher"] = matcher
-            groups.append(group)
-            hooks[event] = groups
+            hooks.setdefault(event, []).append(hook_group(mode, matcher, timeout, command))
         files[".codex/hooks.json"] = (json.dumps(hook_config, indent=2) + "\n").encode()
         owned = previous["files"]
         desired = {**{name: hashlib.sha256(content).hexdigest() for name, content in files.items()},
@@ -116,7 +114,7 @@ def install(root, dry_run=False):
             path.symlink_to(target, target_is_directory=True)
         atomic_write(marker, (json.dumps({"edition": inventory["edition"], "files": desired}, indent=2) + "\n").encode())
     print(f"Installed Codex-led Fullstack Agents into {root}")
-    print("Start Codex in that project. Review/trust the new hooks with /hooks.")
+    print("Start Codex in that project. Review/trust the new hooks with /hooks; no FSA protection runs before that.")
     print("Bootstrap explicitly with $fullstack-agents-using-fullstack-agents if hooks are disabled.")
     print("Claude integration unchanged. Claude CLI is used only for bounded audits.")
 

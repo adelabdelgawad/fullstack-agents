@@ -25,6 +25,12 @@ def guard():
     return stop_guard
 
 
+def resources():
+    shared_lib()
+    import resource_hooks
+    return resource_hooks
+
+
 def launcher_hint():
     """Claude audits run through the user's `cc` alias; a missing alias is relayed to the user up front."""
     shared_lib()
@@ -126,72 +132,131 @@ def worker_hook(mode, payload, role):
         context("SessionStart", text)
     elif mode == "prompt" and role == "worker":
         guard().record_prompt(payload)
-    elif mode not in ("prompt", "stop"):
-        raise ValueError("unknown hook mode")
+    elif mode == "guard":
+        return guard_hook(payload)
     return 0
+
+
+def guard_hook(payload):
+    """Before a shell command: exit 2 with the reason on stderr stops it. A check that fails stops only a removal (`unchecked`)."""
+    rules = resources()
+    refusal, note = rules.before_command(payload)
+    beat("guard", trouble=getattr(rules, "trouble", str)())
+    if refusal:
+        print(refusal, file=sys.stderr)
+        return 2
+    if note:
+        context("PreToolUse", note)
+    return 0
+
+
+# Used only when the shared helpers themselves cannot be loaded.
+ANY_REMOVAL = re.compile(r"\b(?:rm|rmi|rmdir|unlink|shred|prune|down|drop\w*|remove|delete|clean|reset)\b|-delete|\bbranch\b", re.IGNORECASE)
+
+
+def unchecked(raw, error):
+    """The guard's answer when anything broke, before or inside the check: a removal must not slip through."""
+    try:
+        beat("guard", error)
+        import command_risk
+        hint = command_risk.REMOVAL_HINT
+    except Exception:
+        hint = ANY_REMOVAL
+    if not hint.search(raw.replace("\\n", "\n")):
+        return 0
+    print("[fullstack-agents] BLOCKED: the resource check failed, so this removal cannot be verified. Tell the user; "
+          "`hook_health.py codex` in the bundle's scripts shows the error.", file=sys.stderr)
+    return 2
+
+
+def start_hook(payload):
+    resume = guard().continuation_line(payload.get("session_id"), payload.get("cwd"))
+    launcher = launcher_hint() + ("\n" + resume if resume else "")
+    profile = policy_addition(payload.get("cwd", os.getcwd()))
+    if os.environ.get("T3CODE_THREAD_ID") or os.environ.get("T3CODE_HOME"):
+        import t3_routing
+        profile += "\n\n" + t3_routing.pointer()
+    if payload.get("source") in {"resume", "compact"}:
+        import task_recovery
+        from task_tracking import _binding_path
+        session_id = payload.get("session_id")
+        recovery = (task_recovery.resume(session_id, payload.get("cwd"), resume)
+                    if session_id and _binding_path(session_id).exists() else "")
+        launcher = launcher_hint() + ("\n" + recovery if recovery else "")
+        context("SessionStart", f"Fullstack Agents bundle: {BUNDLE}. Reuse cached profiles and loaded skill sections. Codex leads; Claude audits bounded diffs and returns repair scope. Resume fullstack-agents-task-flow only for owned work. Respect current holds and required checks." + launcher + profile)
+    else:
+        context("SessionStart", f"Fullstack Agents bundle root: {BUNDLE}\n\n" + (BUNDLE / "AGENTS.md").read_text() + launcher + profile)
+    return 0
+
+
+def prompt_hook(payload):
+    prompt = payload.get("prompt", "")
+    guard().record_prompt(payload)
+    if any(marker in prompt for marker in ("SYSTEM NOTIFICATION - NOT USER INPUT", "<task-notification>")):
+        return 0
+    transcript = payload.get("transcript_path")
+    if os.environ.get("T3CODE_THREAD_ID"):
+        budget = t3_handoff_note(transcript)
+    else:
+        budget = "" if os.environ.get("T3CODE_HOME") else budget_note(transcript)
+    import t3_routing
+    disk = resources().codex_disk_note(payload.get("session_id"), payload.get("cwd") or os.getcwd())
+    notes = [note for note in (budget, t3_routing.note(payload), disk) if note]
+    if notes:
+        context("UserPromptSubmit", "\n\n".join(notes))
+    return 0
+
+
+def stop_hook(payload):
+    reason = guard().decide(payload.get("session_id"), payload.get("cwd"), payload.get("last_assistant_message"), "codex",
+                            stop_hook_active=bool(payload.get("stop_hook_active")))
+    if reason:
+        print(json.dumps(reason if isinstance(reason, dict) else {"decision": "block", "reason": reason}))
+    return 0
+
+
+EVENTS = {"start": "SessionStart", "prompt": "UserPromptSubmit", "guard": "PreToolUse", "stop": "Stop"}
+LEAD_HOOKS = {"start": start_hook, "prompt": prompt_hook, "guard": guard_hook, "stop": stop_hook}
+
+
+def beat(mode, error=None, trouble=""):
+    """Leave proof that this hook ran, or how it failed (hook_health.py)."""
+    shared_lib()
+    import hook_health
+    hook_health.heartbeat("codex", EVENTS[mode], hook_health.own_version(), hook_health.describe(error) if error else trouble)
+
+
+def run(mode, payload):
+    role = os.environ.get("FSA_ROLE")
+    if role in {"implementer", "worker"}:
+        return worker_hook(mode, payload, role)
+    shared_lib()
+    if os.environ.get("T3CODE_HOME") or os.environ.get("T3CODE_THREAD_ID"):
+        import t3_routing
+        from task_tracking import thread_session
+        if t3_routing.adopt_codex_session(payload.get("session_id")):
+            payload["session_id"] = thread_session(payload.get("session_id"))
+    return LEAD_HOOKS[mode](payload)
 
 
 def main():
+    mode = sys.argv[1] if len(sys.argv) > 1 else ""
+    if mode not in EVENTS:
+        print("Fullstack Agents hook incomplete: unknown hook mode", file=sys.stderr)
+        return 1
+    raw = ""
     try:
-        payload = json.load(sys.stdin)
-        mode = sys.argv[1]
-        role = os.environ.get("FSA_ROLE")
-        if role in {"implementer", "worker"}:
-            return worker_hook(mode, payload, role)
-        if os.environ.get("T3CODE_HOME") or os.environ.get("T3CODE_THREAD_ID"):
-            shared_lib()
-            import t3_routing
-            from task_tracking import thread_session
-            if t3_routing.adopt_codex_session(payload.get("session_id")):
-                payload["session_id"] = thread_session(payload.get("session_id"))
-        if mode == "start":
-            resume = guard().continuation_line(payload.get("session_id"), payload.get("cwd"))
-            launcher = launcher_hint() + ("\n" + resume if resume else "")
-            profile = policy_addition(payload.get("cwd", os.getcwd()))
-            if os.environ.get("T3CODE_THREAD_ID") or os.environ.get("T3CODE_HOME"):
-                shared_lib()
-                import t3_routing
-                profile += "\n\n" + t3_routing.pointer()
-            if payload.get("source") in {"resume", "compact"}:
-                shared_lib()
-                import task_recovery
-                from task_tracking import _binding_path
-                session_id = payload.get("session_id")
-                recovery = (task_recovery.resume(session_id, payload.get("cwd"), resume)
-                            if session_id and _binding_path(session_id).exists() else "")
-                launcher = launcher_hint() + ("\n" + recovery if recovery else "")
-                context("SessionStart", f"Fullstack Agents bundle: {BUNDLE}. Reuse cached profiles and loaded skill sections. Codex leads; Claude audits bounded diffs and returns repair scope. Resume fullstack-agents-task-flow only for owned work. Respect current holds and required checks." + launcher + profile)
-            else:
-                context("SessionStart", f"Fullstack Agents bundle root: {BUNDLE}\n\n" + (BUNDLE / "AGENTS.md").read_text() + launcher + profile)
-        elif mode == "prompt":
-            prompt = payload.get("prompt", "")
-            guard().record_prompt(payload)
-            if any(marker in prompt for marker in ("SYSTEM NOTIFICATION - NOT USER INPUT", "<task-notification>")):
-                return 0
-            transcript = payload.get("transcript_path")
-            if os.environ.get("T3CODE_THREAD_ID"):
-                budget = t3_handoff_note(transcript)
-            else:
-                budget = "" if os.environ.get("T3CODE_HOME") else budget_note(transcript)
-            notes = [budget] if budget else []
-            shared_lib()
-            import t3_routing
-            routing = t3_routing.note(payload)
-            if routing:
-                notes.append(routing)
-            if notes:
-                context("UserPromptSubmit", "\n\n".join(notes))
-        elif mode == "stop":
-            reason = guard().decide(payload.get("session_id"), payload.get("cwd"),
-                                    payload.get("last_assistant_message"), "codex")
-            if reason:
-                print(json.dumps(reason if isinstance(reason, dict) else {"decision": "block", "reason": reason}))
-        else:
-            raise ValueError("unknown hook mode")
-    except (ValueError, OSError, KeyError, IndexError, TypeError, ImportError) as error:
+        raw = sys.stdin.read()
+        code = run(mode, json.loads(raw))
+        if mode != "guard":  # the guard records its own outcome, before it answers
+            beat(mode, trouble=getattr(resources(), "trouble", str)())
+        return code
+    except Exception as error:  # the turn goes on; the failure must be visible in the hook's health
+        if mode == "guard":
+            return unchecked(raw, error)
+        beat(mode, error)
         print(f"Fullstack Agents hook incomplete: {error}", file=sys.stderr)
         return 1
-    return 0
 
 
 if __name__ == "__main__":

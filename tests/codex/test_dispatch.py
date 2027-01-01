@@ -119,7 +119,7 @@ class RoleContractTests(unittest.TestCase):
         self.addCleanup(case.cleanup)
         for name in docs:
             (case.root / name).write_text(f"# {name}\n")
-        result = case.dispatch(env={"FSA_FAKE_MODE": "touch", "FSA_FAKE_TOUCH": "app.py"})
+        result = case.dispatch(env={"FSA_FAKE_MODE": "touch", "FSA_FAKE_TOUCH": "app.py", "FSA_LEAD_SESSION": "lead-session"})
         self.assertEqual(result.returncode, 0, result.stderr)
         m = case.manifest(result)
         runs = Path(m["log"]).parent
@@ -135,7 +135,7 @@ class RoleContractTests(unittest.TestCase):
             with self.subTest(engine=engine):
                 meta, prompt, call = self.run_engine(engine)
                 self.assertTrue(prompt.startswith(contract))
-                self.assertEqual(call["env"]["FSA_ROLE"], "implementer")
+                self.assertEqual((call["env"]["FSA_ROLE"], call["env"]["FSA_LEAD_SESSION"]), ("implementer", "lead-session"))
                 hashes.add(meta["role_contract"]["sha256"])
         self.assertEqual(len(hashes), 1)
 

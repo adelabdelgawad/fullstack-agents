@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
+import hook_health
 import stop_guard
 
 
@@ -32,12 +33,26 @@ def last_reply(transcript):
     return ""
 
 
+EVENTS = {"prompt": "UserPromptSubmit", "stop": "Stop"}
+
+
 def main():
     try:
         hook = json.load(sys.stdin)
         mode = sys.argv[1]
     except (ValueError, IndexError):
         return 0
+    version = hook_health.own_version()
+    try:
+        answer(mode, hook)
+    except Exception as error:
+        hook_health.heartbeat("claude", EVENTS.get(mode, mode), version, hook_health.describe(error))
+        raise
+    hook_health.heartbeat("claude", EVENTS.get(mode, mode), version, stop_guard.resource_hooks.trouble())
+    return 0
+
+
+def answer(mode, hook):
     if mode == "prompt":
         stop_guard.record_prompt(hook)
         line = stop_guard.continuation_line(hook.get("session_id"), hook.get("cwd"))
@@ -52,7 +67,6 @@ def main():
             print(json.dumps(reason))
         elif reason:
             print(json.dumps({"decision": "block", "reason": reason}))
-    return 0
 
 
 if __name__ == "__main__":

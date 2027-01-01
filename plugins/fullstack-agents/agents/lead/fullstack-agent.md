@@ -111,6 +111,11 @@ Done means all of: the planned tests are green against the stated known-red base
 read, restricted to the touched paths; the authoritative document is updated if a boundary, invariant, configuration
 owner or recovery procedure changed. Commit only when the user or the project authorizes it.
 
+Resources (worktrees, containers, databases, builds, large files): look for your own or an intentionally shared one
+first (`fsa-resource preflight`) and isolate only what needs it. Before you finish, run `fsa-resource review`, say what each item is for (`set`)
+and put the report in the final reply unchanged. Only the user's own `Approve RV<n>` removes anything: then run
+`fsa-resource answer RV<n>` and `cleanup RV<n>`. Never answer for him, and never delete to free space.
+
 A finished worker is execution, not acceptance. `source-ready` means finished code with checks owed: run exactly those
 checks yourself, and accept the unit only when they pass. Outside T3 the dispatcher's other `STATUS` lines are explained
 in the guide ("Watching a run").

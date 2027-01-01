@@ -2,83 +2,13 @@
 """Read-only cleanup report: every git worktree and rebuildable cache under a root, sized and classified safe / probably safe / keep."""
 import argparse
 import os
-import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
-import procinfo  # noqa: E402
+from git_state import classify, default_ref, live_cwds, size_mb, worktrees  # noqa: E402
 
 CACHE_DIRS = ("target", ".next", "node_modules", ".turbo", ".pytest_cache", "dist", "build")
-ENV = {**os.environ, "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"}
-
-
-def git(repo, *args):
-    p = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, env=ENV, timeout=60,
-                       check=False)
-    return p.stdout.strip() if p.returncode == 0 else None
-
-
-def size_mb(path):
-    if os.name == "nt":  # no du there
-        total = sum(f.stat().st_size for f in Path(path).rglob("*") if f.is_file() and not f.is_symlink())
-        return total // (1024 * 1024)
-    p = subprocess.run(["du", "-sm", str(path)], capture_output=True, text=True, timeout=300, check=False)
-    return int(p.stdout.split()[0]) if p.stdout else 0
-
-
-def live_cwds():
-    """Working directories of running processes, so a worktree in use is never called safe."""
-    return {cwd for cwd in map(procinfo.cwd, procinfo.pids()) if cwd}
-
-
-def default_ref(repo):
-    head = git(repo, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD")
-    for ref in (head, "refs/remotes/origin/main", "refs/heads/main", "refs/heads/master"):
-        if ref and git(repo, "rev-parse", "--verify", "--quiet", ref):
-            return ref
-    return None
-
-
-def worktrees(repo):
-    out, entry = [], {}
-    for line in (git(repo, "worktree", "list", "--porcelain") or "").splitlines() + [""]:
-        if not line and entry:
-            out.append(entry)
-            entry = {}
-        elif " " in line:
-            key, value = line.split(" ", 1)
-            entry[key] = value
-        elif line:
-            entry[line] = True
-    return out
-
-
-def merged(wt, head, target):
-    if not target:
-        return "unknown"
-    if git(wt, "merge-base", "--is-ancestor", head, target) is not None:
-        return "in history"
-    cherry = git(wt, "cherry", target, head)
-    if cherry is not None and cherry and all(line.startswith("-") for line in cherry.splitlines()):
-        return "patch-equivalent"
-    return "no"
-
-
-def classify(wt, main_path, target, cwds):
-    path = wt["worktree"]
-    status = git(path, "status", "--porcelain=v1", "--untracked-files=normal")
-    if status is None:
-        return "keep", "unreadable", 0
-    lines = status.splitlines()
-    tracked = sum(1 for line in lines if not line.startswith("??"))
-    untracked = len(lines) - tracked
-    state = merged(path, wt.get("HEAD", ""), target)
-    in_use = any(c == path or c.startswith(path + "/") for c in cwds)
-    why = f"merged: {state}; dirty {tracked}, untracked {untracked}{'; a process runs in it' if in_use else ''}"
-    if path == main_path or in_use or tracked or state in ("no", "unknown") or wt.get("locked"):
-        return "keep", why, untracked
-    return ("safe" if not untracked else "probably safe"), why, untracked
 
 
 def report_repo(repo, cwds, with_size):

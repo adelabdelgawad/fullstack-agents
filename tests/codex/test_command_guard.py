@@ -28,7 +28,7 @@ ORDINARY = [
     "grep -rn 'rm -rf /' docs", 'rg "cargo test|pytest" .', "echo 'DROP TABLE users;'", "rm -rf target/debug node_modules",
     "rm -rf ./dist/*", "rm -f /tmp/x.log", "rm -rf ~/.cache/app-proof", 'D=$HOME/.cache/app; rm -rf "$D"; mkdir -p "$D"',
     'T=$(mktemp -d); rm -rf "$T"', "cd /tmp/build && rm -rf *", "(cd /opt/other && ls); rm -rf build",
-    "cd $w/frontend && rm -rf node_modules", "cd /tmp/copy && git reset --hard && git clean -fdx",
+    "cd $w/frontend && rm -rf node_modules", "cd /tmp/copy && git reset --hard && git clean -ndx",
     "find . -name '*.pyc' -delete", "find ~ -name '*.log'", "docker rm -f app-test", "command -v pytest",
     'psql "$URL" -c "SELECT * FROM truncate_log"', "psql -c \"SELECT 'x; DROP TABLE y'\"",
     "cargo test -p app --test journeys", "cargo test -p app parses_empty", "cargo test --no-run", "cargo test -- --list",
@@ -110,7 +110,8 @@ class HookTests(unittest.TestCase):
         self.conf("")
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(("FSA_", "KC_"))}
         self.env.update(HOME=str(Path(tmp.name) / "home"), FSA_TEAM_BOARD=str(Path(tmp.name) / "board.json"),
-                        TMPDIR=tmp.name)
+                        TMPDIR=tmp.name, KC_AGENT_DISK_STOP_PERCENT="101",
+                        KC_AGENT_DISK_STOP_FREE_GIB="0")  # how full this host is must not decide
 
     def conf(self, extra):
         (self.repo / ".claude/fsa-team.conf").write_text(

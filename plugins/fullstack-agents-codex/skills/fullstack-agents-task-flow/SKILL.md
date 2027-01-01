@@ -72,7 +72,7 @@ in two stores. The steps below describe complex work; the other tiers skip what 
    only within their repair scope. A new required path must be surfaced before
    broadening the work. Then run the affected checks and a scoped audit, passing the
    prior handoff with `--previous`. After two unsuccessful repairs, diagnose and change approach. Keep genuine blockers scoped.
-7. **Conclude.** Import the independent PASS with `delivery --review <handoff.json>` before final done. State what changed, checks run, audit verdict, and limitations.
+7. **Conclude.** Import the independent PASS with `delivery --review <handoff.json>` before final done. Include the report of `scripts/fsa-resource review` when the work created resources. State what changed, checks run, audit verdict, and limitations.
    An incomplete Claude audit remains incomplete. Do not claim approval from a
    worker's summary or start a deploy merely because checks passed. Bare-metal
    implementation is complete only after authorized changes are integrated and
@@ -181,6 +181,9 @@ Do not mark done until required checks and audit are complete. Read
 
 ## Keep work moving
 
+- **Close the resources.** When the work created worktrees, containers, databases, images, clones or large files, the final
+  reply carries the report of `scripts/fsa-resource review`. Nothing is removed without the user's `Approve RV<n>`; a worker
+  reports what it made and decides nothing.
 - Choose a coherent deliverable with observable acceptance criteria, not a quota of files or phases. Reuse the scan,
   evidence, plan and loaded skills until an assumption changes. Once the cause and required behaviour are established and
   a change was asked for, implement; another investigation needs a named open question.

@@ -17,6 +17,7 @@ sys.path.insert(0, str(LIB))
 import claude_cli  # noqa: E402
 import runs_dir  # noqa: E402
 import slash_commands  # noqa: E402
+import task_tracking  # noqa: E402
 import test_scope  # noqa: E402
 
 
@@ -84,6 +85,7 @@ def runner_text(args, sid, run, prompt, log, interactive):
     if args.body:
         command.extend(["--append-system-prompt", args.body])
     prefix = f"""export FSA_RUN_ID={run} FSA_ROLE=worker FSA_BRIEF={shlex.quote(str(prompt))}
+export FSA_LEAD_SESSION={shlex.quote(os.getenv("FSA_LEAD_SESSION") or task_tracking.default_session() or "")}
 export BASH_DEFAULT_TIMEOUT_MS=${{BASH_DEFAULT_TIMEOUT_MS:-600000}} BASH_MAX_TIMEOUT_MS=${{BASH_MAX_TIMEOUT_MS:-1800000}}
 cd {shlex.quote(str(args.cwd))} || exit 1
 """
