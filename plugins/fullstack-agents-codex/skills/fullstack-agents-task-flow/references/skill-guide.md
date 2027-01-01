@@ -247,6 +247,9 @@ ledger (three continuations per unchanged ledger; `FSA_STOP_GUARD=off` disables 
 
 ## Context handover
 
+In T3 follow the `HANDOFF:` notice itself: checkpoint, then queue a fresh session in the same thread. The rest applies
+outside T3.
+
 Use `EnterPlanMode`, then `ExitPlanMode` with a short resume plan whose first line is `# HANDOFF RESUME`: goal, done, next
 step, absolute paths of the checkpoint and authoritative files, and first the `fsa-task adopt` command the notice names. The
 user approves it with "Yes, clear context". `PLAN-HANDOFF:` asks for the same at the plan boundary, unless the user still

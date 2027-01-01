@@ -1,5 +1,5 @@
 """PostToolUse hook: prints HANDOFF when the lead's context passes the checkpoint size, then again every
-FSA_HANDOFF_REPEAT_TOKENS (default 40k) more until the handover or a compaction, so a lead kept from a safe point by
+FSA_HANDOFF_REPEAT_TOKENS (default and maximum 40k) more until the handover or a compaction, so a lead kept from a safe point by
 background work is reminded instead of running into automatic compaction."""
 import json
 import os
@@ -15,7 +15,7 @@ REPEAT_TOKENS = 40_000
 
 def repeat_tokens():
     try:
-        return max(1, int(os.environ.get("FSA_HANDOFF_REPEAT_TOKENS") or REPEAT_TOKENS))
+        return min(REPEAT_TOKENS, max(1, int(os.environ.get("FSA_HANDOFF_REPEAT_TOKENS") or REPEAT_TOKENS)))
     except ValueError:
         return REPEAT_TOKENS
 

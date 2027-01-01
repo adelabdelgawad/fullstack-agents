@@ -118,15 +118,15 @@ These hooks guard against mistakes. They are not a security boundary.
 ## Long tasks
 
 Bigger tasks keep a saved task list with evidence, so work continues after a restart or a shortened
-conversation. Outside T3 Code, the lead can also hand a long task to a fresh conversation: it saves its
-progress, you approve a short note, and the new conversation continues from there. A deploy hold stays
-active across the handover.
+conversation. At about 200,000 tokens the lead hands a long task to a fresh conversation. This is always
+on. In T3 Code it saves its progress and continues by itself in the same thread. Elsewhere you approve a
+short note, and the new conversation continues from there. A deploy hold stays active across the handover.
 
 A question for you pauses only the task it belongs to. Independent work continues.
 
 ## With T3 Code
 
-In T3 Code, T3 starts the helpers and controls waiting, context and handovers. The plugin keeps the
+In T3 Code, T3 starts the helpers and controls waiting. The plugin keeps the
 engineering rules, holds, evidence and reviews. When you have not chosen a model, a routing table
 suggests one per kind of task. Type `fsa status` in the chat to see it, or change it:
 

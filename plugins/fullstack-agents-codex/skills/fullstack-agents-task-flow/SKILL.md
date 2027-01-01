@@ -198,8 +198,8 @@ Do not mark done until required checks and audit are complete. Read
 
 ## In T3
 
-T3 owns the selected lead, dispatch, scheduling, monitoring, retries, completion, context and continuation. Follow its
-instructions and skip "Outside T3". FSA adds only what T3 cannot know:
+T3 owns the selected lead, dispatch, scheduling, monitoring, retries and completion; FSA's `HANDOFF:` notice starts the
+context handover in the same thread. Follow T3's instructions and skip "Outside T3". FSA adds only what T3 cannot know:
 
 - A worker's task names its scope, the skills and project documents to follow, the acceptance criteria, the checks it
   owes and the holds in force.

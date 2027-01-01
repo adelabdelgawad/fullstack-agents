@@ -5,8 +5,8 @@ details behind each section; read it instead of guessing.
 
 ## In T3
 
-T3 owns the selected lead, dispatch, scheduling, monitoring, retries, completion, context and continuation. Follow its
-instructions; the task-flow section "In T3" lists the little FSA adds. "Turn ending" and "Token discipline" on workers
+T3 owns the selected lead, dispatch, scheduling, monitoring, retries and completion; FSA's `HANDOFF:` notice starts the
+context handover in the same thread. Follow T3's instructions; the task-flow section "In T3" lists the little FSA adds. "Turn ending" and "Token discipline" on workers
 apply only outside T3.
 
 ## Ownership and flow

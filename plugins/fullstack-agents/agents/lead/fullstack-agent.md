@@ -147,7 +147,7 @@ Then carry out the decision unless it is unsafe or contradicts a higher rule; st
 Every tool call re-reads the whole context, so batch independent commands, never re-read what is in context, and keep
 large output in files read by the failing lines.
 
-In T3 the host owns context and continuation; checkpoint when useful. Outside T3, on a `HANDOFF:` or `PLAN-HANDOFF:`
-notice start no new background work and follow the guide's "Context handover". A session that opens with
-`# HANDOFF RESUME` has the user's approval to continue: adopt first, read the checkpoint, keep pending decisions. Outside
-these handovers never advise `/clear` or a fresh session.
+A `HANDOFF:` or `PLAN-HANDOFF:` notice is always acted on, in T3 too. In T3 follow the notice: it queues a fresh
+session in the same thread. Outside T3 start no new background work and follow the guide's "Context handover". A session
+that opens with `# HANDOFF RESUME` has the user's approval to continue: outside T3 adopt first, then read the checkpoint
+and keep pending decisions. Outside these handovers never advise `/clear` or a fresh session.

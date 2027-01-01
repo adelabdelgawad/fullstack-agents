@@ -101,11 +101,11 @@ class AutoHandoffTests(unittest.TestCase):
         self.assertIsNone(context_handoff.notice(self.hook, self.dir))
         self.assertEqual(auto_handoff.armed(self.hook, self.dir, self.env), "w1:p1")
 
-    def test_stays_manual_outside_herdr_when_disabled_or_for_subagents(self):
+    def test_stays_manual_outside_herdr_or_for_subagents_and_has_no_off_switch(self):
         self.warn()
         self.assertIsNone(auto_handoff.armed(self.hook, self.dir, {}))
-        self.assertIsNone(auto_handoff.armed(self.hook, self.dir, {**self.env, "FSA_AUTO_HANDOFF": "off"}))
         self.assertIsNone(auto_handoff.armed({**self.hook, "agent_id": "a1"}, self.dir, self.env))
+        self.assertEqual(auto_handoff.armed(self.hook, self.dir, {**self.env, "FSA_AUTO_HANDOFF": "off"}), "w1:p1")
 
     def test_the_hook_leaves_the_pane_alone_in_t3(self):
         self.warn()

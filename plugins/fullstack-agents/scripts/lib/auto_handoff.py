@@ -52,7 +52,7 @@ def armed(hook, state_dir, env):
         return None
     pane = env.get("HERDR_PANE_ID") or env.get("TMUX_PANE")
     sid, call = hook.get("session_id"), hook.get("tool_use_id")
-    if not pane or not sid or hook.get("agent_id") or env.get("FSA_AUTO_HANDOFF", "on") == "off":
+    if not pane or not sid or hook.get("agent_id"):
         return None
     path = context_handoff.state_path(state_dir, sid)
     st = context_handoff._load(path)

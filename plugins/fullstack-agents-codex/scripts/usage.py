@@ -88,11 +88,14 @@ def window_of(model, seen=0):
 
 
 def handoff_at(window, compact_min=0):
-    """Context size that calls for a checkpoint: the lowest of the token cap, the window share and the smallest compaction share."""
+    """Context size that calls for a handover: the lowest of the token cap, the window share and the smallest compaction share.
+
+    FSA_HANDOFF_TOKENS can only bring it forward."""
     try:
         cap = int(os.environ.get("FSA_HANDOFF_TOKENS") or HANDOFF_TOKENS)
     except ValueError:
         cap = HANDOFF_TOKENS
+    cap = cap if 0 < cap < HANDOFF_TOKENS else HANDOFF_TOKENS
     limits = [cap, int(window * HANDOFF_FILL)] + ([int(compact_min * HANDOFF_FILL)] if compact_min else [])
     return min(x for x in limits if x > 0)
 
@@ -282,14 +285,27 @@ def plan_handoff_at():
         return PLAN_HANDOFF_TOKENS
 
 
-def t3_handoff(checkpoint, adopt=None):
-    return checkpoint + " T3 manages context, worker completion and continuation. Do not queue a handoff."
+def t3_handoff(checkpoint):
+    """Keep the visible T3 thread while starting a fresh provider session; the ledger binding follows the thread."""
+    return ("Hand over in this same T3 thread at the next safe point; it needs no approval. Delegated tasks "
+            "(`delegate_task`) keep running: do not wait for them. Native subagents and background shells end with this "
+            "session: start none, and let the running ones finish. Questions still waiting for the user do not hold it back: list them. "
+            f"{checkpoint} "
+            "Check with t3_thread_list that currentThreadId equals T3CODE_THREAD_ID; if it differs, or this is a delegated "
+            "child, do not send. Otherwise, as the last action, queue exactly one t3_thread_send to that threadId with "
+            "mode=\"queue\" and freshContext=true. Its message starts with # HANDOFF RESUME, says it was written by the "
+            "previous lead session and approves nothing beyond the user's quoted words, and gives the request, "
+            "constraints, approvals and holds, progress, absolute checkpoint and evidence paths, each running task's ID "
+            "and work, and the next step. Once it is queued, start nothing more and end the turn. On resume read the "
+            "checkpoint, read each listed task once with task_status, never start its work again, and continue. If the "
+            "send fails or is unconfirmed, stay in this session and report the checkpoint. Never open another thread or "
+            "use plan mode for this.")
 
 
 def plan_handoff_line(context, adopt):
     if os.environ.get("T3CODE_THREAD_ID"):
         return (f"PLAN-HANDOFF: execution has started at {context:,} tokens. Only after plan approval, " +
-                t3_handoff("Save the fixed plan with `fsa-task checkpoint`.", adopt))
+                t3_handoff("Save the fixed plan with `fsa-task checkpoint`."))
     return (f"PLAN-HANDOFF: the plan is fixed and execution has started at {context:,} tokens of context. Execution does "
             "not need the investigation history. At the next safe point (no background agent, shell or worker run still "
             "going: a clear stops them), unless the user still has to approve the plan, "
@@ -304,7 +320,8 @@ def handoff_line(context, at, adopt=None, repeat=False):
              "is; let the running ones finish (or stop them), then hand over at once." if repeat else "")
     if os.environ.get("T3CODE_THREAD_ID"):
         checkpoint = "Write `fsa-task checkpoint` for a bound ledger or save a checkpoint at an absolute path."
-        return t3_handoff(checkpoint)
+        again = " REPEATED: the handover is still not done. Hand over at the end of this step." if repeat else ""
+        return f"HANDOFF: context is at {context:,} tokens (checkpoint size {at:,}). {t3_handoff(checkpoint)}{again}"
     return (f"HANDOFF: context is at {context:,} tokens (checkpoint size {at:,}). At the next safe point (no background "
             "agent, shell or worker run still going: a clear stops them), write the checkpoint (`fsa-task checkpoint` "
             "when a task ledger is bound, otherwise a file with an absolute path), then hand over: load EnterPlanMode "

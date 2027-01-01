@@ -87,6 +87,17 @@ def context_usage(transcript):
     return None
 
 
+def t3_handoff_note(transcript):
+    """The same-thread handover notice once a T3 session passes the shared handover size."""
+    used = context_usage(transcript)
+    if not used or not used[1]:
+        return ""
+    shared_lib()
+    import usage
+    at = usage.handoff_at(used[1])
+    return usage.handoff_line(used[0], at) if used[0] >= at else ""
+
+
 def budget_note(transcript):
     usage = context_usage(transcript)
     if not usage or not usage[1] or usage[0] < usage[1] * BUDGET_SHARE:
@@ -157,8 +168,12 @@ def main():
             guard().record_prompt(payload)
             if any(marker in prompt for marker in ("SYSTEM NOTIFICATION - NOT USER INPUT", "<task-notification>")):
                 return 0
-            in_t3 = os.environ.get("T3CODE_THREAD_ID") or os.environ.get("T3CODE_HOME")
-            notes = [note for note in ("" if in_t3 else budget_note(payload.get("transcript_path")),) if note]
+            transcript = payload.get("transcript_path")
+            if os.environ.get("T3CODE_THREAD_ID"):
+                budget = t3_handoff_note(transcript)
+            else:
+                budget = "" if os.environ.get("T3CODE_HOME") else budget_note(transcript)
+            notes = [budget] if budget else []
             shared_lib()
             import t3_routing
             routing = t3_routing.note(payload)

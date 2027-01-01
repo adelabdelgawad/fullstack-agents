@@ -1,11 +1,13 @@
 """Token usage, cost, redaction and plan windows read from synthetic transcripts."""
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins/fullstack-agents/scripts/lib"))
 import context_handoff
@@ -339,18 +341,38 @@ class ContextHandoffHookTests(unittest.TestCase):
         write_lines(self.path, [assistant("m1", read=210_000)])
         plan = usage.plan_handoff_line(120000, "fsa-task adopt X")
         for line in (self.notice(), plan):
-            self.assertIn("T3 manages context", line)
-            self.assertNotIn("t3_thread_send", line)
-            self.assertNotIn("fsa-task adopt", line)
+            for term in ("t3_thread_send", 'mode="queue"', "freshContext=true", "# HANDOFF RESUME", "keep running",
+                         "each running task's ID", "approves nothing beyond"):
+                self.assertIn(term, line)
+            for term in ("fsa-task adopt", "ExitPlanMode", "Yes, clear context"):
+                self.assertNotIn(term, line)
+            order = [line.index(t) for t in ("fsa-task checkpoint", "queue exactly one", "start nothing more")]
+            self.assertEqual(order, sorted(order))
         self.assertIsNone(self.notice())
-        self.assertNotIn("Start no new background", usage.handoff_line(250_000, 200_000, repeat=True))
+        self.assertIn("REPEATED", usage.handoff_line(250_000, 200_000, repeat=True))
 
-    def test_t3_respects_manual_handoff(self):
-        from unittest.mock import patch
-        with patch.dict(os.environ, T3CODE_THREAD_ID="current", FSA_AUTO_HANDOFF="off"):
-            line = usage.handoff_line(220000, 200000)
-            self.assertIn("T3 manages context", line)
-            self.assertNotIn("t3_thread_send", line)
+    def run_hook(self, **env):
+        hook = Path(__file__).resolve().parents[2] / "plugins/fullstack-agents/hooks/context-handoff"
+        base = {k: v for k, v in os.environ.items() if not k.startswith(("FSA_", "T3CODE_"))}
+        result = subprocess.run(["bash", str(hook)], input=json.dumps(self.hook), text=True, capture_output=True, check=False,
+                                env={**base, "TMPDIR": str(self.dir), **env})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout
+
+    def test_the_hook_always_fires_for_a_lead_and_never_for_a_worker(self):
+        write_lines(self.path, [assistant("m1", read=210_000)])
+        for role in ({"FSA_ROLE": "worker"}, {"FSA_IMPLEMENTER_RUN": "1"}):
+            self.assertEqual(self.run_hook(T3CODE_THREAD_ID="t1", **role), "")
+        off = {"FSA_AUTO_HANDOFF": "off", "FSA_CONTEXT_HANDOFF": "off", "FSA_HANDOFF_TOKENS": "9000000"}
+        self.assertIn("t3_thread_send", self.run_hook(T3CODE_THREAD_ID="t1", **off))
+        self.hook["session_id"] = "s2"
+        self.assertIn("ExitPlanMode", self.run_hook(**off))
+
+    def test_the_environment_cannot_postpone_the_handoff(self):
+        for value in ("0", "-1", "9000000", "later"):
+            with mock.patch.dict(os.environ, FSA_HANDOFF_TOKENS=value, FSA_HANDOFF_REPEAT_TOKENS="9000000"):
+                self.assertEqual(usage.handoff_at(1_000_000), 200_000)
+                self.assertEqual(context_handoff.repeat_tokens(), 40_000)
 
     def test_notice_hands_over_through_plan_mode_with_the_adopt_command(self):
         tasks, root = self.dir / "tasks", self.dir / "repo"

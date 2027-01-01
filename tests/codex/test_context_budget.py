@@ -32,10 +32,14 @@ def prompt_hook(prompt, used, window=258400, hook=HOOK, **env):
 
 
 class ContextBudgetTests(unittest.TestCase):
-    def test_t3_budget_leaves_continuation_to_host(self):
+    def test_t3_hands_over_in_the_same_thread(self):
         for hook in (HOOK, BUNDLE / "scripts/hook.py"):
             with self.subTest(hook=hook):
-                self.assertNotIn("Context budget", prompt_hook("next topic", 244832, hook=hook, T3CODE_THREAD_ID="current"))
+                note = prompt_hook("next topic", 244832, hook=hook, T3CODE_THREAD_ID="current")
+                for term in ("HANDOFF: context is at 244,832", "t3_thread_send", "freshContext=true"):
+                    self.assertIn(term, note)
+                self.assertNotIn("Context budget", note)
+                self.assertNotIn("HANDOFF:", prompt_hook("next topic", 150000, hook=hook, T3CODE_THREAD_ID="current"))
 
     def test_large_context_is_flagged_even_on_short_prompts(self):
         note = prompt_hook("go ahead", 244832)
