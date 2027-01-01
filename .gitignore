@@ -21,6 +21,7 @@ Thumbs.db
 dist/
 build/
 *.egg-info/
+*.tsbuildinfo
 
 # Environment
 .env
@@ -48,3 +49,11 @@ temp/
 
 # Claude Code
 CLAUDE.md
+
+# Local Fullstack Agents task records, checkpoints, and run logs
+/docs/tasks/
+/.fsa-logs-*/
+
+# Temporary workflow reports kept alongside project documentation
+/docs/FULLSTACK_AGENTS_WORKFLOW_DESIGN.md
+/docs/FULLSTACK_AGENTS_WORKFLOW_INVESTIGATION.md
