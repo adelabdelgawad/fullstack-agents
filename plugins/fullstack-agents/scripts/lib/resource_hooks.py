@@ -2,11 +2,13 @@
 
 Ordinary commands pass when tracking fails, and the gap is written down. A removal whose target, identity or use cannot be
 checked is refused. No environment variable changes that; only `fsa-resource cleanup` removes, after the user's approval."""
+import contextlib
 import glob
 import json
 import os
 import re
 import sqlite3
+import stat
 import sys
 import time
 from functools import cached_property
@@ -14,6 +16,7 @@ from pathlib import Path
 
 import command_risk
 import git_state
+import resource_copies
 import resource_detect
 import resource_disk
 import resource_operands
@@ -270,21 +273,29 @@ def _stops(db, actor, found):
 # ---------------------------------------------------------------- disk
 
 
-def _copied(sources):
-    """Whether a copy is larger than the limit, or too large to measure quickly."""
-    import time
-    total, end, todo = 0, time.monotonic() + 0.5, list(sources)
-    while todo:
-        path = todo.pop()
-        try:
-            total += os.lstat(path).st_blocks * 512
-            if os.path.isdir(path) and not os.path.islink(path):
-                todo += [entry.path for entry in os.scandir(path)]
-        except OSError:
+def _sizes(found):
+    """The filesystem that a file of a stated size or a plain copy brings to STOP, or None. A copy of which nobody can tell goes to `found.unclear`."""
+    for size, copy, target in found.sized:
+        row, why = resource_disk.volume(target), ""
+        if "room_gib" not in row:
             continue
-        if total > COPY_LIMIT or time.monotonic() > end:
-            return True
-    return False
+        expected = (row["expected_gib"] or COPY_LIMIT / resource_disk.GIB) * resource_disk.GIB
+        limit = max(row["room_gib"] * resource_disk.GIB, expected)
+        if copy and copy.sure:
+            size, why = resource_copies.needs(copy, limit)
+        if copy and (not copy.sure or why == resource_copies.LINKED):
+            size, why = 0, resource_copies.rare(copy, expected)
+        if size > limit or why == resource_copies.SLOW and row["level"] == "STOP":
+            return row
+        found.unclear += [(why, target)] if why else []
+    return None
+
+
+def _unclear(found):
+    """The line about copies that may be too large."""
+    texts = dict.fromkeys(why + (f" ({resource_disk.describe(resource_disk.volume(target))})" if target else "") for why, target in found.unclear)
+    return (f"[fullstack-agents] Disk: nobody can tell beforehand whether this copy fits: {'; '.join(texts)}. If it may be large, compare its size (`du -sh`, "
+            "`rsync -n --stats`) with the free space first.") if texts else ""
 
 
 def _needs_image(need, docker):
@@ -293,33 +304,46 @@ def _needs_image(need, docker):
     try:
         if need[0] == "image":
             return docker.one("image", need[1]) is None
-        code, out, _ = docker.run("docker", "compose", *need[1], "config", "--images", cwd=need[2] or None)
+        code, out, _ = docker.run("docker", "compose", *need[1], "config", "--images", cwd=need[2] or None, env=dict(need[3]))
         return bool(code) or any(docker.one("image", name) is None for name in out.split())
     except resource_docker.Unavailable:
         return True
 
 
-def _places(found):
+def _borrowed(place, docker):
+    import resource_docker
+    try:
+        return resource_disk.borrowed(place, docker)
+    except resource_docker.Unavailable as error:
+        raise Refusal(f"this writes a lot to a place that `--volumes-from` may bring along, and nobody can check now where that is ({error}). Name an "
+                      "existing container, make it in a command of its own first, or mount the folder with `-v`") from None
+
+
+def _places(found, docker):
     """{filesystem path: needs} of everything the command may fill; what depends on a measurement comes with its test."""
     roots = resource_disk.docker_roots() if found.needs or any(p == "docker" or p.startswith("container:") for p in found.heavy) else []
     sure = [path for place in found.heavy for path in (roots if place == "docker" else resource_disk.data_of(place[10:]) or roots
-                                                      if place.startswith("container:") else [place])]
+                                                      if place.startswith("container:") else _borrowed(place[9:], docker)
+                                                      if place.startswith("borrowed:") else [place])]
     return sure, roots
 
 
 def _disk(found, docker):
     """Refuse an expensive step whose destination is at STOP; the rows of the destinations otherwise."""
-    sure, roots = _places(found)
+    sure, roots = _places(found, docker)
     rows = resource_disk.volumes(sure)
-    stopped = [row for row in rows if row["level"] == "STOP"]
-    if not stopped and any(row["level"] == "STOP" for row in resource_disk.volumes(roots)) and any(_needs_image(n, docker) for n in found.needs):
-        stopped = [row for row in resource_disk.volumes(roots) if row["level"] == "STOP"]
+    stopped = list(filter(resource_disk.full, rows))
+    if not stopped and (tight := list(filter(resource_disk.full, resource_disk.volumes(roots)))) and any(_needs_image(n, docker) for n in found.needs):
+        stopped = tight
     for sources, target in found.bulk if not stopped else ():
         row = resource_disk.volume(target)
-        if row["level"] == "STOP" and _copied(sources):
+        if row["level"] == "STOP" and resource_copies.large(sources, COPY_LIMIT):
             stopped = [row]
+            break
+    if not stopped and (row := _sizes(found)):
+        stopped = [row]
     if stopped:
-        raise Refusal(f"this writes a lot to a filesystem that is at its STOP limit: {'; '.join(map(resource_disk.describe, stopped))}. Reuse what is "
+        raise Refusal(f"this writes a lot to a filesystem that is at its STOP limit or would reach it: {'; '.join(map(resource_disk.describe, stopped))}. Reuse what is "
                       "there, write to a healthy filesystem, or tell the user what fills this one (`fsa-resource preflight`, `fsa-hygiene`) and "
                       "ask for a cleanup. Reading, diagnosing, editing and approved cleanups go on.")
     return rows
@@ -398,27 +422,28 @@ def _check(hook, text, cwd):
     import resource_store as store
     found = resource_detect.read(text, cwd)
     scripted = bool(resource_detect.SCRIPT.search(text))
-    if not (scripted or found.created or found.removed or found.opened or found.dynamic or found.heavy or found.used or found.stopped or found.bulk):
+    if not (scripted or found.created or found.removed or found.opened or found.dynamic or found.heavy or found.used or found.stopped or found.bulk or found.sized or found.unclear):
         _passing(hook, text, cwd)
         return ""
     docker = resource_docker.Docker(timeout=2)
     actor = actor_of(hook)
     _removals(found, docker, actor, cwd)
     rows = _disk(found, docker)
+    unclear = _unclear(found)
     if not (scripted or found.created or found.used or found.stopped or any(row["level"] != "OK" for row in rows)):
         _passing(hook, text, cwd)
-        return ""
+        return unclear
     try:
         if scripted or found.created:
             _baseline(actor, cwd, docker)
-        return _remember(actor, hook, found, rows, docker, os.path.realpath(cwd), scripted)
+        return "\n".join(filter(None, (_remember(actor, hook, found, rows, docker, os.path.realpath(cwd), scripted), unclear)))
     except store.Claimed as error:
         raise Refusal(f"{error}. Use another name or wait until it is done") from None
     except (store.Damaged, *ERRORS) as error:
         _report(error)
         store.journal({"owner": actor.owner, "thread": actor.thread, "lead": actor.lead, "worker": actor.worker, "call": hook.get("tool_use_id"),
                        "error": str(error), "events": found.created})
-        return ""
+        return unclear
 
 
 def before_command(hook):

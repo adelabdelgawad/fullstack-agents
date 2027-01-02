@@ -79,7 +79,7 @@ def protected_refusal(command, cwd, root):
         return ""
     for part in shell_commands.parse(command):
         for target in _written(part):
-            path = re.sub(r"\$(PWD\b|\{PWD\})", lambda _: str(cwd), target) if target in part.live_pwd else target
+            path = re.sub(r"\$(PWD\b|\{(?:OLD)?PWD\})", lambda _: str(cwd), target) if target in part.live_pwd else target
             relative = os.path.relpath(os.path.join(cwd, path), root)
             if relative == ".." or relative.startswith("../"):
                 continue

@@ -92,6 +92,8 @@ def delete(path, native, changed):
 def stop(identity):
     """Ask one exact process to end. A reused pid is another process and is never signalled; nothing is killed."""
     pid, _, start = identity.partition(":")
+    if not hasattr(os, "pidfd_open"):  # some builds of Python, such as those of uv; a plain `kill` could meet another process
+        raise OSError(f"this Python cannot stop exactly one process: end {pid} by hand, or run this with the Python of the system")
     handle = os.pidfd_open(int(pid))
     try:
         if str(procinfo.start_time(int(pid))) != start:

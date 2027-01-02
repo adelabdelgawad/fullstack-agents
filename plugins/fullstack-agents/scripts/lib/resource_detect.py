@@ -1,8 +1,8 @@
 """Which lasting resources a shell command creates, which it removes, and which cleanups are never targeted enough.
 
-Pure: it reads the command and checks whether a path exists. A value only the shell knows (`$(mktemp -d)`) gives no event;
-the review then finds what it can from the real worktrees, containers and processes."""
+Pure: it reads the command and checks whether a path exists. A value only the shell knows gives no event; the review then looks for what is there."""
 import itertools
+import json
 import os
 import re
 import shlex
@@ -10,83 +10,31 @@ from pathlib import Path
 
 import command_risk
 import git_state
+import resource_compose
+import resource_containers
+import resource_copies
+import resource_failures
 import resource_operands
+import resource_packages
+import resource_patterns
+import resource_restore
 import shell_commands
+from resource_containers import DOCKER_VALUED, EXEC_VALUED, last, options, split_global
 
 GIT_VALUED = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
 CLONE_VALUED = {"-b", "--branch", "-o", "--origin", "-c", "--config", "--depth", "--reference", "--separate-git-dir", "-j", "--jobs",
                 "--template", "--shallow-since", "-u", "--upload-pack", "--server-option", "--filter"}
-DOCKER_VALUED = {"-H", "--host", "-c", "--context", "--config", "-l", "--log-level"}
-EXEC_VALUED = {"-e", "--env", "-u", "--user", "-w", "--workdir", "--env-file", "--detach-keys", "-t", "--time"}
-RUN_FLAGS = {"--detach", "--init", "--interactive", "--no-healthcheck", "--oom-kill-disable", "--privileged", "--publish-all", "--quiet",
-             "--read-only", "--rm", "--sig-proxy", "--tty", "--use-api-socket"}
 UP_VALUED = {"--scale", "-t", "--timeout", "--exit-code-from", "--attach", "--no-attach", "--pull", "--wait-timeout"}
-COMPOSE_VALUED = {"-f", "--file", "-p", "--project-name", "--project-directory", "--env-file", "--profile", "--ansi", "--parallel", "--progress"}
-DUMPERS = {"pg_dump", "pg_dumpall", "mysqldump", "mongodump", "mariadb-dump"}
 DATABASE_NAME = re.compile(r"[A-Za-z_][\w$-]{0,62}\Z")
-CREATE_DATABASE = re.compile(r"\bcreate\s+database\s+(?:if\s+not\s+exists\s+)?[\"`]?([A-Za-z_][\w$-]{0,62})", re.IGNORECASE)
-DROP_DATABASE = re.compile(r"\bdrop\s+database\s+(?:if\s+exists\s+)?[\"`]?([A-Za-z_][\w$-]{0,62})", re.IGNORECASE)
-PACKAGE_MANAGERS = {"npm", "pnpm", "yarn", "bun"}
+CREATE_DATABASE = re.compile(r"\bcreate\s+database\s+(?:if\s+not\s+exists\s+)?[\"`]?((?!if\s)[A-Za-z_][\w$-]{0,62})", re.IGNORECASE)
+DROP_DATABASE = re.compile(r"\bdrop\s+database\s+(?:if\s+exists\s+)?[\"`]?((?!if\s)[A-Za-z_$][\w${}-]{0,62})", re.IGNORECASE)
 PRUNES = {"system", "volume", "image", "builder", "container", "network", "buildx"}
-CACHE_CLEANS = {("uv", "cache", "clean"), ("uv", "cache", "prune"), ("pnpm", "store", "prune"), ("npm", "cache", "clean"), ("npm", "cache", "rm"),
-                ("yarn", "cache", "clean"), ("bun", "pm", "cache"), ("pip", "cache", "purge"), ("pip3", "cache", "purge"), ("go", "clean", "-cache"),
-                ("go", "clean", "-modcache")}
-STORES = {"npm": ".npm", "pnpm": ".local/share/pnpm", "yarn": ".cache/yarn", "bun": ".bun", "uv": ".cache/uv", "pip": ".cache/pip", "pip3": ".cache/pip"}
 SCRIPT = re.compile(r"(?:^|[;&|(\n])\s*(?:\w+=\S*\s+)*(?:(?:timeout|nohup|env|sudo|time)\s+(?:-\S+\s+|\d\S*\s+|\w+=\S*\s+)*)*(?:make|just|pytest|tox|nox|ctest"
                     r"|(?:npm|pnpm|yarn|bun|uv|poetry)\s+(?:run|test|exec)|npx|cargo\s+(?:\+\S+\s+)?(?:test|t|run|r|bench|nextest|xtask)"
                     r"|(?:docker(?:-compose|\s+compose))|go\s+(?:test|run)|(?:python[\d.]*|bash|sh|node)\s+(?!-c\b|-\s)\S+|\.{0,2}/\S+)(?:\s|$)")
-INSTALLS = {"npm": {"install", "i", "in", "ins", "inst", "insta", "instal", "isnt", "isnta", "isntal", "isntall", "add", "ci", "clean-install", "ic",
-                    "install-clean", "isntall-clean", "install-test", "it", "cit", "clean-install-test", "sit", "update", "up", "upgrade", "udpate"},
-            "pnpm": {"install", "i", "add", "update", "up", "upgrade", "install-test", "it"},
-            "yarn": {"install", "add", "up", "upgrade"}, "bun": {"install", "i", "add", "a", "update"}}
-# commands that install nothing; any other word behind an unknown option is that option's value
-OTHER_COMMANDS = set("""run run-script build test t exec x start stop restart dlx create init view info show v ls ll la list outdated audit explain why
-    pack publish version config c get set cache doctor ping search s find fund login logout adduser whoami token owner author team access dist-tag
-    dist-tags deprecate undeprecate unpublish link ln unlink uninstall un remove rm r prune dedupe ddp rebuild rb root prefix bin docs home repo bugs
-    issues star stars unstar completion help edit explore diff query pkg sbom hook org profile shrinkwrap setup store env node workspace workspaces
-    licenses import fetch patch patch-commit deploy server self-update approve-builds pm outdated upgrade-interactive""".split())
-PACKAGE_VALUED = {"--registry", "--cache", "--userconfig", "--globalconfig", "--loglevel", "--workspace", "-w", "--omit", "--include", "--tag", "--otp",
-                  "--script-shell", "--store-dir", "--virtual-store-dir", "--network-concurrency", "--network-timeout", "--reporter", "--modules-folder",
-                  "--cache-folder", "--config", "-c", "--use-yarnrc", "--mutex", "--backend", "--cache-dir", "--install-strategy", "--before",
-                  *(f"--{name}" for name in """access audit-level auth-type ca cafile call cert cidr cpu depth editor fetch-retries fetch-retry-factor
-                    fetch-retry-maxtimeout fetch-retry-mintimeout fetch-timeout git heading https-proxy key libc local-address location lockfile-version
-                    logs-dir logs-max maxsockets message min-release-age node-options noproxy os pack-destination package prefix preid proxy
-                    replace-registry-host scope script-shell shell state-dir tag-version-prefix umask user-agent viewer which""".split())}
-BUILDERS = PACKAGE_MANAGERS | {"cargo", "uv", "pip", "pip3", "npx", "next", "vite", "virtualenv"}
 SIZES = {"": 1, "c": 1, "w": 2, "b": 512, "k": 1 << 10, "m": 1 << 20, "g": 1 << 30, "t": 1 << 40, "kb": 10 ** 3, "mb": 10 ** 6, "gb": 10 ** 9, "tb": 10 ** 12}
+NOTICED = 1 << 20  # a file of a stated size below this fits everywhere
 LARGE = 1 << 30  # a file of a stated size below this does not count as an expensive write
-
-
-def options(args, valued):
-    """(values by option, flags, positionals) of a command line; an option in `valued` takes the next word."""
-    values, flags, plain, rest = {}, set(), [], iter(args)
-    for arg in rest:
-        if arg == "--":
-            plain += rest
-        elif arg.startswith("-") and len(arg) > 1:
-            name, _, value = arg.partition("=")
-            if value or name not in valued:
-                flags.add(name)
-                values.setdefault(name, []).append(value)
-            else:
-                values.setdefault(name, []).append(next(rest, ""))
-        else:
-            plain.append(arg)
-    return values, flags, plain
-
-
-def last(values, *names):
-    return next((values[name][-1] for name in names if values.get(name) and values[name][-1]), "")
-
-
-def split_global(args, valued):
-    """(global option values, subcommand and its arguments)."""
-    index, found = 0, []
-    while index < len(args) and args[index].startswith("-"):
-        step = 2 if args[index] in valued and "=" not in args[index] else 1
-        found += args[index:index + step]
-        index += step
-    return options(found, valued)[0], args[index:]
 
 
 def _bytes(text):
@@ -110,68 +58,83 @@ def event(kind, identity, name, purpose="", **fields):
     return {"kind": kind, "identity": str(identity), "name": str(name), "purpose": purpose, **fields}
 
 
-class _Reader:
+class _Reader(resource_failures.Failures, resource_copies.Copies):
     """Walks the simple commands of one shell line, following `cd` and assignments."""
 
-    def __init__(self, text, cwd, finished):
-        self.finished = finished  # the command already ran, so a path that exists may be its own work
+    def __init__(self, text, cwd, finished, met=()):
+        self.text, self.finished = resource_patterns.plain(text), finished  # the command already ran, so a path that exists may be its own work
         self.context = command_risk.Context(cwd, Path.home())
-        self.text = text
         self.created, self.removed, self.used = [], [], []
-        self.heavy = []    # places an expensive step writes to: a path, "docker", or "container:<name>" for its data directory
+        self.heavy = []    # places an expensive step writes to: a path, "docker", "container:<name>" for its data, "container:<name>:<path>" for a file in it,
+                           # "borrowed:<JSON>" for a file in a new container with `--volumes-from` (resource_disk.borrowed)
         self.needs = []    # ("image", name) or ("compose", argv, folder): expensive only when an image is missing
-        self.bulk = []     # (sources, target) of a copy whose size decides
+        self.bulk = []     # (a Copy or the sources, target) of what is refused at STOP when it is large
+        self.unclear = []  # (why nobody can tell how much a copy needs, its target or "")
+        self.sized = []    # (bytes, None, target) of a file of a stated size, or (None, the Copy, target) of a copy that writes all of its sources
         self.stopped = []  # services a command stops
         self.dynamic = []  # removals of named objects whose name cannot be known here
         self.replaced = []  # paths removed and made again by this same command
         self.opened = []    # (literal start of an operand whose rest only the shell knows, whether the removal is recursive)
-        self.renewed = set()  # (Compose project, service) and ("image", tag) whose image an earlier step of this line may replace
-        self.scopes = 0
-        self.failed = ()  # (shell, its directory) of a `cd` that fails
-        self.fails, self.missing, self.made = False, False, set()  # see _stays
+        self.renewed = set()  # (Compose project, service, its options, folder, environment) and ("image:", tag, (), "", ()) that an earlier step of this line may replace
+        self.scopes, self.takes = 0, False  # shells made here, and whether a step removes files, also when it found none
+        self.functions, self.met = shell_commands.Functions(met), {*met}
+        super().__init__()
         self.recreated = []  # Compose commands (resource_docker.lost_by_recreation) whose containers may be made anew
 
     def run(self):
-        commands = shell_commands.parse(self.text)
-        self.operands = resource_operands.Operands(commands, self.context)
+        commands = self.functions.left(shell_commands.parse(self.text, functions=self.functions))
+        self.operands = resource_operands.Operands(commands, self.context, self.text)
         self._all(commands)
-        if self.missing and not self.fails:  # an unseen step may have made that directory, or the `cd` fails: a removal counts in both cases
-            other = _Reader(self.text, self.context.start, self.finished)
-            other.fails = True
-            other.run()
-            for mine, more in ((self.removed, other.removed), (self.opened, other.opened), (self.dynamic, other.dynamic)):
-                mine += [item for item in more if item not in mine]
+        if not self.forced and (named := self.functions.met - self.functions.kept - self.met):  # a call reads them, so not where they stand
+            return self._again((), self.met | named)
+        if not self.forced:  # an unseen step may have made that directory, or the `cd` fails: a removal counts in every case
+            self._merge(self.others(self._again))
         return self
 
+    def _again(self, forced, met=None):
+        other = _Reader(self.text, self.context.start, self.finished, met or self.met)
+        other.forced = forced
+        return other.run()
+
+    def _merge(self, readings):
+        for other in readings:
+            if other is None:
+                if self.takes or self.removed or self.recreated:
+                    self.dynamic.append("something in a directory that depends on which of its many steps succeed")
+                return
+            for name in ("removed", "opened", "dynamic", "recreated", "stopped", "used", "heavy", "needs", "bulk", "sized", "unclear"):
+                mine = getattr(self, name)
+                mine += [item for item in getattr(other, name) if item not in mine]
+            known = {(item["kind"], item["identity"]) for item in self.created}
+            self.created += [{**item, "link": ""} for item in other.created if (item["kind"], item["identity"]) not in known]
+
     def _all(self, commands):
-        for command in commands:
-            self._stays(command)
+        for index, command in enumerate(commands):
+            while command.argv and command.argv[0].startswith("$") and (words := self._program(command)) is not None:
+                shell_commands.respell(command, words)
+                self._calls(command, [shell_commands.program(command)], commands, index)
+            if command.argv and command.argv[0].startswith("$"):  # a loop variable may name several
+                self._calls(command, self.operands.words(command.argv[0], command), commands, index)
+            if not self.follow(command, commands[index:]):
+                continue
             tracked = self.context.track(command)
             self.operands.note(command)
             if tracked or not command.argv:
                 continue
+            before = len(self.removed)
             self._one(command)
+            certain = shell_commands.program(command) == "rm" and "ran" in command.link.split()
+            self.note_removed([name for kind, name in self.removed[before:] if kind == "path"], certain)
 
-    def _stays(self, command):
-        """Follow a `cd` to a directory that is not there. `missing` counts them; with `fails` such a `cd` fails: what follows it with `&&`
-        never runs, and the rest works where it was."""
-        if self.failed and command.before not in ("&&", ""):
-            scope, place = self.failed
-            self.context.cwds[scope], self.failed = place, ()
-        name = shell_commands.program(command)
-        if name == "mkdir":
-            words = (text for raw in command.argv[1:] if not raw.startswith("-") for text in self.operands.meanings(raw, command))
-            self.made |= {path for word in words if (path := self.context.resolve(word, command.scope))}
-        if name not in ("cd", "pushd") or "-" in command.argv[1:]:
-            return
+    def _calls(self, command, names, commands, index):
+        """Put the bodies of the functions a variable names behind the command that calls them."""
+        commands[index + 1:index + 1] = [inner for name in dict.fromkeys(names) for inner in self.functions.named(name, command)]
+
+    def _program(self, command):
+        """The words of a program given by a variable of this line, such as `P="docker exec db psql"; $P -c ...`."""
         self.context.enter(command.scope)
-        path = self.context.resolve(next((arg for arg in command.argv[1:] if not arg.startswith("-")), "~"), command.scope)
-        made = self.made | {Path(item["identity"]) for item in self.created if item["identity"].startswith("/")}
-        if path is None or path.is_dir() or any(path == one or path in one.parents for one in made):
-            return
-        self.missing = True
-        if self.fails and not self.failed:
-            self.failed = self.context.shell(command.scope), self.context.cwd(command.scope)
+        words = self._known(command.argv[:1], command)
+        return None if words and "$" in words[0] else words
 
     def _one(self, command):
         name, before = shell_commands.program(command), len(self.created)
@@ -179,15 +142,15 @@ class _Reader:
                    "cp": self._copy, "rsync": self._copy, "rm": self._delete, "cargo": self._cargo, "createdb": self._createdb,
                    "dropdb": self._dropdb, "uv": self._venv, "virtualenv": self._venv, "python": self._venv,
                    "python3": self._venv, "shred": self._delete, "unlink": self._delete, "find": self._find, "pip": self._pip,
-                   "pip3": self._pip, "dd": self._bulk, "fallocate": self._bulk, "tar": self._bulk, "pg_restore": self._restore,
+                   "pip3": self._pip, "dd": self._bulk, "fallocate": self._bulk, "tar": self._bulk,
                    "next": self._build, "vite": self._build, "npx": self._build}.get(name)
-        if name in BUILDERS and _only_asks(command):
+        if name in resource_packages.BUILDERS and _only_asks(command):
             return
         if handler:
             handler(command)
-        elif name in PACKAGE_MANAGERS:
+        elif name in resource_packages.PACKAGE_MANAGERS:
             self._packages(command)
-        self._dump(command)
+        self._dumps(command)
         self._sql(command)
         repo = self._repo(command)
         for item in self.created[before:]:
@@ -196,14 +159,24 @@ class _Reader:
 
     def _repo(self, command):
         cwd = self.context.cwd(command.scope)
-        found = command_risk.repository(cwd) if cwd else None
-        return str(found or "")
+        return str(cwd and command_risk.repository(cwd) or "")
 
     def _path(self, raw, command, base=None):
         if base is not None and not raw.startswith(("/", "~", "$")):
             raw = f"{base}/{raw}"
         path = self.context.resolve(raw, command.scope)
         return Path(os.path.realpath(path)) if path else None
+
+    def _written(self, raw, command):
+        """The path of a file that is written, also when `$(pwd)` names its folder."""
+        text = self.context._expand(command_risk.dated(raw, self.context.cwd(command.scope)), self.context.variables)
+        return self._path(command_risk.printed(text), command)
+
+    def _writer(self, command):
+        """The words of a command that writes, as in _known. A `$(pwd)` that a variable brought along without its folder is not known."""
+        here = self.context.cwd(command.scope)
+        words = self._known([command_risk.dated(word, here) for word in command.argv], command)
+        return [command_risk.PRINTED.sub(command_risk.OPENED, word) for word in words]
 
     def _new_path(self, kind, path, purpose, heavy=True, **fields):
         """A path that was there before is not created by this command, also not when the command empties it first."""
@@ -217,12 +190,12 @@ class _Reader:
         if self.finished or not occupied:
             self.created.append(event(kind, path, path.name, purpose, **fields))
 
-    def _known(self, words):
+    def _known(self, words, command):
         """The words with the variables this command line sets itself."""
-        return [self.context._expand(word, self.context.variables) for word in words]
+        return [text for word in words for text in shell_commands.words(word, command, lambda raw: [self.context._expand(raw, self.context.variables)])]
 
     def _remove(self, kind, name):
-        for word in resource_operands.braces(name):
+        for word in resource_operands.braces(command_risk.DATED.sub("$(pwd)", name)):
             if re.search(r"[$`*?]", word) or not word:
                 self.dynamic.append(f"{kind} {word or '(no name)'}")
             else:
@@ -260,7 +233,7 @@ class _Reader:
                 path = self._path(target, command, base)
                 self._new_path("clone", path, "repository copy", **{"class": "temporary"}, repo=str(path or ""))
         elif action in ("branch", "checkout", "switch"):
-            self._branch(action, rest, base)
+            self._branch(action, rest, base, command)
 
     def _alias(self, command, alias, rest):
         """`git -c alias.x=... x`: what the alias stands for; one that starts with `!` is a shell command."""
@@ -276,7 +249,7 @@ class _Reader:
         letters = _letters(flags)
         if "n" in letters or "--dry-run" in flags:
             return  # without -f it may still delete: `clean.requireForce` can be off
-        named = [text for raw in plain for word in resource_operands.braces(raw) for text in self.operands.meanings(word, command)]
+        named = [text for raw in plain for text in self.operands.words(raw, command)]
         if opened := next(filter(resource_operands.OPEN.search, named), None):
             self.dynamic.append(f"untracked files in {opened}")
             return
@@ -291,7 +264,7 @@ class _Reader:
 
     def _worktree_remove(self, command, raws, base):
         """A worktree may be named by the end of its path, as git allows."""
-        for raw in [word for raw in self._known(raws) for word in resource_operands.braces(raw)]:
+        for raw in [word for raw in self._known(raws, command) for word in resource_operands.braces(raw)]:
             path = self._path(raw, command, base)
             if path is None:
                 self.dynamic.append(f"worktree {raw}")
@@ -309,14 +282,14 @@ class _Reader:
         if branch and "-B" not in values:
             self._new_branch(repo, branch)
 
-    def _branch(self, action, rest, base):
+    def _branch(self, action, rest, base, command):
         repo = str(command_risk.repository(base) or base)
         if action == "branch":
             _, flags, plain = options(rest, set())
             letters, words = _letters(flags), {flag for flag in flags if flag.startswith("--")}
             if letters & set("dD") or any("--delete".startswith(word) and len(word) > 3 for word in words):
                 names = [] if "r" in letters or "--remotes" in words else plain
-                for name in self._known(names):
+                for name in self._known(names, command):
                     self._remove("branch", f"{repo}#{name}")
             elif plain and letters <= set("ftq") and words <= {"--force", "--track", "--no-track", "--quiet"}:
                 self._new_branch(repo, plain[0])
@@ -331,21 +304,6 @@ class _Reader:
 
     # ------------------------------------------------------------ files
 
-    def _copy(self, command):
-        _, flags, plain = options(command.argv[1:], {"-t", "--exclude", "--include", "-e", "--exclude-from", "--filter"})
-        short = "".join(flag[1:] for flag in flags if re.fullmatch(r"-[A-Za-z]+", flag))
-        if len(plain) < 2 or not (set(short) & set("raR") or flags & {"--recursive", "--archive"}) or any(":" in p for p in plain):
-            return
-        target = self._path(plain[-1], command)
-        sources = [path for raw in plain[:-1] for path in self._paths(raw, command)]
-        if target and sources:
-            self.bulk.append((list(map(str, sources)), str(target)))
-        for raw in plain[:-1]:
-            source = self._path(raw, command)
-            if source and target and (source / ".git").exists():
-                inside = target.is_dir() and not raw.endswith("/") and not raw.endswith("/.")
-                self._new_path("clone", target / source.name if inside else target, f"copy of {source.name}", **{"class": "temporary"})
-
     def _paths(self, raw, command, base=None):
         """The existing paths a shell pattern means, or the one path it names."""
         path = self._path(raw, command, base)
@@ -359,7 +317,7 @@ class _Reader:
 
     def _find(self, command):
         removes, recursive = resource_operands.found_removal(command)
-        carried = [(text, there) for text, there in resource_operands.carried(command) if resource_operands.fixed(text, ())]
+        carried = [(text, there) for text, there in resource_operands.carried(command) if resource_operands.fixed(text, (), None)]
         found = self.operands.find(command) if removes or carried else None
         few = found if found is not None and len(found) <= resource_operands.MAX_MEANINGS else None
         handed = None if few is None else [name for _, name in few]
@@ -382,6 +340,7 @@ class _Reader:
         return (*command.scope, "own", self.scopes)
 
     def _take(self, paths, opened, recursive):
+        self.takes = True
         self.removed += [("path", str(path)) for path in paths]
         self.opened += [(start, recursive) for start in opened]
 
@@ -391,14 +350,16 @@ class _Reader:
         if name == "dd":
             given = dict(a.partition("=")[::2] for a in args)
             size, count = _bytes(given.get("bs") or given.get("ibs") or "512"), _bytes(given.get("count", ""))
-            source = None if given.get("if", "/dev/").startswith("/dev/") else self._path(given["if"], command)
-            small = size is not None and count is not None and size * count < LARGE or source is not None and source.is_file() \
-                and source.stat().st_size < LARGE
-            outputs = [a[3:] for a in args if a.startswith("of=") and not a.startswith("of=/dev/") and not small]
+            source = None if resource_restore.DEVICE.match(given.get("if", "/dev/zero")) else self._path(given["if"], command)
+            known = [size * count] if size is not None and count is not None else []
+            known += [source.stat().st_size] if source is not None and source.is_file() else []
+            size = min(known, default=None)
+            given = [a[3:] for a in args if a.startswith("of=") and not resource_restore.DEVICE.match(a[3:])]
+            outputs = self._stated(size, given, command)
         elif name == "fallocate":
             values, _, plain = options(args, {"-l", "--length", "-o", "--offset"})
             size = _bytes(last(values, "-l", "--length"))
-            outputs = [] if size is not None and size < LARGE else plain
+            outputs = self._stated(size, plain, command)
         else:
             flags = args[0].lstrip("-") if args else ""
             packs = "c" in flags if not flags.startswith(("create", "extract")) else flags == "create"
@@ -408,29 +369,34 @@ class _Reader:
             members = [a for a in args[1:] if not a.startswith("-") and a != named]
             inside = last(options(args, {"-C", "--directory"})[0], "-C", "--directory")
             sources = [self._path(raw, command, inside or None) for raw in members if raw != inside]
-            target = self._path(named, command) if outputs else None
+            target = self._written(named, command) if outputs else None
             if target and sources and all(source is not None and source.exists() for source in sources):
                 self.bulk.append((list(map(str, sources)), str(target)))  # measured, so a small archive passes at STOP
                 outputs = []
-        self.heavy += [str(path) for raw in outputs if (path := self._path(raw, command))]
+        self.heavy += [str(path) for raw in outputs if (path := self._written(raw, command))]
+
+    def _stated(self, size, names, command):
+        """The files of `names` that are an expensive write whatever their filesystem; a known size is also compared with its room."""
+        if size is not None and size >= NOTICED:
+            self.sized += [(size, None, str(path)) for raw in names if (path := self._written(raw, command))]
+        return [] if size is not None and size < LARGE else names
 
     def _build(self, command):
         words = [w for w in command.argv if not w.startswith("-")]
         if "build" in words[1:3]:
             self.heavy.append(str(self._path(".", command) or Path.cwd()))
 
-    def _dump(self, command):
-        words = [word.rsplit("/", 1)[-1] for word in command.argv]
-        inner = next((i for i, word in enumerate(words) if word in DUMPERS), None)
-        remote = words[0] in ("ssh", "echo", "grep", "rg", "which", "man")
-        if inner is None or remote or (inner and words[0] not in ("docker", "podman", "docker-compose")):
-            return
-        files = [name for name in command.redirects if not name.startswith("/dev/")]
-        if inner == 0:
-            values = options(command.argv[1:], {"-f", "--file", "--result-file", "-o", "--out"})[0]
-            files += [value for name in ("-f", "--file", "--result-file", "-o", "--out") for value in values.get(name, [])]
-        for raw in files:
-            self._new_path("backup", self._path(raw, command), "database dump", **{"class": "persistent"}, retention="rollback")
+    def _dumps(self, command):
+        """What a dump or restore program writes on this host. For one in a container that is only the redirect; _inside counts the container."""
+        words = self._writer(command)
+        inner = resource_containers.contained(words)
+        for program, args, *_ in resource_restore.programs(inner.argv) if inner else resource_restore.here(words):
+            if program == resource_restore.RESTORER:
+                self._restore(command, args, not inner)
+                continue
+            for raw in [*command.redirects, *([] if inner else resource_restore.outputs(program, args))]:
+                if not resource_restore.DEVICE.match(raw):
+                    self._new_path("backup", self._written(raw, command), "database dump", **{"class": "persistent"}, retention="rollback")
 
     def _cargo(self, command):
         args = [a for a in command.argv[1:] if not a.startswith("+")]
@@ -460,14 +426,14 @@ class _Reader:
     def _packages(self, command):
         name, args = shell_commands.program(command), command.argv
         plain_in_pnpm = {"-w", "-c"} if name == "pnpm" else set()
-        values, _, plain = options(args[1:], {"-C", "--dir", "--prefix", "--cwd", "--filter", "-F", *PACKAGE_VALUED} - plain_in_pnpm)
-        while len(plain) > 1 and plain[0] not in INSTALLS[name] | OTHER_COMMANDS and args[args.index(plain[0]) - 1].startswith("-"):
+        values, _, plain = options(args[1:], {"-C", "--dir", "--prefix", "--cwd", "--filter", "-F", *resource_packages.PACKAGE_VALUED} - plain_in_pnpm)
+        while len(plain) > 1 and plain[0] not in resource_packages.INSTALLS[name] | resource_packages.OTHER_COMMANDS and args[args.index(plain[0]) - 1].startswith("-"):
             plain = plain[1:]  # the value of an option this list does not know
         if plain[:2] == ["run", "build"] or plain[:1] == ["build"]:
             base = self._path(last(values, "-C", "--dir", "--prefix", "--cwd") or ".", command)
             self.heavy += [str(base)] if base else []
             return
-        if not (plain and plain[0] in INSTALLS[name]) and (plain or name != "yarn"):
+        if not (plain and plain[0] in resource_packages.INSTALLS[name]) and (plain or name != "yarn"):
             return
         if "-g" in values or "--global" in values:
             return
@@ -477,7 +443,7 @@ class _Reader:
 
     def _store(self, command):
         """Package managers fill their own store as well, which may be on another filesystem."""
-        self.heavy.append(str(Path.home() / STORES[shell_commands.program(command)]))
+        self.heavy.append(str(Path.home() / resource_packages.STORES[shell_commands.program(command)]))
 
     def _pip(self, command):
         if command.argv[1:2] == ["install"]:
@@ -486,7 +452,7 @@ class _Reader:
     def _venv(self, command):
         name, args = shell_commands.program(command), command.argv[1:]
         if name == "uv" and args[:2] == ["pip", "install"] or args[:3] == ["-m", "pip", "install"]:
-            self.heavy.append(str(Path.home() / STORES["uv" if name == "uv" else "pip"]))
+            self.heavy.append(str(Path.home() / resource_packages.STORES["uv" if name == "uv" else "pip"]))
             return
         if name == "uv" and args[:1] == ["sync"]:
             target = ".venv"
@@ -505,7 +471,7 @@ class _Reader:
     # ------------------------------------------------------------ Docker
 
     def _docker(self, command):
-        values, words = split_global(self._known(command.argv[1:]), DOCKER_VALUED)
+        values, words = split_global(self._known(command.argv[1:], command), DOCKER_VALUED)
         if not words:
             return
         action, rest = words[0], words[1:]
@@ -525,7 +491,7 @@ class _Reader:
         elif action in ("stop", "kill"):
             self.stopped += [("container", name) for name in options(rest, {"-t", "--time", "-s", "--signal", "--timeout"})[2]]
         else:
-            self._docker_create(action, rest)
+            self._docker_create(command, action, rest)
 
     def _elsewhere(self, action, rest):
         """FSA can only look at this host's Docker, so a removal through another one is of unknown identity."""
@@ -537,13 +503,14 @@ class _Reader:
         for name in options(rest if action in ("rm", "rmi") else rest[1:], set())[2]:
             self._remove(kind, name)  # as given: an image may be named by its id as well as by a tag
 
-    def _docker_create(self, action, rest):
+    def _docker_create(self, command, action, rest):
         if action in ("run", "create"):
             self._docker_run(rest)
+            self._inside(command)
         elif action in ("exec", "start", "restart", "attach"):
-            self.used += [("container", name) for name in options(rest, EXEC_VALUED - {"-t"} if action == "exec" else EXEC_VALUED)[2][:1]]
-            if action == "exec" and {"pg_restore", *DUMPERS} & {word.rsplit("/", 1)[-1] for word in rest} and self.used:
-                self.heavy.append(f"container:{self.used[-1][1]}" if any(w.endswith("pg_restore") for w in rest) else "docker")
+            self.used += [("container", name) for name in (resource_containers.exec_options(rest)[1] if action == "exec" else options(rest, EXEC_VALUED)[2])[:1]]
+            if action == "exec":
+                self._inside(command)
         elif action in ("buildx", "builder") and rest[:1] in (["build"], ["b"]) or action == "build":
             self.heavy.append("docker")
             values, _, _ = options(rest, {"-t", "--tag", "-f", "--file", "--build-arg", "--target", "--platform", "--cache-from",
@@ -571,29 +538,48 @@ class _Reader:
             if plain:
                 self._docker_object(action, plain[-1], f"Docker {action}", **({"class": "temporary"} if action == "network" else {}))
 
+    def _inside(self, command):
+        """What a dump or restore program fills through its container: the data of the server there, or what may hold the file."""
+        inner = resource_containers.contained(self._writer(command))
+        for program, args, files, folder in resource_restore.programs(inner.argv) if inner else ():
+            server, paths = resource_restore.writes(program, args, files)
+            container = self._container(command, inner)
+            if server:
+                self.heavy.append(f"container:{container}" if container and inner.action == "exec" else "docker")
+            elif inner.action == "exec" and not inner.compose and resource_restore.direct(inner.argv, program, args):
+                self.heavy.append("docker")
+            mounts = {at: str(source[:1] in tuple("/.~$`") and self._written(source, command) or "docker") for at, source in inner.mounts.items()}
+            for path in (inner.path(raw, folder) for raw in paths):
+                if inner.borrowed:
+                    self.heavy.append("borrowed:" + json.dumps([path, mounts, inner.borrowed]))
+                    continue
+                sources, outside = resource_containers.holders(path, mounts)
+                self.heavy += sources
+                if outside:
+                    self.heavy.append(f"container:{container}:{path}" if container else "docker")
+
+    def _container(self, command, inner):
+        """The name of the container a command runs in or, for `compose run`, of the one its service has; '' when it is not known."""
+        if not inner.compose:
+            return inner.name if inner.action == "exec" and "$" not in inner.name else ""
+        project = self._compose_project(command, inner.given)
+        return f"{project}-{inner.name}-{inner.replica}" if project and "$" not in inner.name + inner.replica else ""
+
     def _renews(self, name):
         import resource_docker
-        self.renewed.add(("image", "*" if "$" in name or "`" in name else resource_docker.full_name(name)))
+        self.renewed.add(("image:", "*" if "$" in name or "`" in name else resource_docker.full_name(name), (), "", ()))
 
     def _docker_object(self, kind, name, purpose, **fields):
         if "$" not in name and "`" not in name:
             self.created.append(event(kind, name, name, purpose, **fields))
 
     def _docker_run(self, args):
-        name, policy, index, temporary, volumes = "", "", 0, False, []
-        while index < len(args) and args[index].startswith("-"):
-            option, _, value = args[index].partition("=")
-            flag = option in RUN_FLAGS or re.fullmatch(r"-[dit]+", option) or value or re.match(r"-[epvwulmh].", option)
-            if not flag:
-                index += 1
-                value = args[index] if index < len(args) else ""
-            name = value if option == "--name" else name
-            policy = value if option == "--restart" else policy
-            temporary = temporary or option == "--rm"
-            if option in ("-v", "--volume", "--mount") or option.startswith("-v"):
-                volumes.append(value or option[2:])
-            index += 1
-        image = args[index] if index < len(args) else ""
+        given, rest = resource_containers.run_options(args)
+        found, image = dict(given), rest[0] if rest else ""
+        name, policy, pull, temporary = found.get("--name", ""), found.get("--restart", ""), found.get("--pull", ""), "--rm" in found
+        volumes = [value for option, value in given if option in ("-v", "--volume", "--mount")]
+        if image and pull == "always":
+            self._renews(image)
         if not image or "$" in name + image:
             return
         self.needs.append(("image", image))
@@ -606,80 +592,80 @@ class _Reader:
                                   **{"class": kind}))
 
     def _compose_program(self, command):
-        self._compose(command, self._known(command.argv[1:]), False)
+        self._compose(command, self._known(command.argv[1:], command), False)
 
     def _compose(self, command, args, elsewhere):
-        values, words = split_global(args, COMPOSE_VALUED)
+        values, words = split_global(args, resource_compose.VALUED)
         if not words:
             return
-        project, action, flags = self._compose_project(command, values), words[0], set(words[1:])
+        project, action, flags = self._compose_project(command, args[:len(args) - len(words)]), words[0], set(words[1:])
         removes = action in ("down", "rm") or action == "up" and flags & {"-V", "--renew-anon-volumes", "--remove-orphans"}
         renews = action in ("up", "create") and "--no-recreate" not in flags
-        pulls = last(options(words[1:], UP_VALUED)[0], "--pull") not in ("", "missing", "never", "if_not_present")
+        pull = last(options(words[1:], UP_VALUED)[0], "--pull")
+        pulls = pull not in ("", "policy", "missing", "never", "if_not_present")
         forced = pulls or bool(flags & {"--force-recreate", "-V", "--renew-anon-volumes", "--build", "--always-recreate-deps"})
         if (removes or renews and forced) and (elsewhere or not project):
             self.dynamic.append("a Compose project")
         elif renews and not project and not elsewhere:
-            self.dynamic.append("containers of a Compose project whose name is not known here, when it makes them anew")
+            self.dynamic.append("containers of a Compose project whose name is not known here (give it with `-p`), when it makes them anew")
+        self._compose_effects(command, project, args, (removes, renews, pulls, forced), elsewhere)
+        if not elsewhere:
+            self._inside(command)
+        call, sure = self._compose_call(command, args, action), pulls or "--build" in flags
+        if action in ("build", "pull") and not elsewhere:  # noted last: the command itself is judged by `forced`
+            self.heavy.append("docker")
+            plain = options(words[1:], {"--policy", "--build-arg", "-m", "--memory", "--progress", "--ssh", "--builder"})[2]
+            self._moves(project, plain, flags & {"--include-deps", "--with-dependencies"}, False, call)
+        elif action in ("up", "create", "run") and not elsewhere and (sure or pull in ("", "policy")):
+            plain = options(words[1:], UP_VALUED)[2] if action != "run" else resource_containers.compose_run_options(words[1:])[1][:1]
+            self._moves(project, plain, "--no-deps" not in flags, not sure, call)
+
+    def _compose_effects(self, command, project, args, found, elsewhere):
+        """What a Compose command removes, makes anew, needs, starts and stops, when its project is known and of this host."""
         if elsewhere or not project:
             return
+        (removes, renews, pulls, forced), (values, words) = found, split_global(args, resource_compose.VALUED)
+        action, flags = words[0], set(words[1:])
         if removes:
             self.removed.append(("compose-volumes" if flags & {"-v", "--volumes", "-V", "--renew-anon-volumes"} else "compose", project))
         if renews:
             services = options(words[1:], UP_VALUED)[2]
-            services = [] if any(re.search(r"[$`]", name) for name in services) else services  # any of them
-            self.recreated.append({"project": project, "services": services, "forced": forced, "alone": "--no-deps" in flags,
-                                   "renewed": sorted(self.renewed),
-                                   "argv": args[:args.index(action)], "folder": str(self.context.cwd(command.scope) or "")})
+            self.recreated.append({"project": project, "services": [] if re.search(r"[$`]", "".join(services)) else services, "forced": forced, "alone": "--no-deps" in flags,
+                                   "policy": last(options(words[1:], UP_VALUED)[0], "--pull") in ("", "policy"),
+                                   "renewed": sorted(self.renewed, key=repr),
+                                   **dict(zip(("argv", "folder", "env"), self._compose_call(command, args, action)))})
         if action in ("up", "create", "run", "start"):
             if "--build" in flags or pulls:
                 self.heavy.append("docker")
             elif action != "start":
-                folder = self.context.cwd(command.scope)
-                self.needs.append(("compose", args[:args.index(action)], str(folder or "")))
+                self.needs.append(("compose", *self._compose_call(command, args, action)))
             explicit = bool(last(values, "-p", "--project-name") or command.assigns.get("COMPOSE_PROJECT_NAME"))
             self.created.append(event("compose", project, project, "Compose stack", attrs={"explicit_name": explicit}))
-        elif action in ("build", "pull"):
-            self.heavy.append("docker")
-            named = options(words[1:], {"--policy", "--build-arg", "-m", "--memory", "--progress", "--ssh", "--builder"})[2]
-            whole = not named or any(re.search(r"[$`]", name) for name in named)  # what the shell makes of it is not known here
-            deeper = "+" if flags & {"--include-deps", "--with-dependencies"} else ""  # with all a service needs
-            self.renewed |= {(project, deeper + service) for service in (["*"] if whole else named)}
         elif action in ("stop", "kill"):
             self.stopped.append(("compose", project))
 
-    def _compose_project(self, command, values):
-        name = last(values, "-p", "--project-name") or command.assigns.get("COMPOSE_PROJECT_NAME") \
-            or self.context.variables.get("COMPOSE_PROJECT_NAME")
-        if name:
-            return "" if "$" in name else name.lower()
-        file = last(values, "-f", "--file")
-        folder = self._path(last(values, "--project-directory") or (os.path.dirname(file) if file else "") or ".", command)
-        if folder is None:
-            return ""
-        names = [folder / os.path.basename(file)] if file else [folder / n for n in (
-            "compose.yaml", "compose.yml", "docker-compose.yml", "docker-compose.yaml")]
-        source = next((p for p in names if p.is_file()), None)
-        named = re.search(r"^name:\s*['\"]?([A-Za-z0-9_-]+)", source.read_text(errors="replace"), re.MULTILINE) if source else None
-        return named[1].lower() if named else re.sub(r"[^a-z0-9_-]", "", folder.name.lower())
+    def _compose_call(self, command, args, action):
+        """(options, folder, environment) to ask Compose about the files of this very command."""
+        return tuple(args[:args.index(action)]), str(self.context.cwd(command.scope) or ""), self.operands.environment(command)
+
+    def _moves(self, project, services, deeper, maybe, call):
+        """Note which services (none: all) may get another image; `deeper`: with all they need, `maybe`: only where their `pull_policy` says so."""
+        whole = not services or any(re.search(r"[$`]", name) for name in services)  # what the shell makes of it is not known here
+        self.renewed |= {(project, "?" * maybe + "+" * bool(deeper) + service, *call) for service in (["*"] if whole else services)}
+
+    def _compose_project(self, command, args):
+        """Its name, '' when only the shell knows it."""
+        return resource_compose.project(args, self.context.cwd(command.scope), lambda raw: self._path(raw, command), dict(self.operands.environment(command)))
 
     # ------------------------------------------------------------ databases
 
     def _server(self, command):
         """(container, user) for a client run by `docker exec`, else ('', ''). A Compose service is named as Compose names it."""
-        words = self._known(command.argv)
-        if shell_commands.program(command) not in ("docker", "podman", "docker-compose") or "exec" not in words:
+        inner = resource_containers.contained(self._known(command.argv, command))
+        if not inner or inner.action != "exec":
             return "", ""
-        at = words.index("exec")
-        plain = options(words[at + 1:], EXEC_VALUED | {"--index"} - {"-t"} if "compose" in " ".join(words[:at]) else EXEC_VALUED - {"-t"})[2]
-        user = next((words[i + 1] for i, w in enumerate(words[:-1]) if w in ("-U", "--username") and i > at), "postgres")
-        if not plain:
-            return "", ""
-        if "compose" not in " ".join(words[:at]):
-            return plain[0], user
-        start = words.index("compose") + 1 if "compose" in words[:at] else 1
-        project = self._compose_project(command, split_global(words[start:], COMPOSE_VALUED)[0])
-        return (f"{project}-{plain[0]}-1" if project else "$unknown"), user
+        user = next((after for word, after in zip(inner.argv, inner.argv[1:]) if word in ("-U", "--username")), "postgres")
+        return self._container(command, inner) or "$unknown", user
 
     def _database(self, command, name):
         container, user = self._server(command)
@@ -693,17 +679,22 @@ class _Reader:
             self._database(command, plain[0])
 
     def _dropdb(self, command):
-        for name in self._known(options(command.argv[1:], {"-h", "-p", "-U", "--host", "--port", "--username"})[2][:1]):
+        for name in self._known(options(command.argv[1:], {"-h", "-p", "-U", "--host", "--port", "--username"})[2][:1], command):
             self._drop("", name)
 
     def _drop(self, container, name):
         self._remove("database", f"{container or 'host'}/{name}")
 
-    def _restore(self, command):
-        self.heavy.append("docker")  # a server reached by address: most of this host's databases store through Docker
+    def _restore(self, command, args, outside):
+        server, file, printed = resource_restore.target(args)
+        files = command.redirects if printed else [file] if file and outside else []
+        paths = [self._written(raw, command) for raw in files if not resource_restore.DEVICE.match(raw)]
+        self.heavy += [str(path) for path in paths if path]
+        if outside and (server or None in paths):
+            self.heavy.append("docker")  # a server reached by address, or by the next program: most of this host's databases store through Docker
 
     def _sql(self, command):
-        argv = self._known(command.argv)
+        argv = self._known(command.argv, command)
         words = [word.rsplit("/", 1)[-1] for word in argv]
         inner = words.index("exec") if words[0] in ("docker", "podman", "docker-compose") and "exec" in words else 0
         container = self._server(command)[0]
@@ -718,10 +709,11 @@ class _Reader:
             return
         for text in [*argv[1:], command.stdin]:
             clean = command_risk.SQL_NOISE.sub(" ", text)
-            for name in CREATE_DATABASE.findall(clean):
-                self._database(command, name)
-            for name in DROP_DATABASE.findall(clean):
-                self._drop(container, name)
+            for meant in self.operands.meanings(clean, command) if re.search("database", clean, re.IGNORECASE) else ():
+                for name in CREATE_DATABASE.findall(meant):
+                    self._database(command, name)
+                for name in DROP_DATABASE.findall(meant):
+                    self._drop(container, name)
 
 
 def _tagged(name):
@@ -756,7 +748,7 @@ def unbounded(text, cwd):
                 return f"`{name} {words[0]} prune` removes resources of every project and session on this host"
         elif name == "git" and (reason := _pathless_clean(command, context)):
             return reason
-        elif any((name, *command.argv[1:len(entry)]) == entry for entry in CACHE_CLEANS):
+        elif any((name, *command.argv[1:len(entry)]) == entry for entry in resource_packages.CACHE_CLEANS):
             return f"`{name} {' '.join(command.argv[1:3])}` empties a package cache every project on this host shares"
     return ""
 

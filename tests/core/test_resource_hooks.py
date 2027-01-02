@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_resource_store import Case  # noqa: E402
 
 import resource_answer as answer  # noqa: E402
+import resource_detect  # noqa: E402
 import resource_disk  # noqa: E402
 import resource_docker  # noqa: E402
 import resource_evidence as evidence  # noqa: E402
@@ -61,7 +62,8 @@ class HookCase(Case):
         FakeDocker.there, FakeDocker.down = {}, False
         self.levels = {}
         for target, name, value in ((resource_docker, "Docker", FakeDocker), (resource_docker, "object_identity", identity),
-                                    (resource_disk, "volume", self.volume), (resource_disk, "docker_roots", lambda: ["/docker-root"])):
+                                    (resource_disk, "volume", self.volume), (resource_disk, "device", lambda path: self.volume(path)["mount"]),
+                                    (resource_disk, "docker_roots", lambda: ["/docker-root"])):
             patch = mock.patch.object(target, name, value)
             patch.start()
             self.addCleanup(patch.stop)
@@ -228,7 +230,7 @@ class Evasions(HookCase):
         self.refused("docker rmi 0123456789ab")
 
     def compose(self, *names, hashes="", diff="A /app/data.sqlite", image="sha", services=None):
-        """Containers of the stack `s`; their configuration hash was `old`. `app` needs `db`."""
+        """Containers of the stack `s`; their configuration hash was `old`. `app` needs `db`. `services` may be worked out from (arguments, environment)."""
         services = {"app": {"depends_on": {"db": {}}}, "db": {}} if services is None else services
         FakeDocker.containers = [{"Id": name, "Name": f"/s-{name}-1", "Image": "sha", "Config": {"Image": "app:1", "Labels": {
             resource_docker.PROJECT: "s", "com.docker.compose.service": name, "com.docker.compose.config-hash": "old"}}} for name in names]
@@ -236,12 +238,12 @@ class Evasions(HookCase):
         self.addCleanup(setattr, FakeDocker, "containers", ())
         self.calls = []
 
-        def run(*argv, timeout=60, cwd=None):
+        def run(*argv, timeout=60, cwd=None, env=None):
             self.calls.append((argv, timeout))
             if argv[1] == "diff":
                 return (0, diff, "") if diff is not None else (1, "", "connection reset")
             if "json" in argv and hashes:
-                return 0, json.dumps({"services": services}), ""
+                return 0, json.dumps({"services": services(argv, {**os.environ, **(env or {})}) if callable(services) else services}), ""
             return (0, hashes, "") if hashes else (1, "", "no configuration file provided")
         patch = mock.patch.object(resource_docker, "run", run)
         patch.start()
@@ -292,6 +294,167 @@ class Evasions(HookCase):
         self.compose("app", hashes="app old", services={"app": {"pull_policy": "always"}})
         self.refused("docker compose -p s up -d")
 
+    def test_recreation_when_another_project_moves_the_image(self):
+        self.compose("app", hashes="app old", services={"app": {"image": "app:1"}})
+        self.allowed("docker compose -p s up -d app")
+        for command in ("docker compose -p staging pull --include-deps worker && docker compose -p s up -d app", "docker compose -p staging build; docker compose -p s up -d",
+                        'docker compose -p "$NOT_KNOWN_HERE" pull; docker compose -p s up -d', "docker compose -p staging up --build -d; docker compose -p s up -d",
+                        "docker compose -p staging up --pull always -d; docker compose -p s up -d"):
+            self.assertIn("s-app-1", self.refused(command), command)
+        self.allowed("docker compose -p staging up -d; docker compose -p s up -d")
+        for command in ("up -d --pull always --no-recreate app", "up --build --no-recreate -d", "create --build --no-recreate app", "run --build --rm app ls", "run --pull always -e A=1 app"):
+            self.assertIn("s-app-1", self.refused(f"docker compose -p staging {command}; docker compose -p s up -d app"), command)
+        self.allowed("docker compose -p staging up -d --no-recreate app && docker compose -p s up -d app")
+
+    def test_recreation_when_another_project_moves_other_images(self):
+        self.compose("app", hashes="app old", services={"app": {"image": "app:1"}, "worker": {"image": "worker:2"}, "web": {"build": {"tags": ["app:1"]}},
+                                                        "job": {"image": "job:1", "depends_on": {"app": {}}}})
+        for command in ("pull worker", "up --build --no-deps -d job", "run --build worker"):
+            self.allowed(f"docker compose -p staging {command} && docker compose -p s up -d app")
+        for command in ("pull app", "pull", "build web", "up --build -d job"):
+            self.assertIn("s-app-1", self.refused(f"docker compose -p staging {command} && docker compose -p s up -d app"), command)
+        FakeDocker.containers[0]["Config"]["Image"] = "staging-web"
+        FakeDocker.there = {("image", "staging-web"): "sha"}
+        self.refused("docker compose -p staging build web && docker compose -p s up -d app")
+
+    def test_recreation_when_a_pull_policy_moves_the_image(self):
+        def services(argv, env):
+            return {"app": {"image": "app:1"}} if "s" in argv else {"app": {"image": "app:1", "pull_policy": policy}, "job": {"image": "job", "depends_on": {"app": {}}}, "web": {"image": "web"}}
+        self.compose("app", hashes="app old", services=services)
+        for policy in ("always", "build", "daily"):
+            for command in ("up --no-recreate -d", "up -d job", "create app", "run --rm job ls"):
+                self.assertIn("s-app-1", self.refused(f"docker compose -p staging {command} && docker compose -p s up -d"), command)
+        for command in ("up -d web", "up -d --no-deps job", "run --rm web ls", "start app"):
+            self.allowed(f"docker compose -p staging {command} && docker compose -p s up -d")
+        policy = "missing"
+        self.allowed("docker compose -p staging up -d && docker compose -p s up -d")
+        self.compose("app", hashes="app old", services={"app": {"image": "app:1"}, "worker": {"image": "app:1", "pull_policy": "always"}})
+        self.refused("docker compose -p s up -d")
+        self.refused("docker compose -p s up -d worker && docker compose -p s up -d app")
+        self.allowed("docker compose -p s up -d app")
+        self.refused("docker run --pull always app:1 ls; docker compose -p s up -d app")
+        self.refused("docker run --pull=always --rm app:1; docker compose -p s up -d app")
+        self.allowed("docker run --pull missing app:1 ls; docker compose -p s up -d app")
+
+    def test_compose_is_asked_with_the_environment_of_the_command(self):
+        self.compose("app", hashes="app old", services=lambda argv, env: {"app": {"image": "app:1" if "s" in argv else f"app:{env.get('TAG') or 'dev'}"}})
+        for command in ("TAG=1 docker compose -p staging pull app", "export TAG=1; docker compose -p staging pull app", "T=1; TAG=$T docker compose -p staging pull",
+                        "env TAG=1 docker compose -p staging build app", "TAG=$(cat tag) docker compose -p staging pull", "TAG=1 sh -c 'docker compose -p staging pull'",
+                        "export TAG; TAG=1; docker compose -p staging pull"):
+            self.assertIn("s-app-1", self.refused(f"{command} && docker compose -p s up -d"), command)
+        for command in ("docker compose -p staging pull app", "TAG=2 docker compose -p staging pull app", "TAG=1; docker compose -p staging pull app",
+                        "(export TAG=1); docker compose -p staging pull app", "export TAG=1; unset TAG; docker compose -p staging pull"):
+            self.allowed(f"{command} && docker compose -p s up -d")
+        with mock.patch.dict(os.environ, {"TAG": "1"}):
+            self.refused("docker compose -p staging pull app && docker compose -p s up -d")
+            self.allowed("unset TAG; docker compose -p staging pull app && docker compose -p s up -d")
+
+    def test_the_check_itself_runs_with_the_programs_of_the_session(self):
+        for command in ("PATH=$(cat p):/x HOME=/y LD_PRELOAD=z A=1 docker compose up -d", "export PATH=/x LD_LIBRARY_PATH=/x HOME=/y A=1; docker compose up -d"):
+            self.assertEqual(resource_detect.read(command, str(self.repo)).recreated[0]["env"], (("A", "1"),), command)
+
+    def test_the_project_is_the_one_compose_finds(self):
+        def project(command, cwd="."):
+            return resource_detect.read(command, str(self.repo / cwd)).recreated[0]["project"]
+        plain = "services: {a: {image: x}}\n"
+        for folder in ("app", "other", "sub", "My.App_1"):
+            (self.repo / folder).mkdir()
+            (self.repo / folder / ("x" if folder == "sub" else "compose.yml")).write_text(plain)
+        up = "docker compose up -d --force-recreate"
+        for command, wanted in ((f"COMPOSE_FILE=app/compose.yml {up}", "app"), (f"export COMPOSE_FILE=app/compose.yml:other/compose.yml; {up}", "app"),
+                                ("docker compose -f app/compose.yml -f other/compose.yml up", "app"), ("docker compose -f My.App_1/compose.yml up", "myapp_1"),
+                                ("docker compose --project-directory sub -f app/compose.yml up", "sub")):
+            self.assertEqual(project(command), wanted, command)
+        self.assertTrue(resource_detect.read(f"COMPOSE_FILE=$(ls) {up}", str(self.repo)).dynamic)
+        (self.repo / "compose.yaml").write_text(plain)
+        self.assertEqual(project(up, "sub"), "repo")
+        (self.repo / ".env").write_text("A=1\nexport COMPOSE_PROJECT_NAME='dot' # ours\n")
+        (self.repo / "x.env").write_text("COMPOSE_PROJECT_NAME=ef\n")
+        for command, wanted in ((up, "dot"), ("docker compose --env-file x.env up", "ef"), (f"COMPOSE_PROJECT_NAME=mine {up}", "mine"), ("docker compose -p p up", "p"),
+                                ("docker compose -f app/compose.yml up", "app")):
+            self.assertEqual(project(command), wanted, command)
+        self.assertEqual(project(up, "sub"), "dot")
+        (self.repo / ".env").write_text("COMPOSE_FILE=other/compose.yml\n")
+        self.assertEqual(project(up), "other")
+        (self.repo / ".env").write_text("COMPOSE_FILE=$HERE/compose.yml\n")
+        self.assertTrue(resource_detect.read(up, str(self.repo)).dynamic)
+        (self.repo / ".env").unlink()
+        (self.repo / "app/compose.yml").write_text("name: ${X:-one}-q\n" + plain)
+        (self.repo / "other/compose.yml").write_text("name: two\n" + plain)
+        (self.repo / "compose.override.yaml").write_text("name: over\n" + plain)
+        for command, wanted in (("docker compose -f app/compose.yml up", "one-q"), ("X=zz docker compose -f app/compose.yml up", "zz-q"), (up, "over"),
+                                ("docker compose -f app/compose.yml -f other/compose.yml up", "two")):
+            self.assertEqual(project(command), wanted, command)
+
+    def test_a_name_that_takes_more_rules_is_asked_from_compose(self):
+        asked, folder = [], str(self.repo)
+
+        def run(*argv, timeout=60, cwd=None, env=None):
+            asked.append((argv[2:-3], cwd, env))
+            return answer
+        patch = mock.patch.object(resource_docker, "run", run)
+        patch.start()
+        self.addCleanup(patch.stop)
+        up = "docker compose up -d --force-recreate"
+        files = (("compose.yml", "name: ${TEAM:?x}-dev\n"), ("compose.yml", "name: ${TEAM:-${USER}}-app\n"), ("compose.yml", "name: ${TEAM-x}\n"), ("compose.yml", "name: a$$b\n"),
+                 ("compose.yml", '"name": other\n'), ("compose.yml", "{name: other}\n"), ("compose.yml", "name : other\n"), ("compose.yml", "# x\n  name: other\n  services: {}\n"), ("compose.yml", "!!str name: other\n"),
+                 ("compose.yml", "---\n  name: other\n  services: {}\n"), ("compose.yml", "# x\n---\n# y\n\n  name: other\n"), ("compose.yml", "name: x\n---\n  name: other\n"), ("compose.yml", "name:\n  other\n"), (".env", "TEAM=a\nCOMPOSE_PROJECT_NAME=${TEAM}-dev\n"), (".env", "COMPOSE_FILE=$X.yml\n"))
+        for name, text in files:
+            (self.repo / "compose.yml").write_text("services: {a: {image: x}}\n")
+            (self.repo / name).write_text(text)
+            for answer, wanted in (((0, '{"name": "real"}', ""), "real"), ((1, "", "no"), None)):
+                resource_docker.compose_name.cache_clear()
+                asked.clear()
+                found = resource_detect.read(f"A=1 {up}", folder)
+                self.assertEqual(([one["project"] for one in found.recreated], bool(found.dynamic)), ([wanted], False) if wanted else ([], True), text)
+                self.assertEqual(asked[0], ((), folder, {"A": "1"}), text)
+            (self.repo / name).unlink()
+        asked.clear()
+        for name in ("one", "two"):
+            (self.repo / f"{name}.yml").write_text(f"name: {name}\n")
+        for options, wanted in (("--file one.yml -f two.yml", "two"), ("-f two.yml --file=one.yml", "one"), ("-fone.yml", "one"), ("-p a --project-name b", "b"), ("-pc", "c")):
+            self.assertEqual(resource_detect.read(f"docker compose {options} up --force-recreate", folder).recreated[0]["project"], wanted, options)
+        self.assertEqual(asked, [])
+        for command in ("docker compose -f - down -v <<'EOF'\nname: important\nEOF", "cat one.yml | docker compose -f /dev/stdin down -v", "docker compose -f one.yml -f - down -v < two.yml"):
+            self.assertTrue(resource_detect.read(command, folder).dynamic, command)
+        self.assertEqual(resource_detect.read("docker compose -p mine -f - down -v < one.yml", folder).removed, [("compose-volumes", "mine")])
+        self.assertEqual(asked, [])
+
+    def test_an_exported_variable_ends_with_its_function(self):
+        name = "COMPOSE_PROJECT_NAME"
+        for command, wanted in ((f"f() {{ local -x {name}=other; docker compose down -v; }}; f", "other"), (f"f() {{ declare -rx {name}=other; docker compose down -v; }}; f", "other"),
+                                (f"{name}=other; f() {{ local {name}=test; export {name}; }}; f; docker compose down -v", "repo"),
+                                (f"export {name}=a; f() {{ local {name}=b; docker compose down -v; }}; f", "b"), (f"export {name}=a; f() {{ local {name}=b; }}; f; docker compose down -v", "a"),
+                                (f"export {name}=a; export -n {name}; docker compose down -v", "repo"),
+                                (f"export {name}=a; f() {{ declare +x {name}; export {name}=b; docker compose down -v; }}; f", "b"), (f"export {name}=a; f() {{ declare +x {name}=b; }}; f; docker compose down -v", "a"),
+                                (f"export {name}=a; f() {{ unset {name}; docker compose down -v; }}; f", "repo"), (f"f() {{ local {name}; docker compose down -v; }}; f", "repo"),
+                                (f"export {name}=a; unset {name}; export {name}; docker compose down -v", "repo")):
+            self.assertEqual(resource_detect.read(command, str(self.repo)).removed, [("compose-volumes", wanted)], command)
+        for inside in (f"declare +x {name}", f"declare +x {name}=b", f"local {name}", f"local {name}=b; export -n {name}", f"local {name}; unset {name}", f"local {name}=b; declare -gx {name}=c"):
+            found = resource_detect.read(f"export {name}=a; f() {{ {inside}; docker compose down -v; }}; f", str(self.repo))  # the program still gets what was exported outside
+            self.assertEqual((found.removed, bool(found.dynamic)), ([], True), inside)
+        self.assertTrue(resource_detect.read(f"f() {{ local {name}=b; declare -gx {name}=c; }}; f; docker compose down -v", str(self.repo)).dynamic)
+
+    def test_a_pull_the_command_forbids_moves_nothing(self):
+        self.compose("app", hashes="app old", services={"app": {"image": "app:1", "pull_policy": "always"}, "worker": {"image": "app:1", "pull_policy": "always"}})
+        for option in ("never", "missing"):
+            self.allowed(f"docker compose -p s up -d --pull {option}")
+        for option in ("", "--pull policy", "--pull always"):
+            self.refused(f"docker compose -p s up -d {option}")
+
+    def test_recreation_in_the_folder_a_failed_cd_leaves(self):
+        (self.repo / "compose.yaml").write_text("name: s\n")
+        self.compose("app", hashes="app old")
+        for command in ("docker compose up --force-recreate", "cd missing; docker compose up --force-recreate"):
+            self.assertIn("s-app-1", self.refused(command), command)
+
+    def test_recreation_of_services_named_by_a_variable(self):
+        self.compose("app", hashes="app old", services={"app": {}, "worker": {}})
+        for command in ('S="app worker"; docker compose -p s up --force-recreate --no-deps $S', 'S="worker app"; docker compose -p s pull $S; docker compose -p s up -d',
+                        'O="-d --force-recreate"; docker compose -p s up $O'):
+            self.assertIn("s-app-1", self.refused(command), command)
+        self.allowed('S="worker web"; docker compose -p s up --force-recreate --no-deps $S')
+
     def test_any_written_file_counts_for_a_recreation(self):
         self.compose("app", hashes="app new", diff="C /srv\nA /srv/notes.txt")
         self.refused("docker compose -p s up -d")
@@ -310,8 +473,8 @@ class Evasions(HookCase):
         docker = REAL_DOCKER(timeout=2)
         docker.containers = FakeDocker.containers
         with contextlib.suppress(resource_docker.Unavailable, ValueError):
-            resource_docker.lost_by_recreation(docker, {"project": "s", "services": [], "forced": False, "alone": False, "renewed": [],
-                                                           "argv": [], "folder": ""})
+            resource_docker.lost_by_recreation(docker, {"project": "s", "services": [], "forced": False, "policy": True, "alone": False, "renewed": [],
+                                                           "argv": [], "folder": "", "env": ()})
         self.assertIn("config", [word for argv, _ in self.calls for word in argv])
         self.assertLessEqual(max(timeout for _, timeout in self.calls), 2)
 
@@ -352,6 +515,159 @@ class Disk(HookCase):
         FakeDocker.there = {("image", "nginx"): "1"}
         for command in ("docker run nginx", "git clone https://x/y.git", "npm ci", "cargo build", "docker ps", "docker logs a"):
             self.allowed(command)
+
+    def test_listing_a_dump_or_its_schema_fills_nothing(self):
+        self.levels = {"/docker-root": "STOP"}
+        for command in ("pg_restore -d x a.dump", "pg_restore -cd x a.dump", "pg_restore --dbname=x a.dump", "docker exec c pg_restore -d x /a.dump",
+                        "P=/usr/lib/postgresql/18/bin/pg_restore; $P -d x a.dump", 'pg_restore $OPTIONS a.dump', "docker exec c pg_dump x",
+                        "pg_restore -f - a.dump > out.sql", "pg_restore -f - a.dump | psql x", "pg_restore --file=- a.dump", "pg_restore -d x -- -l",
+                        "pg_restore -f $OUT a.dump", "pg_restore -d x --help a.dump", "pg_restore -U -l -d x a.dump",
+                        "pg_restore --dbname -l a.dump", "pg_restore -s -d x a.dump", "pg_restore -s --section=data -f - a.dump", "pg_restore --data-only -f - a.dump",
+                        "pg_restore -f /dev/stdout a.dump", 'OUT=-; pg_restore -f "$OUT" a.dump', "pg_restore --unknown -f out.sql a.dump",
+                        "docker exec c pg_restore -d x /a.dump -- -l", "docker compose -p demo exec -T db pg_restore -d app /a.dump",
+                        "docker-compose -p demo exec -T db pg_restore -d app < a.dump", "docker compose -p $P exec -T db pg_restore -d app /a.dump",
+                        "docker exec c sh -c 'pg_restore -d \"$DB\" /a.dump'", "docker exec c su postgres -c 'pg_restore -d x /a.dump'",
+                        "docker compose -p demo exec db bash -lc 'pg_dump x > /x.sql'", "docker compose -p demo exec db pg_dump -f /x.sql x",
+                        "docker compose -p demo run --rm db pg_restore -h db -d x /a.dump", "docker run --rm postgres pg_restore -h db -d x /a.dump",
+                        "pg_restore --section=pre-data --section=data -f - a.dump", "pg_restore --section=pre-data -d x a.dump",
+                        "pg_restore --section=$S -f - a.dump"):
+            self.refused(command)
+        for command in ("pg_restore -l a.dump", "pg_restore --list a.dump | head", "pg_restore --schema-only -f - a.dump | grep GRANT",
+                        "pg_restore -sf- a.dump", "pg_restore -sf - a.dump", "pg_restore -lv a.dump", "pg_restore -l -- a.dump", "pg_restore --help", "pg_restore --list --section=data a.dump",
+                        "pg_restore --schema-only --no-comments -f - a.dump", "pg_restore -f out.sql a.dump", "docker exec c pg_restore -l /a.dump",
+                        "P=/usr/lib/postgresql/18/bin/pg_restore; $P -s -f - a.dump | head", "pg_restore --section=pre-data -f - a.dump",
+                        "pg_restore --section=pre-data --section=post-data -f - a.dump", "pg_restore -f /dev/shm/out.sql a.dump",
+                        "docker compose -p demo exec db pg_restore -l /a.dump", "docker exec c sh -c 'pg_restore -l /a.dump'", "docker exec c which pg_restore",
+                        "docker compose -p demo exec -T db pg_dump x > out.sql", "docker compose -p demo exec db psql -l",
+                        "docker exec c sh -c 'command -v pg_restore'"):
+            self.allowed(command)
+
+    def test_an_output_in_shared_memory_fills_shared_memory(self):
+        self.levels = {"/dev/shm": "STOP"}
+        for command in ("pg_restore -f /dev/shm/out.sql a.dump", "pg_restore -f - a.dump > /dev/shm/out.sql", "pg_dump x > /dev/shm/out.sql"):
+            self.refused(command)
+        for command in ("pg_restore -f /dev/stdout a.dump", "pg_dump x > /dev/null", "pg_restore -f /dev/null a.dump"):
+            self.allowed(command)
+
+    def test_a_restore_into_a_file_fills_the_filesystem_of_the_file(self):
+        self.levels = {str(self.root): "STOP"}
+        for command in ("pg_restore -f - a.dump > out.sql", "pg_restore -f out.sql a.dump", "pg_restore -aFc --file=out.sql a.dump",
+                        "pg_restore -f - -f out.sql a.dump", "docker exec c pg_restore -f - /a.dump > out.sql", "pg_dump x > out.sql",
+                        "pg_restore --data-only -f out.sql a.dump", "pg_restore --section=data -f - a.dump > out.sql", "pg_restore --data -f out.sql a.dump",
+                        "docker exec c pg_restore --data-only -f - /a.dump > out.sql", "pg_restore -f /dev/stdout a.dump > out.sql",
+                        'OUT=-; pg_restore -f "$OUT" a.dump > out.sql', "pg_restore --file=- -f out.sql a.dump", "pg_restore --unknown -f - a.dump > out.sql",
+                        "docker compose exec -T db pg_restore -f - /a.dump > out.sql",
+                        "docker exec c sh -c 'pg_dump \"$DB\"' > out.sql", "docker exec c sh -c 'pg_restore -f - /a.dump' > out.sql", "/usr/lib/postgresql/18/bin/pg_restore -f out.sql a.dump"):
+            self.refused(command)
+        for command in ("pg_restore -d x a.dump", "pg_restore -d x a.dump > restore.log", "pg_restore -l a.dump > contents", "pg_restore -s -f schema.sql a.dump",
+                        "pg_restore -f - a.dump > /dev/null", "docker exec c pg_restore -f /out.sql /a.dump",
+                        "pg_restore -f out.sql --file=/dev/null a.dump", "echo pg_restore -f - a.dump > out.sql"):
+            self.allowed(command)
+
+    def test_a_program_in_a_container_fills_what_holds_its_data_or_its_file(self):
+        backups = str(self.root / "b")
+        for command, places in {
+                "docker compose -p demo exec db sh -ceu 'pg_restore -d app /a.dump'": ["container:demo-db-1"],
+                "docker compose -p demo exec --index 2 db pg_restore -d app /a.dump": ["container:demo-db-2"],
+                "docker exec -itu postgres c pg_restore -d app /a.dump": ["container:c"],
+                "docker exec c sh -c 'test -x /usr/bin/pg_restore'": [], "docker exec c pgrep pg_restore": [],
+                "docker exec c sh -c 'test -x /usr/bin/pg_restore && pg_restore -d x /a'": ["container:c"],
+                "docker run --rm --entrypoint=pg_restore postgres -h db -d app /a.dump": ["docker"],
+                "docker run --rm --entrypoint pg_restore postgres -l /a.dump": [],
+                "docker run --rm -v $B:/backups postgres pg_dump -h db -f /backups/x app": [backups + "/x"],
+                "docker run --rm -v $B:/backups -w /backups postgres pg_dump -h db -f x app": [backups + "/x"],
+                "docker run --rm --mount type=bind,source=$B,target=/backups postgres pg_dump -h db -f /backups/x app": [backups + "/x"],
+                "docker run --rm -v pg:/v postgres pg_dump -h db -f /v/x app": ["docker"],
+                "docker compose -p demo exec db pg_dump -Fc -f /backups/app.dump app": ["container:demo-db-1:/backups/app.dump"],
+                "docker compose -p demo exec db pg_dump -f/tmp/out.sql app": ["container:demo-db-1:/tmp/out.sql"],
+                "docker compose -p demo exec db sh -c 'for d in a b; do pg_dump $d > /b/$d.sql; done'": ["container:demo-db-1:/b/"],
+                "docker run --rm -v $B:/backup -v v:/v postgres sh -c 'cd /backup && pg_dump -h db -f app.dump app'": [backups + "/app.dump"],
+                "docker run --rm -v $B:/backup postgres sh -c 'D=/backup; pg_dump -h db -f \"$D/app.dump\" app'": [backups, "docker"],
+                "docker run --rm -v $B:/backup -w /backup postgres sh -c 'pg_dump -h db -f \"app-$(date +%F).dump\" app'": [backups],
+                "docker run --rm -v $B:/backup postgres sh -c 'cd \"$X\"; pg_dump -h db app > a'": [backups, "docker"],
+                "docker exec c su - postgres -c 'pg_dump x > a'": ["container:c:/"],
+                "docker run --rm -i --entrypoint='' postgres pg_restore -h db -d app": ["docker"],
+                "docker run --rm -v $B:/backup/ mongo mongodump --host db --out /backup": [backups],
+                "docker run --rm -v $B:/backup/app mongo mongodump --host db --out /backup": [backups, "docker"],
+                "docker run --rm -v $B:$X -v v:/v postgres pg_dump -h db -f $X/a app": ["docker", backups, "docker"],
+                "docker run --rm -v $B:$X postgres pg_dump -h db -f /b/a app": [backups, "docker"],
+                "docker run --rm -v \"$PWD:$PWD\" -w \"$PWD\" postgres pg_dump -h db -f a app": [str(self.root), "docker"],
+                "docker run --rm -v $(pwd)/b:/backup postgres pg_dump -h db -f /backup/a app": [backups + "/a"],
+                "docker run --rm --mount \"type=bind,src=`pwd`/b,dst=/backup\" postgres pg_dump -h db -f /backup/a app": [backups + "/a"],
+                "H=$(pwd -P)/b; docker run --rm -v \"$H:/backup\" postgres pg_dump -h db -f /backup/a app": [backups + "/a"],
+                "cd /; cd - >/dev/null; pg_dump -h db app > $(pwd)/b/a": [backups + "/a"], "pg_dump -h db -f \"$(pwd)/b/a\" app": [backups + "/a"],
+                "docker run -itv$B:/backup postgres pg_dump -f /backup/a app": [backups + "/a"],
+                "docker run -itw/backup -v$B:/backup postgres pg_dump -f a app": [backups + "/a"],
+                "docker run -dP -iu 0 -e A=b -v=$B:/backup -- postgres pg_dump -f /backup/a app": [backups + "/a"],
+                "docker run --tls-verify --volumes-from data:rw postgres pg_dump -h db -f /v/a app": ['borrowed:["/v/a", {}, ["data"]]'],
+                "docker run -v $B:/b -v v:/v --volumes-from=c --volumes-from d postgres pg_dump -h db -f /b/a app":
+                    [f'borrowed:["/b/a", {{"/b": "{backups}", "/v": "docker"}}, ["c", "d"]]'],
+                "pg_dump -h db -f '$(pwd@%00)' app": [], "pg_dump -h db -f '$(pwd@%2F%00)' app": [],
+                "H=$(pwd); cd b; docker run --rm -v $H/b:/b postgres pg_dump -h db -f /b/a app": [backups + "/a"],
+                "H=$(pwd); cd b; pg_dump -h db -f \"$H/a\" app": [str(self.root / "a")], "cd b && H=`pwd` && cd .. && pg_dump app > $H/a": [backups + "/a"],
+                "H=$(pwd) bash -c 'cd b; pg_dump -h db app > $H/a'": [str(self.root / "a")],
+                "f() { cd b; pg_dump -h db -f $1/a app; }; f $(pwd)": [],
+                "docker run --rm -v $B:/b -w /w postgres sh -c 'pg_dump -h db -f \"$(date +/b/%F)\" app'": [backups, "docker"],
+                "docker run -t=false --rm=true -i postgres pg_restore -h db -d app": ["docker"],
+                "docker exec -itw/b c pg_restore -f a x.dump": ["container:c:/b/a"],
+                "docker compose -p demo exec -Tu0 db pg_restore -d app /a.dump": ["container:demo-db-1"],
+                "docker compose -p demo run --rm -Tv$B:/backup db pg_dump -f /backup/a app": [backups + "/a"],
+                "docker run --rm -v $B:/backup -w /backup postgres sh -c 'pg_dump -h db -f \"$(date +%F).dump\" app'": [backups],
+                "docker run --rm -v $B:/backup postgres sh -c 'cd /backup && pg_dump -h db -f \"app-$(date +%F).dump\" app'": [backups],
+                "docker run --rm -v $B:/backup postgres sh -c 'cd /backup && pg_dump -h db app > \"$(date +%F).sql\"'": [backups],
+                "docker run --rm -v $B:/backup postgres sh -c 'x=$(cd /y; pwd); pg_dump -h db -f a app'": [backups, "docker"],
+                "docker exec c pg_dump -V": [], "docker exec c pg_dump -?": [], "docker run --rm postgres pg_dump -V": [],
+                "docker run --rm -i -P postgres pg_restore -h db -d app": ["docker"],
+                "docker exec c test -x /usr/bin/pg_dump": [], "docker exec c pg_dump --version": [], "docker exec c pg_dump x": ["docker"],
+                "docker compose -p demo exec db pg_dump -Fc -f - app > $B/app.dump": [backups + "/app.dump"],
+                "docker compose -p demo exec db mysqldump -uroot -proot app > $B/app.sql": [backups + "/app.sql"],
+                "docker compose -p demo run --rm --entrypoint 'sh -c' db 'pg_dump x > /b/x'": ["container:demo-db-1:/b/x"]}.items():
+            self.assertEqual(resource_detect.read(f"B={backups}; {command}", str(self.root)).heavy, places, command)
+
+    def test_short_options_of_docker_may_stand_together(self):
+        found = resource_detect.read("docker run -itvdata:/x --name n postgres; docker exec -itu root c sh", str(self.root))
+        self.assertEqual([(event["kind"], event["name"]) for event in found.created], [("volume", "data"), ("container", "n")])
+        self.assertEqual(found.used, [("container", "c")])
+
+    def test_the_output_of_a_dump_program_is_read_by_its_own_options(self):
+        for command, files in {"pg_dump -fout.sql x": ["out.sql"], "pg_dump -vf out.sql x": ["out.sql"], "pg_dump -Fd -j 4 -f dir x": ["dir"],
+                               "mysqldump -uroot -proot -f app": [], "mysqldump -rout.sql app": ["out.sql"], "mongodump --archive --db x": [],
+                               "mongodump --archive=a.gz": ["a.gz"], "mongodump --db app": ["dump"], "mongodump --help": [], "mongodump -o out": ["out"],
+                               "mysqldump --tab=t app": ["t"], "pg_dump -f - x": []}.items():
+            self.assertEqual(resource_detect.read(command, str(self.root)).heavy, [str(self.root / name) for name in files], command)
+
+    def test_a_file_in_a_container_is_on_the_mount_that_holds_it(self):
+        mounts = [{"Source": source, "Destination": folder, "RW": writable} for source, folder, writable in
+                  (("/data", "/var/lib/postgresql/data", True), ("/big", "/backups", True), ("/new", "/backups/new", True), ("/conf", "/etc/pg", False))]
+        with mock.patch("resource_docker.Docker", lambda **_: mock.Mock(one=lambda *_: {"Mounts": mounts})):
+            for place, found in {"c": ["/data", "/big", "/new"], "c:": ["/data", "/big", "/new"], "c:/backups/a": ["/big/a"], "c:/backups": ["/big", "/new"],
+                                 "c:/backups/new/a": ["/new/a"], "c:/backupsx/a": ["/docker-root"], "c:/etc/pg/a": ["/docker-root"],
+                                 "c:/tmp/a": ["/docker-root"], "c:/backups/": ["/big", "/new"], "c:/": ["/data", "/big", "/new", "/docker-root"]}.items():
+                self.assertEqual(resource_disk.data_of(place), found, place)
+
+    def test_mounts_borrowed_from_another_container_count_with_the_own_ones(self):
+        mounts = [{"Source": "/stop" + folder, "Destination": folder, "RW": True} for folder in ("/backup", "/b/new")]
+        data, FakeDocker.there = {"Id": "abc123", "Name": "/data", "Mounts": mounts}, {("image", "postgres"): "1"}
+        plain = FakeDocker.one
+        one = lambda self, kind, name: plain(self, kind, name) or (data if name == "data" else None)  # noqa: E731
+        with mock.patch.multiple(FakeDocker, one=one, containers=[data]):
+            for stop, free, given, path in (
+                    ("/stop", 0, "--volumes-from data", "/backup/a"), ("/stop", 0, "--volumes-from abc", "/backup/a"), ("/stop", 0, "--volumes-from data", "$X"),
+                    ("/stop", 0, "-v /ok:/b --volumes-from data:rw", "/b/new/a"), ("/stop", 1, "-v /ok:/b --volumes-from data", "/b/a"),
+                    ("/stop", 1, "--volumes-from data", "/x/a"), ("/stop", 1, "-v /ok:/backup/ --volumes-from data", "/backup/a"),
+                    ("/docker-root", 1, "--volumes-from data", "/backup/a"), ("/docker-root", 0, "--volumes-from data", "/x/a"),
+                    ("/stop/backup/disk", 0, "--volumes-from data", "/backup/disk/a"), ("/stop/backup/disk", 1, "--volumes-from data", "/backup/a"),
+                    ("/ok/disk", 0, "-v /ok:/o", "/o/disk/a"), ("/none", 0, "--volumes-from gone", "/x/a"), ("/none", 0, "--volumes-from data --volumes-from $C", "/x/a")):
+                self.levels = {stop: "STOP"}
+                (self.allowed if free else self.refused)(f"docker run --rm {given} postgres pg_dump -h db -f {path} app")
+            FakeDocker.down = True
+            self.assertIn("does not answer", self.refused("docker run --volumes-from data postgres pg_dump -h db -f /backup/a app"))
+
+    @unittest.skipIf(os.geteuid() == 0, "root enters every folder")
+    def test_a_folder_nobody_may_enter_is_measured_by_the_one_above(self):
+        closed = self.root / "closed"
+        closed.mkdir(mode=0)
+        self.assertEqual(resource_disk._existing(closed / "volume/a"), closed)
 
     def test_stop_on_the_work_filesystem_leaves_docker_alone(self):
         self.levels = {str(self.root): "STOP"}

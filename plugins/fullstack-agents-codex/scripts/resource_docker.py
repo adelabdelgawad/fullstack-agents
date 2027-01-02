@@ -1,12 +1,16 @@
 """What Docker and PostgreSQL say about tracked containers, images, volumes, networks and databases. Read only.
 
 One snapshot serves a whole review. Container environments are read for references and never kept or printed."""
+import functools
 import json
+import os
 import re
 import subprocess
 import time
 from datetime import datetime
 from functools import cached_property
+
+from resource_operands import UNKNOWN
 
 PROJECT = "com.docker.compose.project"
 KINDS = {"container", "image", "volume", "network", "compose", "database"}
@@ -21,10 +25,11 @@ class Missing(Unavailable):
     """There is no Docker client on this host at all."""
 
 
-def run(*argv, timeout=60, cwd=None):
-    """(exit code, output, error) of a client command."""
+def run(*argv, timeout=60, cwd=None, env=None):
+    """(exit code, output, error) of a client command; `env` changes its environment, None unsets a variable."""
+    given = {name: value for name, value in {**os.environ, **env}.items() if value is not None} if env else None
     try:
-        done = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=False, cwd=cwd)
+        done = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=False, cwd=cwd, env=given)
     except FileNotFoundError:
         raise Missing(f"{argv[0]} is not installed") from None
     except (OSError, subprocess.TimeoutExpired) as error:
@@ -56,11 +61,11 @@ class Docker:
         if sizes_of and "usage" in sizes_of.__dict__:
             self.usage = sizes_of.usage
 
-    def run(self, *argv, timeout=None, cwd=None):
+    def run(self, *argv, timeout=None, **where):
         limit = timeout or self.timeout
         if self.deadline is not None and (limit := min(limit, self.deadline - time.monotonic())) <= 0:
             raise Unavailable("Docker did not answer in time")
-        return run(*argv, timeout=limit, cwd=cwd)
+        return run(*argv, timeout=limit, **where)
 
     @cached_property
     def containers(self):
@@ -305,8 +310,8 @@ ADAPTED = re.compile(r"(?:\.log|\.pid|\.sock|\.lock|\.pyc)$|^/(?:root|home/[^/]+
 def lost_by_recreation(docker, step):
     """`container:path` of what the containers that a Compose command makes anew hold outside their mounts.
 
-    `step`: project, services, forced, alone (--no-deps), renewed (images an earlier step may replace), argv (Compose's own options) and
-    folder. Asked only once something was written: whether the command reaches that service and would make its container anew at all."""
+    `step`: project, services, forced, policy (whether `pull_policy` counts), alone (--no-deps), renewed (images an earlier step may replace), argv (Compose's own options),
+    folder and env. Asked only once something was written: whether the command reaches that service and would make its container anew at all."""
     labelled = [(item, item["Config"].get("Labels") or {}) for item in docker.containers]
     named, hashes, configured, lost = set(step["services"]), None, None, []
     for item, labels in labelled:
@@ -322,7 +327,7 @@ def lost_by_recreation(docker, step):
             configured = _configuration(docker, step)
         if dependency and service not in _reached(named, configured, labelled, step["project"]):
             continue
-        if not (step["forced"] or _image_moves(step, item, service, configured)):
+        if not (step["forced"] or _image_moves(docker, step, item, service, configured)):
             hashes = _config_hashes(docker, step) if hashes is None else hashes
             if hashes.get(service) == labels.get("com.docker.compose.config-hash", "") and not _newer_image(docker, item):
                 continue
@@ -332,11 +337,21 @@ def lost_by_recreation(docker, step):
 
 def _configuration(docker, step):
     """{service: its present configuration}, as Compose itself reads it."""
-    code, out, error = docker.run("docker", "compose", *step["argv"], "config", "--format", "json", cwd=step["folder"] or None)
+    code, out, error = docker.run("docker", "compose", *step["argv"], "config", "--format", "json", cwd=step["folder"] or None, env=dict(step["env"]))
     try:
         return json.loads(out if not code else "")["services"] or {}
     except (ValueError, KeyError, TypeError):
         raise Unavailable(f"docker compose config: {error[:120]}") from None
+
+
+@functools.lru_cache(maxsize=64)
+def compose_name(argv, folder, env):
+    """The project name Compose itself works out from these options, folder and variables; '' when it does not say. It only reads files."""
+    try:
+        code, out, _ = run("docker", "compose", *argv, "config", "--format", "json", timeout=2, cwd=folder or None, env=dict(env))
+        return json.loads(out if not code else "")["name"] or ""
+    except (Missing, Unavailable, ValueError, KeyError, TypeError):
+        return ""
 
 
 def _reached(named, configured, labelled, project):
@@ -370,24 +385,56 @@ def full_name(name):
     return name if "@" in name or ":" in name.rsplit("/", 1)[-1] else f"{name}:latest"
 
 
-def _image_moves(step, item, service, configured):
+def _pulls(settings):
+    """Whether `up` gets the image of a service again although one is there."""
+    return settings.get("pull_policy") not in (None, "", "missing", "if_not_present", "never")
+
+
+def _image_moves(docker, step, item, service, configured):
     """Whether the image may become another one before the container is looked at again: by an earlier step of the line, or by `pull_policy`."""
-    if (configured.get(service) or {}).get("pull_policy") not in (None, "", "missing", "if_not_present", "never"):
+    if step["policy"] and _pulls(configured.get(service) or {}):
         return True
-    image, renewed = full_name(item["Config"]["Image"]), set(map(tuple, step["renewed"]))
-    if {("image", image), ("image", "*")} & renewed:
+    image, own = full_name(item["Config"]["Image"]), (step["project"], tuple(step["argv"]), step["folder"], step["env"])
+    named = {*step["services"]} & configured.keys() if step["services"] else {"*"}
+    groups = {own: {f"?{'' if step['alone'] else '+'}{name}" for name in named if step["policy"]}}
+    for project, name, *call in step["renewed"]:
+        if project != "image:":
+            groups.setdefault((project, *call), set()).add(name)
+        elif name in ("*", image):
+            return True
+    return any(_moved_by(docker, group, names, configured if group == own else None, image, service if group[0] == step["project"] else None)
+               for group, names in groups.items())
+
+
+def _moved_by(docker, group, names, configured, image, service):
+    """Whether a Compose command of `group` (project, options, folder, environment) for the services `names` (`+`: with what they need; `?` in front: only
+    where their `pull_policy` says so) may replace `image`, or that of `service` when it is its own project."""
+    project, argv, folder, env = group
+    if not names:
+        return False
+    if not project or any(re.search(r"[$`]", word) for word in argv) or service and {"*", "+*"} & names:
         return True
-    names = {name for project, name in renewed if project == step["project"]}
-    plain = {name.lstrip("+") for name in names}
-    if plain - configured.keys():  # all of them (`*`), or one behind a profile, whose image and needs are not known here
-        return bool(plain)
-    plain |= _with_needs({name[1:] for name in names if name.startswith("+")}, configured)
-    return service in plain or image in {full_name(configured[name]["image"]) for name in plain if (configured.get(name) or {}).get("image")}
+    configured = _configuration(docker, {"argv": argv, "folder": folder, "env": env}) if configured is None else configured
+    moved = set()
+    for name in names:
+        plain = name.lstrip("?+")
+        if plain != "*" and plain not in configured:
+            return True  # one behind a profile, whose image and needs are not known here
+        reached = {*configured} if plain == "*" else _with_needs({plain}, configured) if "+" in name else {plain}
+        moved |= {one for one in reached if not name.startswith("?") or _pulls(configured.get(one) or {})}
+    images = [name for one in moved for name in _image_names(project, one, configured.get(one) or {})]
+    return service in moved or any(UNKNOWN in name or full_name(name) == image for name in images)
+
+
+def _image_names(project, service, settings):
+    """The image names a build or pull of a service gives to what it gets."""
+    build = settings.get("build")
+    return [settings.get("image") or f"{project}-{service}", *((build.get("tags") or ()) if isinstance(build, dict) else ())]
 
 
 def _config_hashes(docker, step):
     """{service: hash of its present configuration}; a container with another one is made anew by `up`."""
-    code, out, error = docker.run("docker", "compose", *step["argv"], "config", "--hash", "*", cwd=step["folder"] or None)
+    code, out, error = docker.run("docker", "compose", *step["argv"], "config", "--hash", "*", cwd=step["folder"] or None, env=dict(step["env"]))
     if code:
         raise Unavailable(f"docker compose config: {error[:120]}")
     return dict(line.split(None, 1) for line in out.splitlines() if len(line.split()) == 2)

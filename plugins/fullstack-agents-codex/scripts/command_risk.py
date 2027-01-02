@@ -3,6 +3,7 @@ import os
 import re
 import tempfile
 from pathlib import Path
+from urllib.parse import quote, unquote
 
 import shell_commands
 
@@ -24,7 +25,21 @@ RESOURCE_HINT = re.compile(r"\b(?:worktree|clone|update-ref|docker|podman|create
 REMOVAL_HINT = re.compile(r"\b(?:docker|podman|docker-compose)\b[^\n]*\b(?:rm|rmi|remove|down|prune|force-recreate|renew-anon-volumes|remove-orphans)\b|\bcompose\b[^\n]*\b(?:up|create)\b|\bworktree\s+(?:remove|prune)\b|\bdropdb\b"
                           r"|\bdrop\s+database\b|(?:^|[\s;&|(/'\"`])(?:rm|unlink|shred)\s|\s-delete\b|\bgit\b[^\n]*\b(?:clean|branch|update-ref)\b[^\n]*\s-"
                           r"|\bbranch\s+-", re.IGNORECASE)
+LOCAL = {"local", "declare", "typeset"}
+OPENED = "${unknown}"  # the value of a variable that is no longer followed: a word that uses it stays open
+PRINTED = re.compile(r"\$\(\s*pwd(?:\s+-[LP])?\s*\)|`\s*pwd(?:\s+-[LP])?\s*`")
+DATED = re.compile(r"\$\(pwd@(%2F(?:(?!%00)[^)])*)\)")
 FIND_UNFILTERED = {"-delete", "-depth", "-xdev", "-mount"}
+
+
+def dated(text, folder):
+    """`text` with every `$(pwd)` marked with the folder it prints here. It stays a value only the shell knows: no removal relies on it."""
+    return PRINTED.sub(lambda _: f"$(pwd@{quote(str(folder or ''), safe='')})", text)
+
+
+def printed(text):
+    """`text` with the folders that `dated` marked."""
+    return DATED.sub(lambda match: unquote(match[1]), text)
 
 
 class Context:
@@ -33,7 +48,10 @@ class Context:
     def __init__(self, cwd, home):
         self.home, self.start = Path(home), Path(cwd)
         self.cwds, self.variables, self.before = {(): self.start}, {"HOME": str(home)}, {}
-        self.shells = {(): self.variables}
+        self.stacks = {(): ()}  # what `pushd` put aside, per shell; the last one is on top
+        self.left = None, None  # the folder of the last `cd` or `pushd` before it, and the `$OLDPWD` there
+        self.fresh = set()  # the variables that the last declaration made local
+        self.shells, self.locals = {(): self.variables}, {}  # locals: {scope of a call: [(mapping, name, what it held before)]}
 
     @staticmethod
     def shell(scope):
@@ -43,7 +61,11 @@ class Context:
         return scope
 
     def enter(self, scope):
-        """Use the variables of the shell a command runs in: what a subshell or `sh -c` sets is gone when it ends."""
+        """Use the variables of the shell a command runs in: what a subshell or `sh -c` sets is gone when it ends, and so is a `local` with its function."""
+        for call in [call for call in self.locals if scope[:len(call)] != call][::-1]:
+            for known, name, held in self.locals.pop(call)[::-1]:
+                known.pop(name, None)
+                known.update({} if held is None else {name: held})
         outer = scope = self.shell(scope)
         while outer not in self.shells:
             outer = outer[:-1]
@@ -51,53 +73,184 @@ class Context:
             self.shells[scope] = dict(self.shells[outer])
         self.variables = self.shells[scope]
 
+    @staticmethod
+    def local_to(command):
+        """How much of the scope of a command is the function its declaration is local to; 0 when it declares nothing local."""
+        if shell_commands.program(command) not in LOCAL or any(shell_commands.flagged(command, letter) for letter in "gpfF"):
+            return 0
+        return Context._function(command.scope)
+
+    @staticmethod
+    def _function(scope):
+        return next((at for at in range(len(scope), 0, -1) if str(scope[at - 1]).startswith(shell_commands.CALL)), 0)
+
+    def shadow(self, command, known, name):
+        """Keep what `known` holds for a variable that this command makes local to the function around it; whether it was not kept before."""
+        at = self.local_to(command)
+        kept = self.locals.setdefault(command.scope[:at], []) if at else []
+        if not at or any(held[0] is known and held[1] == name for held in kept):  # a second declaration changes nothing
+            return False
+        kept.append((known, name, known.get(name)))
+        return True
+
+    def hidden(self, name):
+        """Whether a function around this command has a variable of its own with that name, so that there are two."""
+        return any(held[1] == name for kept in self.locals.values() for held in kept)
+
+    def own(self, scope, name):
+        """Whether the innermost function around `scope` has declared this variable, in this shell or one around it."""
+        shell = self.shell(scope)
+        around = [self.shells[shell[:at]] for at in range(len(shell) + 1) if shell[:at] in self.shells]
+        return any(other == name and any(known is one for one in around) for known, other, _ in self.locals.get(scope[:self._function(scope)], ()))
+
+    def lose(self, name):
+        """The variables behind the local ones of that name are no longer followed."""
+        for known in self.shells.values():
+            self.reset(known, OPENED, name)
+
+    def reset(self, known, value, name=None):
+        """Change what `known` holds again, for `name` or for everything in it, when the functions around this command end."""
+        for kept in self.locals.values():
+            kept[:] = [(mapping, other, value if mapping is known and name in (None, other) else held) for mapping, other, held in kept]
+
+    def _declare(self, command):
+        """What a declaration does beside giving values; the names whose values it leaves to `OPENED`, because it means the variable behind a local one."""
+        behind, self.fresh = set(), set()
+        array = shell_commands.flagged(command, "a") or shell_commands.flagged(command, "A")  # a text turned into one does not stay what it was
+        for word in command.argv[1:]:
+            name, equals, _ = word.partition("=")
+            if shell_commands.flagged(command, "g") and equals and self.hidden(name):
+                behind.add(name)
+            elif self.local_to(command) and not word.startswith(("-", "+")):
+                self.fresh |= set() if self.own(command.scope, name) and not (array and not equals) else {name}
+                self.shadow(command, self.variables, name)
+                if not equals and name in self.fresh:  # empty, or with `-I` what it was; never what another step gives it
+                    self.variables[name] = OPENED
+        return behind
+
     def cwd(self, scope):
         scope = self.shell(scope)
         while scope not in self.cwds:
             scope = scope[:-1]
         return self.cwds[scope]
 
+    def came(self, scope):
+        """The folder before this one, `$OLDPWD`; a subshell starts with that of its parent. None in a shell that `env -C` starts, because the
+        `cd` which stands for that option is none for the shell."""
+        scope = inner = self.shell(scope)
+        while scope not in self.before and scope:
+            scope = scope[:-1]
+        through = scope != inner and scope and str(scope[-1]).startswith("env")
+        return None if through else self.before.get(scope)
+
     def change(self, command):
-        back, here = "-" in command.argv[1:] or shell_commands.program(command) == "popd", self.cwd(command.scope)
+        name, here = shell_commands.program(command), self.cwd(command.scope)
+        if name != "cd":
+            return self._turn(command, name, here)
         target = next((a for a in command.argv[1:] if not a.startswith("-")), "~")
         scope = self.shell(command.scope)
-        self.cwds[scope] = self.before.get(scope) if back else self.resolve(target, scope)
+        self.left = here, self.came(scope)
+        self.cwds[scope] = self.came(scope) if "-" in command.argv[1:] else self.resolve(target, scope)
         self.before[scope] = here
+
+    def _turn(self, command, name, here):
+        """`pushd` and `popd`: where they go, and what is left on the stack. `-n` changes only the stack; `+1` and `-0` count its places from either end."""
+        scope, stack = self.shell(command.scope), self._stack(command.scope)
+        args, still = [arg for arg in command.argv[1:] if arg != "-n"], "-n" in command.argv[1:]
+        place = next((arg for arg in args if not arg.startswith(("-", "+"))), None) if name == "pushd" else None
+        self.left = here, self.came(scope)
+        if place is not None:
+            there = self.resolve(place, scope)
+            there, stack = (here, (*stack, there)) if still else (there, (*stack, here))
+        elif not args and name == "pushd":
+            if still or not stack:
+                return  # nothing changes, or it fails
+            there, stack = stack[-1], (*stack[:-1], here)
+        else:
+            places = dict(enumerate([here, *reversed(stack)]))  # as `dirs` lists them
+            turned = self._numbered(args[-1] if args else "+0", name, [*places])
+            if not turned:
+                return  # it fails
+            there, stack = places.get(turned[0]), tuple(places.get(at) for at in reversed(turned[1:]))
+            if name == "popd" and turned[0] == 0:  # it only forgets a place
+                self.stacks[scope] = stack
+                return
+        self.stacks[scope] = stack
+        if not still:
+            self.cwds[scope], self.before[scope] = there, here
+
+    def _stack(self, scope):
+        """A subshell starts with the stack of its parent, a new shell with an empty one."""
+        scope = self.shell(scope)
+        while scope not in self.stacks:
+            if str(scope[-1]).startswith(shell_commands.NEW_SHELL):
+                return ()
+            scope = self.shell(scope[:-1])
+        return self.stacks[scope]
+
+    @staticmethod
+    def _numbered(word, name, places):
+        """The places of the list after `pushd +1` or `popd -0`; none when that one is not there, None for each when only the shell knows."""
+        if not re.fullmatch(r"[-+]\d+", word):
+            return [None] * len(places)
+        number = len(places) - 1 - int(word[1:]) if word[0] == "-" else int(word[1:])
+        if not 0 <= number < len(places) or name == "popd" and len(places) == 1:
+            return []
+        return places[number:] + places[:number] if name == "pushd" else places[:number] + places[number + 1:]
 
     def track(self, command):
         """Apply an assignment, export or directory change; False when `command` is none of these."""
         self.enter(command.scope)
         name = shell_commands.program(command)
-        if not name or name == "export":
+        if not name or name in ("export", "readonly") or name in LOCAL:
+            behind = self._declare(command) if name in LOCAL else ()
             pairs = [m.groups() for m in map(shell_commands.ASSIGNMENT.match, command.argv[1:]) if m]
-            self.assign({**command.assigns, **dict(pairs)})
+            self.assign({**command.assigns, **dict(pairs), **dict.fromkeys(behind, OPENED)}, command.scope)
+            for given in behind:
+                self.lose(given)
         elif name in ("cd", "pushd", "popd"):
             self.change(command)
+        elif name == "dirs" and "-c" in command.argv[1:]:
+            self.stacks[self.shell(command.scope)] = ()
         else:
             return False
         return True
 
-    def assign(self, pairs):
+    def assign(self, pairs, scope):
+        cwd, before = self.cwd(scope), self.came(scope)
+        here = {"PWD": str(cwd or OPENED), "OLDPWD": str(before or OPENED)}  # as they are now, not where the variable is used
         for name, value in pairs.items():
-            self.variables[name] = self._expand(value, self.variables)
+            self.variables[name] = self._expand(dated(value, cwd), {**self.variables, **here})
 
     @staticmethod
     def _expand(text, variables):
-        return re.sub(r"\$(?:\{(\w+)\}|(\w+))", lambda m: variables.get(m[1] or m[2], m[0]), text)
+        def value(match):
+            name = match[1] or match[2]
+            return variables.get(name, variables.get(name.removeprefix(shell_commands.OUTER), match[0]))
+        return re.sub(r"\$(?:\{(\w+)\}|(\w+))", value, text)
 
-    def resolve(self, raw, scope):
-        """Absolute path of `raw`, or None when it depends on a value only the shell knows."""
+    def named(self, raw, scope):
+        """Absolute path of `raw` as it is written, with its `..` and its pattern, or None when it depends on a value only the shell knows."""
         cwd = self.cwd(scope)
-        variables = {**self.variables, "PWD": str(cwd) if cwd else "$PWD"}
+        variables = {**self.variables, "PWD": str(cwd) if cwd else "$PWD", "OLDPWD": str(self.came(scope) or "$OLDPWD")}
         text = self._expand(raw, variables)
         if "$" in text or "`" in text:
             return None
         if text == "~" or text.startswith("~/"):
             text = str(self.home) + text[1:]
-        text = re.sub(r"(?:/|^)(?:\*|\.\*|\.\[!\.\]\*|\{\*,\.\*\})$", "/." if text.startswith("/") else ".", text)
         if cwd is None and not text.startswith("/"):
             return None
-        return Path(os.path.normpath((cwd or self.start) / text))
+        return os.path.join(cwd or self.start, text)
+
+    def resolve(self, raw, scope):
+        """The same without `..`, and the folder for a pattern that means all of it."""
+        text = self.named(raw, scope)
+        return None if text is None else Path(normal(re.sub(r"(/|^)(?:\*|\.\*|\.\[!\.\]\*|\{\*,\.\*\})$", r"\1.", text)))
+
+
+def normal(path):
+    """The path without `..` and doubled slashes, also in front: `//etc` is `/etc`."""
+    return re.sub(r"^//+", "/", os.path.normpath(path))
 
 
 def repository(path):

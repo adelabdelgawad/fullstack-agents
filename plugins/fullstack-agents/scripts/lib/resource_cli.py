@@ -102,7 +102,7 @@ def listing(db, actor, args):
 def preflight(db, actor, args):
     """Disk state and tracked resources that may be reused, before something large is created."""
     paths = [*(args.paths or [Path.cwd()]), *resource_disk.docker_roots()]
-    lines = [resource_disk.describe(row) for row in resource_disk.volumes(paths)]
+    lines = [resource_disk.describe(row) for row in resource_disk.volumes(paths)] + list(filter(None, resource_disk.overrides()[1:]))
     repo = command_risk.repository(Path.cwd())
     rows = db.execute("SELECT * FROM resources WHERE state = 'active' AND repo = ? AND kind IN ('worktree', 'clone', 'artifact', 'compose',"
                       " 'container', 'image', 'database') ORDER BY id DESC LIMIT 20", (str(repo or ""),)).fetchall()

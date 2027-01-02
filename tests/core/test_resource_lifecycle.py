@@ -239,6 +239,15 @@ class Files(FlowCase):
         hooks.presented(self.session, self.report)
         self.assertIsNone(hooks.at_stop(self.session, lambda: True))
 
+    def test_a_python_that_cannot_hold_a_process_says_so(self):
+        child = subprocess.Popen(["sleep", "60"])
+        self.addCleanup(child.wait)
+        self.addCleanup(child.kill)
+        with mock.patch.object(remove, "os", mock.Mock(spec=["close"])), self.assertRaisesRegex(OSError, "by hand"):
+            remove.stop(store.process_mark(child.pid))
+        self.assertIsNone(child.poll())
+
+    @unittest.skipUnless(hasattr(os, "pidfd_open"), "this build of Python cannot do it")
     def test_process_is_stopped_only_when_it_is_the_same(self):
         child = subprocess.Popen(["sleep", "60"])
         self.addCleanup(child.wait)
