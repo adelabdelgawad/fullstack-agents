@@ -14,8 +14,8 @@ Everything above **Project bindings** is project-independent; the bindings come 
 | Step | Owner | Output |
 |---|---|---|
 | 1. Investigate | Orchestrator | Lane skill loaded first; for latency, server vs client time measured first. Then root cause with `file:line`, the command/event path, minimal fix shape |
-| 2. Plan | Orchestrator (saved plan first; no extra user approval for authorized work) | ≤ 40 lines: outcome, files with `file:line`, minimum test set, verification commands, deploy class, risks |
-| 3. Implement | Codex by default | Source changes, repairs and first drafts |
+| 2. Plan | Orchestrator (sized by the level; no extra user approval for authorized work) | Critical: saved, ≤ 40 lines: outcome, files with `file:line`, minimum test set, verification commands, deploy class, risks |
+| 3. Implement | The lead, or an implementer (Codex by default) for delegated units | Source changes, repairs and first drafts |
 | 4. Audit | Orchestrator | Review the diff against the brief and architecture docs. Check accessibility on UI diffs. Read the saved test logs and cite evidence for each `ACCEPTANCE:` item. Use `diff-reviewer` for extra evidence when warranted. |
 | 5. Loop | Orchestrator | Re-brief with raw output; after two failed repairs of one approach, find the root cause and change the approach; record a blocker only when progress is genuinely prevented |
 
@@ -30,14 +30,12 @@ Include database tests through the project's test script. The lead reads the sum
 A round trip to the implementer costs a brief, a dispatch, a wait and an audit. Size alone does not decide the route,
 and there is no file-count limit.
 
-- **Direct edit** — the cause and the edit sites are known, the change follows an existing pattern and its check is
-  well understood.
-- **Delegated** — a risk path, or open-ended work: a new module or abstraction, a cross-layer wire-contract change,
-  edits whose sites are not yet known, or a security or telephony safety boundary. The user asking for delegation
-  always delegates.
+- **Direct edit** — the default, at every level.
+- **Delegated** — a protected path, independent units whose parallel work saves more than that round trip, or the user
+  asks for it.
 
-Risk paths never qualify for a direct edit: vendored upstream forks, migrations, and the code owning a worker,
-lifecycle, recovery, leader election or sweep. Scope those keywords to the tree that holds process ownership.
+Protected paths never qualify for a direct edit: what the project lists in `carve_outs` or its own instructions, such as
+vendored forks, migrations or the code that owns a worker's lifecycle.
 
 A path an implementer run is *currently* writing belongs to that run — the orchestrator re-briefs rather than
 hand-patching it. That claim expires when the run does.
@@ -255,7 +253,7 @@ step, absolute paths of the checkpoint and authoritative files, and first the `f
 user approves it with "Yes, clear context". `PLAN-HANDOFF:` asks for the same at the plan boundary, unless the user still
 has to approve the plan.
 
-For complex work run `scripts/fsa-usage` before large delegated work and once for the final report, which names the
+For work on a ledger run `scripts/fsa-usage` before large delegated work and once for the final report, which names the
 estimated cost as an estimate. A plan window at 100% with credits left is not exhausted capacity; unknown credits are
 unknown, never zero; only the engine's own refusal confirms a limit. Say so before large delegated work when a window is
 at 90% or more.
@@ -324,16 +322,16 @@ On list endpoints and table pages, audit against `data-table/references/list-loa
 wait for costly counts, no option list ships unbounded, paged sorts end with a unique tie-breaker,
 and live events refresh rows and total only.
 
-A performance complaint about one page starts an app-wide sweep, not a one-page fix: follow
-`data-table/references/list-loading.md` §7 (every endpoint by contract, written thresholds, admin and
-scoped user, frequency × cost from logs and `pg_stat_activity` sampling, shared sources fixed once).
+A performance complaint about one page: find its cause and fix it at the source. Widen to the other pages when that
+cause is shared, and to the app-wide sweep of `data-table/references/list-loading.md` §7 when the evidence or the user
+calls for it.
 
-A frontend page diff is not audited until its first-paint trace is read: load the page in a real
+A diff that changes what a page loads, or when, is not audited until its first-paint trace is read: load the page in a real
 browser and list the `/api/` requests after hydration (`nextjs/references/client-performance.md` §0).
 Any request for content the user already sees is a defect to re-brief, not a note to the report.
 
-Auditing is reading and testing. A fix the orchestrator spots goes back as a re-brief, never into
-the file — otherwise the diff under review no longer matches what was delegated.
+Fix a small confirmed finding yourself once the worker has finished, and run the affected check. A larger one, or one in
+a protected path, goes back as a re-brief.
 
 ## Scanning wide
 
@@ -374,7 +372,7 @@ the whole log. Deny agent reads of dependency, build and archive directories.
 Batch test execution at the integration boundary — one run per workspace, never per edit or per
 task. Write the cases as you go; run them once.
 
-Execution after a large investigation re-reads all of it on every call. On a complex task the `context-handoff` hook
+Execution after a large investigation re-reads all of it on every call. On a task with a ledger the `context-handoff` hook
 gives `PLAN-HANDOFF:` on the first edit once context passes 100k; hand over then, with the fixed plan in the resume
 plan, unless the user still has to approve that plan.
 

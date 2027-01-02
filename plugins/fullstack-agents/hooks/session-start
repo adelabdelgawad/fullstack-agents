@@ -91,7 +91,7 @@ nl=$'\n'
 
 if [ "$project_info" = "No FastAPI/Next.js project detected. Fullstack-agents skills are available if needed." ]; then
     # Token economy: ungoverned project — a 2-line notice instead of the doctrine. Skills stay invocable on demand.
-    essential="fullstack-agents installed but no FastAPI/Rust/Next.js project detected here. For any investigation, plan or change, invoke 'fullstack-agents:task-flow' first."
+    essential="fullstack-agents installed but no FastAPI/Rust/Next.js project detected here. For standard or critical work, invoke 'fullstack-agents:task-flow' first; a light change needs no process."
 elif [ "$agent_type" = "fullstack-agents:fullstack-agent" ]; then
     # The lead agent prompt already carries every doctrine rule; repeating it costs context and nothing else.
     essential="**Project Detection:** ${project_info}"

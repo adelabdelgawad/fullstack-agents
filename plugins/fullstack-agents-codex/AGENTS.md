@@ -12,12 +12,11 @@ apply only outside T3.
 ## Ownership and flow
 
 Codex owns intake, investigation, planning, implementation, repairs, verification and the final result. Opus, through
-Claude, is only the independent, bounded read-only auditor. Follow:
-
+Claude, is only the independent, bounded read-only auditor. Critical work follows
 `investigate → plan → implement → validate → Claude audit`, then for a confirmed finding a scoped repair, the affected
-checks and a re-audit of the repair.
+checks and a re-audit of the repair. Lighter work drops what its level does not need.
 
-Read `fullstack-agents-task-flow` at task intake and only the lane skills that apply. Project instructions and the
+Read `fullstack-agents-task-flow` at the intake of standard or critical work, and only the lane skills that apply. Project instructions and the
 constitution outrank default patterns. Preserve existing user authorization.
 
 **Engineering standard**: search first and extend what exists, never fork business logic; build only what was asked; the
@@ -55,11 +54,21 @@ On a trigger, say `Escalated: <trigger>` in one line and read `references/escala
 `fullstack-agents-debug` before any edit, delegation or conclusion. Escalation lasts across turns, compaction
 and handovers until you report one of its five outcomes, and it changes no production or approval boundary.
 
-### Tiers and audit
+### Levels and audit
 
-Pick the tier at intake (`fullstack-agents-task-flow`, "Three tiers"). Bind complex work to a v2 ledger and its original
-requests before editing. Include the approved requirements and decisions in worker briefs, checkpoint and resume. Use the
-task-flow delivery gate for complex work.
+Pick the level at intake and say it in one line, from complexity, risk, dependents and blast radius; never from file count,
+line count or project name alone (`fullstack-agents-task-flow`, "Three levels"):
+
+- **Light**: localized, low risk, well understood, or a question or report. Edit directly, run the closest check once,
+  read your diff; no plan document, delegation, audit or suite.
+- **Standard**: ordinary features, API changes, business logic, a bug whose cause is open. A few plan lines, the relevant
+  regression tests; a Claude audit only for a named risk or a project requirement.
+- **Critical**: authentication, authorization, data integrity, destructive migrations, production infrastructure, sensitive
+  engine behaviour, genuinely complex architecture. Written plan, wider regression tests, one Claude audit.
+
+Raise the level when evidence shows more risk. A v2 ledger with its delivery gate is for several dependent units, parallel
+workers or work that outlives the session: bind it and the original requests before editing, and include the approved
+requirements and decisions in worker briefs, checkpoint and resume.
 
 Audit with the bundle's `scripts/handoff.py`: original requirements, matched observations, saved plan, explicit file
 list, diff and only the supporting line ranges. Verify each finding against the source before repairing it. An
@@ -127,13 +136,13 @@ and never install project configuration silently. A hook does not prove that a s
 Once the user approves them in `/hooks`, hooks inject this guide, record holds, keep open tasks moving and refuse an
 unapproved removal of a Docker resource, database or worktree. No `Fullstack Agents bundle` line in your start context
 means they did not run: run `python3 scripts/hook_health.py codex` from the bundle once and tell the user what it prints.
-Never approve hooks yourself. Deploy holds, protected paths and destructive commands stay yours to honour; validation and
-audit remain required. Run checks from detected service roots, using project scripts
+Never approve hooks yourself. Deploy holds, protected paths and destructive commands stay yours to honour, and so do the
+checks and audit your level requires. Run checks from detected service roots, using project scripts
 or the bundle's `scripts/validate.sh`. Report missing tools and skipped checks; never label them green.
 
 ## Progress and task list
 
-Simple work keeps no list and medium work uses the native plan tool only. For complex work:
+Use the native plan tool when there are several steps, and nothing for one. With a ledger:
 
 - Report every transition with `python3 scripts/phase.py --root ROOT --phase investigate`, then `plan`, `implement`,
   `validate`, `audit`, and `complete` only after the work is done. `ROOT` must remain the

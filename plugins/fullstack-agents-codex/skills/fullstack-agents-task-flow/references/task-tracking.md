@@ -1,6 +1,6 @@
 # Session task tracking
 
-For complex-tier work (`task-flow`, Three tiers), maintain a dedicated Markdown task file in the repository the work changes (normally `docs/tasks/<task>.md`), even when the session runs from another checkout: plugin work started from a project directory is tracked in the plugin repository, and project work in the project. Pass that repository's root as `--root`; a root other than the session's cwd must be a git repository root. Keep its scope, acceptance criteria and evidence there. Register it to the actual lead session and original session working directory. A phase journal reports workflow activity; it does not replace the task list.
+When `task-flow` ("Three levels", Tracking) calls for a ledger, maintain a dedicated Markdown task file in the repository the work changes (normally `docs/tasks/<task>.md`), even when the session runs from another checkout: plugin work started from a project directory is tracked in the plugin repository, and project work in the project. Pass that repository's root as `--root`; a root other than the session's cwd must be a git repository root. Keep its scope, acceptance criteria and evidence there. Register it to the actual lead session and original session working directory. A phase journal reports workflow activity; it does not replace the task list.
 
 Use the bundled helper to initialize, bind or update the file. Codex runs `python3 scripts/tasks.py`; Codex runs `scripts/fsa-task` from its plugin. The examples below show the Codex form:
 
@@ -343,7 +343,7 @@ restart nothing is listed and nothing binds automatically. When the user asks to
 (normally under `docs/tasks/`), read it with `show`, then `adopt` it from its previous session (or `bind`;
 `--takeover` only for a stale owner, on that instruction). When several match, ask which. A generic new
 request starts fresh. Do not recommend `/clear` or a new session for context size or cost; write the checkpoint instead.
-The one exception is the `HANDOFF:` or `PLAN-HANDOFF:` handover (the latter at the plan boundary of a complex task, never
+The one exception is the `HANDOFF:` or `PLAN-HANDOFF:` handover (the latter at the plan boundary of a ledger task, never
 over a plan the user still has to approve): the lead writes the checkpoint and asks the user to approve a short resume
 plan that names the adopt command; approving it with a cleared context is the user's request to continue. Where the
 plugin approves it automatically (the `auto-handoff` hook in a herdr or tmux pane), the user's standing request is that approval.
@@ -377,7 +377,7 @@ The offer is a convenience, not a requirement. To continue a task later, or afte
 
 ## Native task list
 
-Medium work uses the native list (Codex's task tools, Codex's plan tool) and no ledger. Nothing mirrors or gates it.
+Work without a ledger uses the native list (Codex's task tools, Codex's plan tool), or nothing when it is one step. Nothing mirrors or gates it.
 
 ## Codex edition limits
 

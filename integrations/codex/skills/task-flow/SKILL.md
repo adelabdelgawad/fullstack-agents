@@ -8,24 +8,34 @@ description: Run the Codex-led fullstack change flow with a bounded Claude audit
 Codex owns investigation, planning, implementation, validation, repairs and the final result. Opus, through Claude, only audits completed changes as an independent bounded read-only auditor.
 Read the bundle's `AGENTS.md` for runtime bindings and token discipline.
 
-## Three tiers
+## Three levels
 
-Pick the tier at intake and say it in one line. Move up when a higher tier's trigger appears.
+Pick the level at intake and say it in one line. Where a project rule still says simple, medium or complex, read light,
+standard or critical.
 
-| | Simple | Medium | Complex |
+| | Light | Standard | Critical |
 |---|---|---|---|
-| When | Question, lookup, ordinary read-only investigation, report, doc-only edit | One deliverable the lead edits itself, no carve-out; an escalated investigation | Any trigger below |
-| Tracking | None | The native plan tool only | The repository ledger and phase journal only |
-| Plan | None | One line | Written, at most 40 lines |
-| Delegation | None | None by default | Per unit, only when the lead should not do it alone |
-| Checks | None beyond the evidence | One lint and type check after the last edit, focused tests, one final scoped run | Impact-selected tests per unit, one final run by one owner |
-| Review | None | Self-audit; Claude audit only when the project requires it | Claude audit plus lead verification |
+| When | Localized, low risk, well understood: wording, styling, docs, config, a small fix with a known cause; any question, lookup or report | Ordinary features, API changes, business logic; a bug whose cause is still open; an escalated investigation | A mistake is costly or hard to undo: authentication, authorization, data integrity, destructive migrations, production infrastructure, sensitive engine behaviour (media, telephony, recovery, process ownership), a genuinely complex architecture change |
+| Plan | None | A few lines in the conversation | Written, at most 40 lines: risks, rollback, checks |
+| Checks | The closest check of what changed, once | The regression tests of the changed behaviour, one lint and type check | Those plus the tests of every dependent surface and of the failure paths |
+| Review | Read your own diff | Self-audit; Claude audit only for a named risk or a project requirement | One Claude audit, then lead verification |
 
-An edit to a gated file makes a simple task medium. Complex triggers: a delegated implementer or parallel workers; a
-carve-out path; a migration, deploy, service reload or production action; a wire-contract,
-ownership or architecture change; another session working on the same paths; or the user asks for tracking. In every
-tier the safeguards, lane skills, evidence rules and the audit of your own diff still apply. Never keep the same task
-in two stores. The steps below describe complex work; the other tiers skip what their column drops.
+Judge what the change can break, who depends on it and how hard it is to undo. File count, line count, the folder or the
+project name never set the level by themselves: a comment in an engine file is light, one line in a permission check is
+critical. In doubt take the lower level and name what would raise it, unless the doubt
+is about something in the critical row. Raise it when evidence shows more risk
+(an unexpected caller, a failed check, a shared contract), for the affected part only; lower it again when the risk is ruled out.
+
+These follow their own trigger, not the level:
+
+- **Tracking**: the native plan tool when there are several steps. The repository ledger only for several dependent units, parallel
+  workers, work that must outlive the session, or when the user asks for tracking. Never keep the same task in two stores.
+- **Delegation**: for independent units that save time, when the user asks, or for a path the project reserves for an
+  implementer. That decides who edits, not the level. Otherwise do the work yourself.
+- **Safeguards**: holds, guards, production rules, lane skills, evidence rules and explicit project or user requirements
+  apply at every level.
+
+The steps below are the full flow; a level skips what its column drops.
 
 ## Steps
 
@@ -38,7 +48,7 @@ in two stores. The steps below describe complex work; the other tiers skip what 
    scan once for source changes. Establish the actual cause with source evidence
    or reproduction. An escalated investigation may end without a proven cause,
    at one of its outcomes.
-2. **Plan.** Keep a saved plan to approximately 40 lines: outcome, exact files,
+2. **Plan** as the level says. A saved plan is approximately 40 lines: outcome, exact files,
    acceptance criteria, minimal checks, risks. Resolve only material ambiguity.
    Existing authorization permits continuing; do not add approval round trips.
 3. **Implement.** Edit a coherent change directly; there is no file-count limit,
@@ -50,13 +60,13 @@ in two stores. The steps below describe complex work; the other tiers skip what 
    and branch. If an older worktree holds the reviewed change, apply it there
    while preserving existing work; do not create another worktree or merge changes
    into main.
-   For complex work, bind original user decisions via `delivery --input` before editing.
+   When a ledger is due, bind original user decisions via `delivery --input` before editing.
    Follow the delivery format in [task tracking](references/task-tracking.md). Preserve IDs on resume and handoff.
 4. **Validate** by "Proof and review" below. Run short known checks directly and save their output to a log.
    A `source-ready` unit is finished code with checks owed: run them, accept it only when they pass.
    Serialize checks that share a database, fixtures or a native build target. A read-only investigation needs source
    evidence, not a diff audit.
-5. **Claude audit** (complex work, or when the project requires it). Audit once per coherent deliverable after required checks
+5. **Claude audit** (critical work, a named risk, or when the project requires it). Audit once per coherent deliverable after required checks
    have finished and passed. Do not audit a moving diff, each worker fragment,
    formatting-only follow-ups, or a test run whose result is still pending.
    Include successful check evidence and existing context in the saved plan.
@@ -72,7 +82,7 @@ in two stores. The steps below describe complex work; the other tiers skip what 
    only within their repair scope. A new required path must be surfaced before
    broadening the work. Then run the affected checks and a scoped audit, passing the
    prior handoff with `--previous`. After two unsuccessful repairs, diagnose and change approach. Keep genuine blockers scoped.
-7. **Conclude.** Import the independent PASS with `delivery --review <handoff.json>` before final done. Include the report of `scripts/fsa-resource review` when the work created resources. State what changed, checks run, audit verdict, and limitations.
+7. **Conclude.** With a ledger, import the independent PASS with `delivery --review <handoff.json>` before final done. Include the report of `scripts/fsa-resource review` when the work created resources. State what changed, checks run, audit verdict, and limitations.
    An incomplete Claude audit remains incomplete. Do not claim approval from a
    worker's summary or start a deploy merely because checks passed. Bare-metal
    implementation is complete only after authorized changes are integrated and
@@ -115,7 +125,7 @@ locations, not an unbounded repository sweep. Test-writing briefs name a
 
 ## Explicit workflow progress
 
-For complex work report every transition with the bundle's CLI:
+With a ledger, report every transition with the bundle's CLI:
 
 ```bash
 python3 scripts/phase.py --root ROOT --phase investigate
@@ -136,7 +146,7 @@ never replaces checks, audit evidence, or authorization for commit/deploy.
 
 ## Session task ledger
 
-For complex work, create and register (bind) a dedicated repository Markdown task file at intake,
+When a ledger is due ("Three levels"), create and register (bind) a dedicated repository Markdown task file at intake,
 before the first investigation, brief or dispatch, and update task statuses as work changes.
 Use canonical `in_progress` (legacy `running` normalizes to it); progress is not proof of execution.
 Four-column task tables remain supported; optional Owner, Activity and Active until columns

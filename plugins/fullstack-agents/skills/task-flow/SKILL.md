@@ -1,6 +1,6 @@
 ---
 name: task-flow
-description: Lead operating flow — the three work tiers, direct edit or delegation, briefs, scans, audit and retries. Before the first source edit, delegation or wide scan.
+description: Lead operating flow — the three work levels, direct edit or delegation, briefs, scans, audit and retries. Before the first source edit, delegation or wide scan.
 ---
 
 # Agent task flow
@@ -13,25 +13,34 @@ the latest checkpoint. Fetch only changes since the last successful check. After
 with at most ten lines covering the cursor, open work, decisions and next action. Keep ordinary coding and short
 watches in the current session. Save large outputs locally and return only relevant lines.
 
-## Three tiers
+## Three levels
 
-Pick the tier at intake and say it in one line. Move up the moment a higher tier's trigger appears.
+Pick the level at intake and say it in one line. Where a project rule still says simple, medium or complex, read light,
+standard or critical.
 
-| | Simple | Medium | Complex |
+| | Light | Standard | Critical |
 |---|---|---|---|
-| When | Question, lookup, ordinary read-only investigation, report, doc-only edit | One deliverable the lead edits itself, no carve-out; an escalated investigation | Any trigger below |
-| Tracking | None | The native task list only | The repository ledger only |
-| Plan | None | One line | Written, at most 40 lines |
-| Delegation | Read-only helpers only | None by default | Per unit, only when the lead should not do it alone |
-| Checks | None beyond the evidence | One lint and type check after the last edit, focused tests, one final scoped run | Impact-selected tests per unit, one final run by one owner |
-| Review | None | Self-audit; independent only when the project requires it | Independent review plus lead verification |
+| When | Localized, low risk, well understood: wording, styling, docs, config, a small fix with a known cause; any question, lookup or report | Ordinary features, API changes, business logic; a bug whose cause is still open; an escalated investigation | A mistake is costly or hard to undo: authentication, authorization, data integrity, destructive migrations, production infrastructure, sensitive engine behaviour (media, telephony, recovery, process ownership), a genuinely complex architecture change |
+| Plan | None | A few lines in the conversation | Written, at most 40 lines: risks, rollback, checks |
+| Checks | The closest check of what changed, once | The regression tests of the changed behaviour, one lint and type check | Those plus the tests of every dependent surface and of the failure paths |
+| Review | Read your own diff | Self-audit; independent only for a named risk or a project requirement | One independent review, then lead verification |
 
-An edit to a gated file makes a simple task medium. Complex triggers: a delegated implementer or parallel
-workers; a carve-out path; a migration, deploy, service reload or production action;
-a wire-contract, ownership or architecture change; another session working on the same paths; or the user asks for
-tracking. Simple and medium work skip the ledger, `fsa-usage` calls, the detailed guide (except a section a rule names) and `team-board` calls.
-In every tier the safeguards, the deploy hold, the lane skills, the evidence rules and the audit of your own diff
-still apply. Never keep the same task in two stores.
+Judge what the change can break, who depends on it and how hard it is to undo. File count, line count, the folder or the
+project name never set the level by themselves: a comment in an engine file is light, one line in a permission check is
+critical. In doubt take the lower level and name what would raise it, unless the doubt
+is about something in the critical row. Raise it when evidence shows more risk
+(an unexpected caller, a failed check, a shared contract), for the affected part only; lower it again when the risk is ruled out.
+
+These follow their own trigger, not the level:
+
+- **Tracking**: the native task list when there are several steps. The repository ledger only for several dependent units, parallel
+  workers, work that must outlive the session, or when the user asks for tracking. Never keep the same task in two stores.
+- **Delegation**: for independent units that save time, when the user asks, or for a protected path, which the guard reserves for
+  an assigned implementer. That decides who edits, not the level. Otherwise do the work yourself.
+- **Safeguards**: holds, guards, production rules, lane skills, evidence rules and explicit project or user requirements
+  apply at every level.
+
+Light and standard work skips `fsa-usage` calls, the detailed guide (except a section a rule names) and `team-board` calls.
 
 ## Always-loaded contract
 
@@ -47,9 +56,9 @@ still apply. Never keep the same task in two stores.
 1. Investigate: load lane skills; search then bounded reads. Measure server vs
    browser time for latency. Establish causes from source/reproduction. An escalated investigation follows
    `references/escalated-investigation.md` of `debug` and may end without a proven cause.
-2. Plan first in Claude: at most 40 lines; outcome, files/sites, acceptance,
+2. Plan as the level says. A written plan states outcome, files/sites, acceptance,
    minimum tests/commands, deploy class (bare-metal: the services to reload), risks.
-   A complex-tier plan with a migration, wire-contract or ownership change,
+   A critical plan that locks in something hard to reverse (a data model, a migration, ownership)
    is saved and given one `diff-reviewer` `LENS: plan` pass (plan or brief, plus cited files) before
    dispatch; its findings are hypotheses you verify, as in the audit. Fix a confirmed `gap:` in
    the saved plan or brief text before dispatch, never by answering the reviewer.
@@ -59,10 +68,9 @@ still apply. Never keep the same task in two stores.
    Only the unit that locks in the model waits for the answer. If the user has a standing
    “do not gate” instruction, proceed and include the model and the cost of reversing it
    in the report as a scope note.
-3. Implement: edit directly outside risk paths; there is no file-count limit. Delegate open-ended work, or work
-   the user asks to delegate. Live worker paths belong to that run until it finishes. Vendored forks, migrations,
-   security, recovery, telephony and ownership/lifecycle code go to the implementer even for one file; scope these
-   risks to the actual process-owning tree.
+3. Implement: edit directly outside risk paths; there is no file-count limit. Live worker
+   paths belong to that run until it finishes. The project's protected paths (`carve_outs`, or its own list) go to the
+   implementer even for one file.
 4. Audit: read the touched-path diff; check scope, architecture, lanes, wire contract
    and UI accessibility, and mark every acceptance item with evidence. "Proof and review" says which checks and
    reviews are due. A `source-ready` unit is finished code with checks owed: run them, accept it only when they pass.
@@ -78,12 +86,13 @@ still apply. Never keep the same task in two stores.
 
 1. Start with the closest test that fails without the change, plus one lint and type check.
 2. Add the tests that depend on the changed files: one command per runner, each naming a file, target or filter.
-   Frontend: `npx vitest related --run <changed files>`. Zero tests found is never a pass.
+   Frontend: `npx vitest related --run <changed files>`. Zero tests found is never a pass. A light change usually ends at step 1;
+   where no test covers it (wording, styling, docs), look at the result instead of writing one.
 3. Go wider only for a reason you can name: a shared contract or module changed, or the project, CI or the user requires
    it. A whole suite runs only on the user's request (`FSA_FULL_TESTS=1`).
 
-Finish the edits, then lint and type check, then test. Fix all failures of one run together. A changed frontend page, in any
-tier, also needs its first-paint trace from a real browser (guide, "Auditing").
+Finish the edits, then lint and type check, then test. Fix all failures of one run together. A change to what a
+frontend page loads, or when, also needs its first-paint trace from a real browser (guide, "Auditing").
 
 **A pass stays valid until something it depends on changes:** the code and tests in its scope, its dependencies, its
 command or its environment. Age, a new owner, a commit of the same content or a review is not a reason to run it again.
@@ -97,7 +106,7 @@ This holds for the lead, workers and reviewers, on a shared checkout too. `fsa-t
 - After a later change, run only the checks it affects.
 - Agree numeric tolerances with the user before the first benchmark.
 
-**Review the whole change once, then only what moved.**
+**Review the whole change once, then only what moved.** The level says whether an independent review is due.
 
 - Reopen every cited line before acting on a finding. Fix a small confirmed one yourself.
 - A re-review gets the earlier verdict and the diff since. It covers the unresolved findings, the repair and the
@@ -150,8 +159,8 @@ Filter passing noise, deny dependency/build/archive reads.
 
 ## Task tracking
 
-Medium: use the native task list (Claude's task tools, Codex's plan tool). Nothing mirrors it.
-Complex: create and register (bind) one dedicated repository Markdown task file at intake, before the first
+The native task list (Claude's task tools, Codex's plan tool) is enough for most work. Nothing mirrors it.
+When a ledger is due ("Three levels"): create and register (bind) one dedicated repository Markdown task file at intake, before the first
 investigation, brief or dispatch, and update statuses as work changes. Read
 [task tracking](references/task-tracking.md) for the helper, format and completion rules.
 Before edits bind original decisions with `delivery --input`. Give the independent reviewer one DELIVERY packet

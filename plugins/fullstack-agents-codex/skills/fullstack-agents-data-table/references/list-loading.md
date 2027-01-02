@@ -72,10 +72,10 @@ traffic. Verify plans with the real parameterised statements (`PREPARE` / `EXPLA
 with `plan_cache_mode = force_generic_plan`) for a global and a scoped user. Running the old count
 queries in parallel shortens one request while multiplying concurrent DB load; it is not a fix.
 
-## 7. Sweep the whole app, never page by page
+## 7. Sweep the whole app
 
-A slow page reported by a user means the pattern exists elsewhere. Before fixing it, sweep every
-surface by contract, not by traffic: an endpoint nobody hit this week is still a page someone opens.
+For a cause that other pages share, repeated complaints, or a user who asks for it; one slow page with its own cause needs only
+its own fix. Sweep every surface by contract, not by traffic: an endpoint nobody hit this week is still a page someone opens.
 
 1. **Enumerate every endpoint.** Grep server fetchers (`serverApiFetch`, `*.server.ts`) and client
    fetchers (`api.get`, query `queryFn`s); call each once read-only, and templated paths with one
