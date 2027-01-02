@@ -34,6 +34,11 @@ def _collect_text(lines, index, inline):
     return " ".join(parts), index
 
 
+def list_tag(text, name):
+    """The raw values of a list tag such as ALLOWED_PATHS, or None when the text has no such line."""
+    return _parse_tags(text)[0].get(name)
+
+
 def _parse_tags(text):
     lines = text.splitlines()
     tags, acceptance = {}, []

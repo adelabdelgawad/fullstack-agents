@@ -8,6 +8,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import assignment
 import command_risk
 import hook_health
 import open_edits
@@ -67,7 +68,7 @@ def _exempt():
     return any(os.environ.get(n) == "1" for n in ("FSA_SKIP_EDIT_BUDGET", "FSA_SKIP_WRITE_GUARD", "KC_CODEX_GATE_OFF"))
 
 
-def protected_refusal(command, cwd, root):
+def protected_refusal(command, cwd, root, hook=None):
     """Why this command may not run because it writes a protected path, or ''. `cd` inside the command is not followed."""
     if _exempt():
         return ""
@@ -83,8 +84,10 @@ def protected_refusal(command, cwd, root):
             relative = os.path.relpath(os.path.join(cwd, path), root)
             if relative == ".." or relative.startswith("../"):
                 continue
-            if any(fnmatchcase(relative, glob) for glob in globs):
-                return (f"[fullstack-agents] BLOCKED: shell write to protected path {target}. Brief an implementer. "
+            if any(fnmatchcase(relative, glob) for glob in globs) and not assignment.allows(
+                    {**(hook or {}), "cwd": str(cwd)}, root, os.path.join(cwd, path)):
+                return (f"[fullstack-agents] BLOCKED: shell write to protected path {target}. Brief an implementer: its task must "
+                        "list this path under ALLOWED_PATHS. "
                         "(Override only when the user says so: FSA_SKIP_EDIT_BUDGET=1)")
     return ""
 
@@ -98,7 +101,7 @@ def _describe(risks):
 def decide(command, cwd, session="", hook=None):
     """(exit code, text): 2 refuses with a reason, 0 with text adds a warning to the session."""
     root = _project(cwd)
-    refusal = protected_refusal(command, cwd, root) or test_scope.refusal(command, root) or open_edits.refusal(command, session, cwd)
+    refusal = protected_refusal(command, cwd, root, hook) or test_scope.refusal(command, root) or open_edits.refusal(command, session, cwd)
     if refusal:
         return 2, refusal
     mode = team_conf.setting(root, "destructive_guard", "warn")

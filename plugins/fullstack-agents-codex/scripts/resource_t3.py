@@ -63,6 +63,21 @@ def is_child(thread):
     return None if lineage is None else lineage[1] == "subagent"
 
 
+def delegation(thread):
+    """(parent, what the parent sent, newest first) of a delegated thread, (None, []) of any other; None when T3 cannot say."""
+    lineage = _lineage(thread)
+    if lineage is None:
+        return None
+    parent, relationship, _ = lineage
+    if relationship != "subagent" or not parent:
+        return None, []
+    rows = _query("SELECT json_extract(payload_json, '$.text') FROM orchestration_v2_projection_messages "
+                  "WHERE thread_id = ? AND role = 'user' AND json_valid(payload_json) "
+                  "AND json_extract(payload_json, '$.createdBy') = 'agent' AND json_extract(payload_json, '$.senderThreadId') = ? "
+                  "ORDER BY created_at DESC, rowid DESC", thread, parent)
+    return None if rows is None else (parent, [text for text, in rows if text])
+
+
 def descendants(thread):
     """Ids of the delegated threads below `thread`."""
     rows = _query(f"SELECT thread_id, json_extract(payload_json, '$.lineage.parentThreadId') FROM {THREADS} "

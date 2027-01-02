@@ -395,7 +395,10 @@ The project supplies these values in its `CLAUDE.md` or in a bindings file that 
 `.claude/fsa-team.conf` is parsed by `scripts/lib/team_conf.py` (typed keys, never evaluated as shell; an invalid value makes the
 dependent guard refuse and names the key; an unknown key is a warning). `carve_outs=` lists protected paths: `edit-budget-gate`
 refuses hand edits of them and `command-guard` refuses shell redirects, `tee` and `sed -i` into them. It does not follow
-`cd` inside a command or see files a script writes. Override, on the user's word: `FSA_SKIP_EDIT_BUDGET=1`. The keys
+`cd` inside a command or see files a script writes. A delegated worker (a T3 child or an in-process subagent the lead started) may
+write a protected path that the task text its parent sent lists under `ALLOWED_PATHS:`, one path per line, a directory ending in `/`;
+paths in another checkout are absolute. A brief file the task only points to does not count; never paste that list into a
+reviewer's task. Override, on the user's word: `FSA_SKIP_EDIT_BUDGET=1`. The keys
 `edit_budget`, `read_range_max`, `scan_gate` and `gated_extensions` enforce nothing in Claude sessions. `policy_profile=engineering-conventions` enables the
 optional conventions profile (`policies/engineering-conventions.md`): the lead receives it at session start and every implementer
 receives its "Every agent" section; `monitor_model=` names the monitor runner; `codex_add_dirs=` lists Codex's extra writable dirs.

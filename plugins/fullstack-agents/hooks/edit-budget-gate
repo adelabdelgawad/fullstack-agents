@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # edit-budget-gate (PreToolUse Write|Edit|MultiEdit): refuses hand edits of the project's protected paths
-# (`carve_outs` in .claude/fsa-team.conf). There is no file-count limit. FSA_LEAD_EDITS=none restricts leads to task
+# (`carve_outs` in .claude/fsa-team.conf), except by a delegated worker whose brief lists the path (scripts/lib/assignment.py). There is no file-count limit. FSA_LEAD_EDITS=none restricts leads to task
 # briefs even without project configuration. Shell writes are checked by command-guard.
 set -uo pipefail
 
@@ -81,7 +81,9 @@ BLOCK
 while IFS= read -r glob; do
   [ -n "$glob" ] || continue
   case "$rel" in
-    $glob) refuse "Matches a protected path ($glob) — brief an implementer." ;;
+    $glob)
+      py=$(find_python) && "$py" -I "$(dirname "$0")/../scripts/lib/assignment.py" "$root" "$abs" <<<"$HOOK_INPUT" 2>/dev/null && exit 0
+      refuse "Matches a protected path ($glob) — brief an implementer: its task must list this path under ALLOWED_PATHS." ;;
   esac
 done <<<"$carve_outs"
 exit 0

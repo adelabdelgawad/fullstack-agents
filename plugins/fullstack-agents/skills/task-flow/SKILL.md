@@ -186,7 +186,8 @@ T3 owns the selected lead, dispatch, scheduling, monitoring, retries and complet
 context handover in the same thread. Follow T3's instructions and skip "Outside T3". FSA adds only what T3 cannot know:
 
 - A worker's task names its scope, the skills and project documents to follow, the acceptance criteria, the checks it
-  owes and the holds in force.
+  owes and the holds in force. An implementer's task lists its files under `ALLOWED_PATHS:` in the task text itself:
+  that list is what lets a worker write a protected path.
 - An explicit user choice of model or effort comes first, then the host's routing. `t3_routing.py target TASK` fills only
   what both leave open; `t3_routing.py status` answers `/fsa status`. Report an unavailable choice; never substitute.
 - A required review goes to a fresh task. An unavailable reviewer is never a PASS.
