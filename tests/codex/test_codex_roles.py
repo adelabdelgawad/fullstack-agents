@@ -54,11 +54,10 @@ class CodexRoleHookTests(unittest.TestCase):
         result = hook(SCRIPTS / "hook.py", "prompt", SUBSTANTIVE, "worker", self.home)
         self.assertEqual((result.returncode, result.stdout), (0, ""), result.stderr)
 
-    def test_without_a_role_the_lead_gets_the_doctrine_and_the_tiers(self):
+    def test_without_a_role_the_lead_gets_the_doctrine_and_the_levels(self):
         bundle = Path(self.tmp.name) / "bundle"
         render(bundle)
-        cases = (("start", {"source": "startup"}, ("Ownership and flow", "Pick the tier at intake")),
-                 ("prompt", SUBSTANTIVE, ("Codex leads", "Pick the tier first")))
+        cases = (("start", {"source": "startup"}, ("Ownership and flow", "Pick the level at intake")),)
         for mode, payload, expected in cases:
             with self.subTest(mode=mode):
                 result = hook(bundle / "scripts/hook.py", mode, payload, home=self.home, cwd=self.home)

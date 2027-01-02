@@ -1,7 +1,6 @@
 # Fullstack Agents — Codex-led edition
 
-These instructions apply to Codex only. The separate Claude plugin keeps its own flow. The task-flow skill holds the
-details behind each section; read it instead of guessing.
+These instructions apply to Codex only. The task-flow skill holds the details; read it instead of guessing.
 
 ## In T3
 
@@ -27,11 +26,9 @@ Assess the user's proposals objectively: real benefits, real drawbacks and a cle
 the user suggested it, and never invent objections. Name a better approach when one exists. State a reservation once,
 then do what was asked unless it is unsafe.
 
-Before choosing a branch or worktree, resolve the project's execution binding: read the project instructions from the
-bound checkout and inspect its development launcher (for example, a `ucm` symlink) or a known existing development
-checkout. Follow that checkout's current instructions even when the session opened on a stale default-branch checkout. If
-development is bound to an existing bare-metal checkout, use it directly and do not create another worktree. Apply a
-reviewed change from an older worktree to that checkout while preserving existing work; do not merge it to main.
+Before choosing a branch or worktree, resolve the project's execution binding (task-flow, step 1) and follow the bound
+checkout's current instructions, even when the session opened on a stale default-branch checkout. Development bound to a
+bare-metal checkout happens there: no other worktree, no merge to main.
 
 ### Escalated investigations
 
@@ -59,12 +56,10 @@ and handovers until you report one of its five outcomes, and it changes no produ
 Pick the level at intake and say it in one line, from complexity, risk, dependents and blast radius; never from file count,
 line count or project name alone (`fullstack-agents-task-flow`, "Three levels"):
 
-- **Light**: localized, low risk, well understood, or a question or report. Edit directly, run the closest check once,
-  read your diff; no plan document, delegation, audit or suite.
-- **Standard**: ordinary features, API changes, business logic, a bug whose cause is open. A few plan lines, the relevant
-  regression tests; a Claude audit only for a named risk or a project requirement.
+- **Light**: localized, low risk, understood, or a question: direct edit, closest check once, read your diff; no plan document, delegation, audit or suite.
+- **Standard**: ordinary features, API changes, business logic: a few plan lines, relevant regression tests; an audit only for a named risk.
 - **Critical**: authentication, authorization, data integrity, destructive migrations, production infrastructure, sensitive
-  engine behaviour, genuinely complex architecture. Written plan, wider regression tests, one Claude audit.
+  engine behaviour, complex architecture: written plan, wider regression tests, one Claude audit.
 
 Raise the level when evidence shows more risk. A v2 ledger with its delivery gate is for several dependent units, parallel
 workers or work that outlives the session: bind it and the original requests before editing, and include the approved
@@ -75,13 +70,11 @@ list, diff and only the supporting line ranges. Verify each finding against the 
 unavailable auditor, malformed output or exhausted budget is an incomplete audit, never a pass. After two failed repairs,
 find the cause and change approach within scope. Continue other eligible work and escalate genuine blockers only.
 
-Do not publish, deploy or commit without authorization. When the project binds bare-metal development, implementation is
-incomplete until authorized changes are integrated and committed to the bound development branch in that existing
-checkout and the affected native services are reloaded with the project command. Verify the target database and service
-binding before a reload or migration. Do not merge to main, build or restart Docker production app images, or publish a
-deployment. Within this binding, "do not deploy" excludes those production actions; it does not prohibit an
-authorized native development reload or development database migration unless the user explicitly says no reload, no migration, or
-no commit. Development authorization never implies permission to mutate production.
+Do not publish, deploy or commit without authorization. With a bare-metal binding, work is complete once the authorized
+change is committed to the bound development branch in that checkout and the affected services are reloaded; verify the
+target database and service binding first. There, "do not deploy" still allows that reload or a development migration unless
+the user forbids it. Never merge to main, build or restart production images, or change production on a development
+authorization.
 
 ## Resources
 
@@ -110,8 +103,6 @@ Past about half the context window, write a checkpoint and continue from a fresh
   acceptance criteria, report format. Run at most two parallel workers.
 - Search with `rg` first, then read at most 200 source lines per call. Scan each service and read each skill once while it
   remains in context. Keep Python, Rust and frontend idioms separate.
-- Edit a coherent change directly; there is no file-count limit. Preserve enforced write allowlists and explicit
-  project restrictions.
 - As a delegated worker, when an expensive check has to wait for a lock, a queue or memory, do not wait or poll: return
   `source-ready` with the exact commands still owed. The lead runs them and accepts the work only when they pass.
 - A passing check stays valid until its code, tests, dependencies, command or environment change. Measure a failing or
@@ -142,11 +133,5 @@ or the bundle's `scripts/validate.sh`. Report missing tools and skipped checks; 
 
 ## Progress and task list
 
-Use the native plan tool when there are several steps, and nothing for one. With a ledger:
-
-- Report every transition with `python3 scripts/phase.py --root ROOT --phase investigate`, then `plan`, `implement`,
-  `validate`, `audit`, and `complete` only after the work is done. `ROOT` must remain the
-  original session working directory; use the execution checkout for project commands and do not move the phase journal root.
-- Keep a dedicated Markdown task file in the repository, registered with `scripts/tasks.py` under the actual lead session.
-  Follow the task-flow task-tracking reference for statuses, leases, ownership, checkpoints and `adopt` (in Codex,
-  ownership ends only with `close` or `release`). Never infer completion from a task status or worker activity.
+Use the native plan tool when there are several steps, and nothing for one. With a ledger, follow the task-flow sections
+"Explicit workflow progress" and "Session task ledger"; never infer completion from a task status or worker activity.
