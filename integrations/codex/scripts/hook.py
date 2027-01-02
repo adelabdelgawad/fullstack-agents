@@ -100,7 +100,9 @@ def t3_handoff_note(transcript):
         return ""
     shared_lib()
     import usage
-    at = usage.handoff_at(used[1])
+    from phase import configured_setting
+    limit = configured_setting("model_auto_compact_token_limit")
+    at = usage.handoff_at(used[1], limit if type(limit) is int and limit > 0 else 0)
     return usage.handoff_line(used[0], at) if used[0] >= at else ""
 
 

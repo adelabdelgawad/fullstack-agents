@@ -22,17 +22,21 @@ def safe_id(value):
     return isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,199}", value) is not None
 
 
-def configured_model(root):
-    """Use an explicitly configured model; an unknown inherited model stays null."""
+def configured_setting(key):
+    """Read the selected Codex profile with a fallback to the global setting."""
     try:
         import tomllib
         home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
         config = tomllib.loads((home / "config.toml").read_text())
         profile = config.get("profile")
-        model = config.get("profiles", {}).get(profile, {}).get("model", config.get("model"))
-        return model if isinstance(model, str) else None
+        return config.get("profiles", {}).get(profile, {}).get(key, config.get(key))
     except (ImportError, OSError, ValueError, TypeError, AttributeError):
         return None
+
+
+def configured_model(root):
+    model = configured_setting("model")
+    return model if isinstance(model, str) else None
 
 
 def child_thread(events):

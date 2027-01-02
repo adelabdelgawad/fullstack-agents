@@ -8,6 +8,11 @@ description: Lead operating flow — the three work tiers, direct edit or delega
 The lead plans, writes briefs, reads diffs and logs, and draws the conclusion. Implementers supply labour.
 The project's `CLAUDE.md` supplies bindings and wins over defaults. Who runs the workers: "In T3" or "Outside T3" below.
 
+For recurring, independent checks, start fresh when scheduling supports it. Read the standing instructions and
+the latest checkpoint. Fetch only changes since the last successful check. After success, replace the checkpoint
+with at most ten lines covering the cursor, open work, decisions and next action. Keep ordinary coding and short
+watches in the current session. Save large outputs locally and return only relevant lines.
+
 ## Three tiers
 
 Pick the tier at intake and say it in one line. Move up the moment a higher tier's trigger appears.

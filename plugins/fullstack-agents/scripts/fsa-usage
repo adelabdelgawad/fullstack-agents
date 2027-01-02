@@ -50,6 +50,11 @@ def main():
     print(f"context {round(u['fill'] * 100)}% ({u['context']:,}/{u['window']:,}) · compactions {u['compactions']} · "
           f"est. cost {money(u['total_cost'])} (lead {money(u['cost'])}, subagents {money(u['agent_cost']) if u['agents'] else 'none'}) · "
           f"tokens {u['tokens'] + u['agent_tokens']:,} · model {u['model']}")
+    print(f"est. cache writes {money(u['total_write_cost'])} (lead {money(u['write_cost'])})")
+    tasks = sorted(u["agents"].items(), key=lambda item: item[1]["write_cost"] or 0, reverse=True)
+    for key, agent in tasks[:3]:
+        label = " ".join(agent["label"].split())[:90] or key
+        print(f"  {money(agent['write_cost'])} writes · {label}")
     for name, p in plan_usage(wait=True).items():
         if p.get("spend"):
             print(f"{name}: " + " · ".join(f"{x['name']} {x['tokens']:,} tokens ${x['cost']:.2f}" for x in p["spend"]) + " (no plan limits reported)")

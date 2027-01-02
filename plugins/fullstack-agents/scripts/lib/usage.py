@@ -32,7 +32,8 @@ DEFAULT_PRICES = {
     "claude-haiku-5-5": {"input": 0.1, "output": 0.5, "cache_read": 0.01, "window": 1_000_000},
     "claude-haiku-4": {"input": 1.0, "output": 5.0, "cache_read": 0.1, "window": 200_000},
 }
-_CACHE, _LOCK = {}, threading.Lock()
+_CACHE: dict = {}
+_LOCK = threading.Lock()
 USER_RE = re.compile(rb'"type":\s*"user"')
 _PRICES = {"mtime": None, "table": DEFAULT_PRICES}
 
@@ -100,13 +101,28 @@ def handoff_at(window, compact_min=0):
     return min(x for x in limits if x > 0)
 
 
+def _write_cost(t, rate):
+    return (t["write_5m"] * 1.25 + t["write_1h"] * 2) * rate / 1e6
+
+
+def _model_writes(models):
+    total = 0.0
+    for model, tokens in models.items():
+        if tokens["write_5m"] or tokens["write_1h"]:
+            price = price_of(model)
+            if not price:
+                return None
+            total += _write_cost(tokens, price["input"])
+    return total
+
+
 def cost_of(model, t):
     p = price_of(model)
     if not p:
         return None
     rate = p["input"]
-    return (t["input"] * rate + t["output"] * p["output"] + t["write_5m"] * rate * 1.25
-            + t["write_1h"] * rate * 2 + t["cache_read"] * p.get("cache_read", rate * 0.1)) / 1e6
+    other = t["input"] * rate + t["output"] * p["output"] + t["cache_read"] * p.get("cache_read", rate * 0.1)
+    return other / 1e6 + _write_cost(t, rate)
 
 
 def _blank():
@@ -252,6 +268,7 @@ def _summary(st, now):
     fill = min(st["context"] / window, 1.0) if window else 0.0
     handoff = handoff_at(window, st["compact_min"])
     return {"model": st["model"], "tokens": tokens, "cost": cost, "context": st["context"], "window": window,
+            "write_cost": _model_writes(st["models"]),
             "fill": round(fill, 4), "compactions": st["compactions"], "compact_pre": st["compact_pre"],
             "handoff_at": handoff, "handoff": st["context"] >= handoff,
             "tpm": sum(n for at, n in st["samples"] if now - at <= 60),
@@ -365,7 +382,10 @@ def session_usage(path, now=None):
             u["updated"] = log.stat().st_mtime
             agents[log.stem.removeprefix("agent-")] = u
     sub_cost = [a["cost"] for a in agents.values() if a["cost"] is not None]
-    lead["agents"] = {k: {f: v[f] for f in ("model", "tokens", "cost", "fill", "compactions", "label", "updated")} for k, v in agents.items()}
+    fields = ("model", "tokens", "cost", "write_cost", "fill", "compactions", "label", "updated")
+    lead["agents"] = {k: {f: v[f] for f in fields} for k, v in agents.items()}
+    writes = [lead["write_cost"], *(a["write_cost"] for a in agents.values())]
+    lead["total_write_cost"] = None if None in writes else sum(writes)
     lead["agent_tokens"] = sum(a["tokens"] for a in agents.values())
     lead["agent_cost"] = sum(sub_cost) if sub_cost else None
     lead["total_cost"] = None if lead["cost"] is None and not sub_cost else (lead["cost"] or 0) + sum(sub_cost)

@@ -9,7 +9,7 @@ SKILL = (PLUGIN / "skills/task-flow/SKILL.md").read_text()
 LEAD = (PLUGIN / "agents/lead/fullstack-agent.md").read_text()
 DOCTRINE = (PLUGIN / "hooks/session-doctrine.md").read_text()
 CODEX_SKILL = (PLUGIN.parents[1] / "integrations/codex/skills/task-flow/SKILL.md").read_text()
-TRIGGERS = ("delegated implementer", "carve-out", "more files than the budget", "migration",
+TRIGGERS = ("delegated implementer", "carve-out", "parallel workers", "architecture change", "migration",
             "another session working on the same paths", "the user asks for tracking")
 
 
@@ -27,6 +27,11 @@ class WorkflowPathTests(unittest.TestCase):
         self.assertIn("Simple and medium work skip the ledger, `fsa-usage` calls, the detailed guide", tiers)
         self.assertIn("| Tracking | None | The native task list only | The repository ledger only |", tiers)
         self.assertIn("audit of your own diff still apply", tiers)
+
+    def test_recurring_checks_keep_a_bounded_checkpoint(self):
+        for guide in (SKILL, (PLUGIN.parents[1] / "integrations/codex/AGENTS.md").read_text()):
+            self.assertIn("at most ten lines", flat(guide))
+            self.assertIn("Keep ordinary coding and short watches in the current session", flat(guide))
 
     def test_escalation_criteria_cover_risk_and_coordination(self):
         for name, skill in (("claude", SKILL), ("codex", CODEX_SKILL)):

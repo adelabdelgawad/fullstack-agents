@@ -112,6 +112,11 @@ Past about half the context window, write a checkpoint and continue from a fresh
 - For larger mechanical scans use the read-only bounded-extractor or `scripts/worker.py investigate`, and verify the lines
   it cites.
 
+For recurring, independent checks, start fresh when scheduling supports it. Read the standing instructions and
+the latest checkpoint. Fetch only changes since the last successful check. After success, replace the checkpoint
+with at most ten lines covering the cursor, open work, decisions and next action. Keep ordinary coding and short
+watches in the current session. Save large outputs locally and return only relevant lines.
+
 ## Runtime
 
 Skills use `$fullstack-agents-<name>` or normal skill selection; there is no Claude `Skill` tool. Relative `references/`

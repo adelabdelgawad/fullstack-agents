@@ -17,8 +17,8 @@ STATE = tempfile.TemporaryDirectory(prefix="fsa-budget-state-")
 def clean_env():
     """Hook env without the invoking session's role, thread identity or real resource inventory."""
     env = {key: value for key, value in os.environ.items()
-           if key not in ("FSA_ROLE", "T3CODE_THREAD_ID", "CODEX_THREAD_ID", "CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID")}
-    return {**env, "FSA_RESOURCES_DIR": STATE.name}
+           if key not in ("FSA_ROLE", "T3CODE_HOME", "T3CODE_THREAD_ID", "CODEX_THREAD_ID", "CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID")}
+    return {**env, "FSA_RESOURCES_DIR": STATE.name, "CODEX_HOME": STATE.name, "FSA_HANDOFF_TOKENS": ""}
 
 
 def prompt_hook(prompt, used, window=258400, hook=HOOK, **env):
@@ -44,6 +44,21 @@ class ContextBudgetTests(unittest.TestCase):
                     self.assertIn(term, note)
                 self.assertNotIn("Context budget", note)
                 self.assertNotIn("HANDOFF:", prompt_hook("next topic", 150000, hook=hook, T3CODE_THREAD_ID="current"))
+
+    def test_t3_reserves_room_before_configured_compaction(self):
+        with tempfile.TemporaryDirectory() as home:
+            config = Path(home) / "config.toml"
+            env = {"CODEX_HOME": home, "T3CODE_THREAD_ID": "current"}
+            config.write_text('model_auto_compact_token_limit = 130000\n')
+            self.assertNotIn("HANDOFF:", prompt_hook("go", 110499, **env))
+            self.assertIn("HANDOFF:", prompt_hook("go", 110500, **env))
+            config.write_text('profile = "small"\nmodel_auto_compact_token_limit = 130000\n'
+                              '[profiles.small]\nmodel_auto_compact_token_limit = 100000\n')
+            self.assertIn("HANDOFF:", prompt_hook("go", 85000, **env))
+            self.assertIn("HANDOFF:", prompt_hook("go", 70000, FSA_HANDOFF_TOKENS="70000", **env))
+            for value in ("true", "-1", "bad"):
+                config.write_text("model_auto_compact_token_limit = " + value)
+                self.assertNotIn("HANDOFF:", prompt_hook("go", 150000, **env))
 
     def test_large_context_is_flagged_even_on_short_prompts(self):
         note = prompt_hook("go ahead", 244832)

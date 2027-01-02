@@ -117,7 +117,19 @@ class UsageTests(unittest.TestCase):
         self.assertEqual(u["agents"]["abc"]["model"], "claude-sonnet-5-5")
         self.assertGreater(u["agents"]["abc"]["fill"], 0)
         self.assertEqual(u["agents"]["abc"]["label"], "reviewer · Audit diff")
+        self.assertAlmostEqual(u["write_cost"], 0.005)
+        self.assertAlmostEqual(u["agents"]["abc"]["write_cost"], 0.0025)
+        self.assertAlmostEqual(u["total_write_cost"], 0.0075)
         self.assertAlmostEqual(u["total_cost"], u["cost"] + u["agent_cost"])
+
+    def test_mixed_cache_lifetimes_and_unpriced_writes(self):
+        path = self.dir / "s.jsonl"
+        row = assistant("m1")
+        row["message"]["usage"]["cache_creation"]["ephemeral_1h_input_tokens"] = 600
+        write_lines(path, [row, row])
+        self.assertAlmostEqual(usage.session_usage(path)["total_write_cost"], 0.0068)
+        write_lines(path, [assistant("m2", model="unknown")])
+        self.assertIsNone(usage.session_usage(path)["total_write_cost"])
 
     def test_unknown_model_has_tokens_but_no_cost(self):
         path = self.dir / "s.jsonl"
